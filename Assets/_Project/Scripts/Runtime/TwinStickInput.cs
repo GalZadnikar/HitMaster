@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.EnhancedTouch;
@@ -24,6 +25,36 @@ namespace DawnOfPlay.HitMaster
         [NonSerialized] public Vector2 homeAnchored;
 
         public bool Held => finger != TwinStickInput.NoFinger;
+
+        // where the knob was during the last moments (to undo a slip while the thumb lifts)
+        const int HistorySize = 12;
+        readonly float[] _histTime = new float[HistorySize];
+        readonly Vector2[] _histValue = new Vector2[HistorySize];
+        int _histCount, _histHead;
+
+        public void ClearHistory() => _histCount = 0;
+
+        public void Record(float time)
+        {
+            _histTime[_histHead] = time;
+            _histValue[_histHead] = value;
+            _histHead = (_histHead + 1) % HistorySize;
+            if (_histCount < HistorySize) _histCount++;
+        }
+
+        /// <summary>The stick value at 'time' (the newest recorded one that is not younger).</summary>
+        public bool ValueAt(float time, out Vector2 past)
+        {
+            for (int n = 1; n <= _histCount; n++)
+            {
+                int i = (_histHead - n + HistorySize * 2) % HistorySize;
+                if (_histTime[i] > time) continue;
+                past = _histValue[i];
+                return true;
+            }
+            past = Vector2.zero;
+            return false;
+        }
     }
 
     /// <summary>
@@ -37,6 +68,25 @@ namespace DawnOfPlay.HitMaster
     {
         public const int NoFinger = -1;
         const int MouseFinger = -100;
+
+        /// <summary>UI that sits where the sticks are (chat button, chat panel): a touch that starts on one of these never reaches the sticks.</summary>
+        public static readonly List<RectTransform> Blockers = new List<RectTransform>();
+        static float _ignoreNewUntil;
+        readonly HashSet<int> _blocked = new HashSet<int>();
+
+        /// <summary>For a moment, touches that are not already on a stick are ignored (a UI tap that closes a panel over the sticks).</summary>
+        public static void IgnoreNewTouches(float seconds) => _ignoreNewUntil = Mathf.Max(_ignoreNewUntil, Time.unscaledTime + seconds);
+
+        static bool OverBlocker(Vector2 screenPos)
+        {
+            for (int i = Blockers.Count - 1; i >= 0; i--)
+            {
+                var rect = Blockers[i];
+                if (rect == null) { Blockers.RemoveAt(i); continue; }
+                if (rect.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(rect, screenPos, null)) return true;
+            }
+            return false;
+        }
 
         public const string FingerAimKey = "hm.fingerAim";
         public RectTransform menuButton;
@@ -55,6 +105,8 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("The stick base jumps to where the thumb lands.")]
         public bool floating = true;
         [Range(0.05f, 0.9f)] public float aimDeadzone = 0.28f;
+        [Tooltip("A thumb that slips into the centre during this last moment before lifting still fires (dragging back and holding there cancels).")]
+        [Range(0f, 0.15f)] public float cancelGrace = 0.06f;
         [Tooltip("Touches above this fraction of the screen height are ignored.")]
         [Range(0.3f, 1f)] public float maxTouchHeight = 0.85f;
         public float idleAlpha = 0.35f;
@@ -90,6 +142,7 @@ namespace DawnOfPlay.HitMaster
         {
             _pointer = NoFinger;
             TouchActive = false;
+            _blocked.Clear();
             Release(move, false);
             Release(aim, false);
             EnhancedTouchSupport.Disable();
@@ -104,6 +157,18 @@ namespace DawnOfPlay.HitMaster
             {
                 var t = touches[i];
                 bool ended = t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled;
+                int id = t.touchId;
+                if (move.finger != id && aim.finger != id && _pointer != id)
+                {
+                    // not on a stick (yet): touches that belong to other UI stay away from the sticks for good
+                    bool blocked = _blocked.Contains(id) || Time.unscaledTime < _ignoreNewUntil || OverBlocker(t.startScreenPosition);
+                    if (blocked)
+                    {
+                        if (ended) _blocked.Remove(id);
+                        else _blocked.Add(id);
+                        continue;
+                    }
+                }
                 if (FingerAim) HandleDirect(t.touchId, t.screenPosition, t.phase);
                 else HandlePointer(t.touchId, t.screenPosition, ended);
             }
@@ -121,7 +186,7 @@ namespace DawnOfPlay.HitMaster
             if (mouse != null && !TouchActive)
             {
                 Vector2 pos = mouse.position.ReadValue();
-                if (mouse.leftButton.wasPressedThisFrame)
+                if (mouse.leftButton.wasPressedThisFrame && !OverBlocker(pos) && Time.unscaledTime >= _ignoreNewUntil)
                 {
                     var s = StickUnder(pos);
                     if (s != null && !s.Held) Begin(s, MouseFinger, pos, false);
@@ -218,6 +283,7 @@ namespace DawnOfPlay.HitMaster
             s.finger = id;
             s.draggedPastDeadzone = false;
             s.value = Vector2.zero;
+            s.ClearHistory();
             if (moveBase) s.baseRect.position = new Vector3(screenPos.x, screenPos.y, 0f);
             s.centerScreen = RectTransformUtility.WorldToScreenPoint(null, s.baseRect.position);
         }
@@ -229,6 +295,7 @@ namespace DawnOfPlay.HitMaster
             s.value = Vector2.ClampMagnitude(delta / s.radius, 1f);
             s.knob.anchoredPosition = s.value * s.radius;
             if (s.value.magnitude > aimDeadzone) s.draggedPastDeadzone = true;
+            s.Record(Time.unscaledTime);
         }
 
         void Release(VirtualStick s, bool notify)
@@ -246,7 +313,9 @@ namespace DawnOfPlay.HitMaster
             if (!notify || s != aim) return;
             if (!dragged) AimTapped?.Invoke();
             else if (value.magnitude > aimDeadzone) AimReleased?.Invoke(value);
-            // dragged out and back to the centre = cancelled, nothing fires
+            else if (cancelGrace > 0f && s.ValueAt(Time.unscaledTime - cancelGrace, out Vector2 past) && past.magnitude > aimDeadzone)
+                AimReleased?.Invoke(past); // the thumb slipped into the centre while lifting
+            // dragged out and back to the centre (and held there a moment) = cancelled, nothing fires
         }
 
         VirtualStick StickUnder(Vector2 screenPos)

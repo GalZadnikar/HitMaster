@@ -16,6 +16,10 @@ namespace DawnOfPlay.HitMaster
         public float scrollSpeed = 2.2f;
         public Color readyColor = new Color(1f, 1f, 1f, 0.9f);
         public Color notReadyColor = new Color(1f, 1f, 1f, 0.3f);
+        [Tooltip("Aim assist has locked the aim onto a target.")]
+        public Color lockedColor = new Color(0.45f, 1f, 0.5f, 0.95f);
+        [Tooltip("How faint the rings of a bomb's hops are, compared to the landing ring.")]
+        [Range(0f, 1f)] public float hopAlpha = 0.4f;
 
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly int BaseMapStId = Shader.PropertyToID("_BaseMap_ST");
@@ -25,44 +29,86 @@ namespace DawnOfPlay.HitMaster
         Vector3 _flashDir;
         float _flashLength, _flashTimer, _flashDuration;
         float _scroll;
+        MeshRenderer[] _hopRings = new MeshRenderer[0];
 
         void OnEnable()
         {
             _mpb = new MaterialPropertyBlock();
             if (strip != null) strip.enabled = false;
             if (targetRing != null) targetRing.enabled = false;
+            HideHops(0);
         }
 
-        public void Show(Vector3 origin, Vector3 direction, float length, bool ready)
+        Color ColorFor(bool ready, bool locked) => !ready ? notReadyColor : locked ? lockedColor : readyColor;
+
+        public void Show(Vector3 origin, Vector3 direction, float length, bool ready, bool locked = false)
         {
             _flashTimer = 0f;
             if (targetRing != null) targetRing.enabled = false;
-            Place(origin, direction, length, ready ? readyColor : notReadyColor);
+            HideHops(0);
+            Place(origin, direction, length, ColorFor(ready, locked));
         }
 
         /// <summary>Aim line up to the landing point of a lobbed shot, plus a ring the size of the blast.</summary>
-        public void ShowLob(Vector3 origin, Vector3 direction, float distance, float blastRadius, bool ready)
+        /// <param name="hopDistances">How far each hop of a missed bomb carries it on (first 'hops' entries are used).</param>
+        public void ShowLob(Vector3 origin, Vector3 direction, float distance, float blastRadius, bool ready, bool locked = false,
+                            float[] hopDistances = null, int hops = 0, float hopRadius = 0f)
         {
             _flashTimer = 0f;
-            Color color = ready ? readyColor : notReadyColor;
+            Color color = ColorFor(ready, locked);
             Place(origin, direction, distance, color);
             if (targetRing == null) return;
             direction.y = 0f;
-            Vector3 centre = origin + direction.normalized * distance;
+            direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector3.forward;
+            Vector3 centre = origin + direction * distance;
             centre.y = groundY + 0.01f;
-            var t = targetRing.transform;
+            PlaceRing(targetRing, centre, blastRadius, color);
+
+            if (hopDistances == null) hops = 0;
+            hops = Mathf.Clamp(hops, 0, hopDistances != null ? hopDistances.Length : 0);
+            if (hops > _hopRings.Length)
+            {
+                var rings = new MeshRenderer[hops];
+                for (int i = 0; i < hops; i++)
+                {
+                    if (i < _hopRings.Length) { rings[i] = _hopRings[i]; continue; }
+                    rings[i] = Instantiate(targetRing, targetRing.transform.parent);
+                    rings[i].name = targetRing.name + "_Hop" + (i + 1);
+                }
+                _hopRings = rings;
+            }
+            Color faint = color;
+            for (int i = 0; i < hops; i++)
+            {
+                centre += direction * hopDistances[i];
+                faint.a *= hopAlpha;
+                if (_hopRings[i] != null) PlaceRing(_hopRings[i], centre, hopRadius, faint);
+            }
+            HideHops(hops);
+        }
+
+        void PlaceRing(MeshRenderer ring, Vector3 centre, float radius, Color color)
+        {
+            var t = ring.transform;
             t.SetPositionAndRotation(centre, Quaternion.Euler(90f, 0f, 0f));
-            t.localScale = Vector3.one * (blastRadius * 2f);
-            targetRing.GetPropertyBlock(_mpb);
+            t.localScale = Vector3.one * (radius * 2f);
+            ring.GetPropertyBlock(_mpb);
             _mpb.SetColor(BaseColorId, color);
             _mpb.SetVector(BaseMapStId, new Vector4(1f, 1f, 0f, 0f));
-            targetRing.SetPropertyBlock(_mpb);
-            targetRing.enabled = true;
+            ring.SetPropertyBlock(_mpb);
+            ring.enabled = true;
+        }
+
+        void HideHops(int from)
+        {
+            for (int i = from; i < _hopRings.Length; i++)
+                if (_hopRings[i] != null) _hopRings[i].enabled = false;
         }
 
         public void Hide()
         {
             if (targetRing != null) targetRing.enabled = false;
+            HideHops(0);
             if (_flashTimer > 0f) return; // a flash finishes on its own
             if (strip != null) strip.enabled = false;
         }

@@ -27,7 +27,9 @@ namespace DawnOfPlay.HitMaster
     }
 
     /// <summary>
-    /// Local multiplayer over Wi-Fi / hotspot (Netcode for GameObjects used as the connection only):
+    /// Multiplayer with friends' phones (Netcode for GameObjects used as the connection only), either on the same
+    /// Wi-Fi / hotspot (direct, found by <see cref="LanDiscovery"/>) or online through Unity Relay for phones on
+    /// different networks (the host gets a join code, see <see cref="RelayConnect"/>):
     /// 1v1 (two phones) or 2v2 (two to four phones; empty seats are played by bots on the host).
     ///
     /// Every fighter of the match is a "seat". Who decides what:
@@ -70,6 +72,8 @@ namespace DawnOfPlay.HitMaster
             Lobby,
             /// <summary>A friend left during a 2v2: a bot on the host plays their fighter now.</summary>
             SeatToBot,
+            /// <summary>Quick chat: a fighter shows an emote or a phrase (catalogue index, see EmoteChat).</summary>
+            Chat,
         }
 
         /// <summary>One fighter of the match: who plays it, on which team, as which champion.</summary>
@@ -116,6 +120,12 @@ namespace DawnOfPlay.HitMaster
         public bool Connected => IsHost ? _peers.Count > 0 : _connected;
         public string JoinAddress { get; private set; }
         public static string LastHost => PlayerPrefs.GetString(LastHostKey, "");
+        /// <summary>This session goes through Unity Relay (friends on other networks) instead of the local Wi-Fi.</summary>
+        public bool IsOnline { get; private set; }
+        /// <summary>Online host: the code friends type in. Online friend: the code we joined with.</summary>
+        public string JoinCode { get; private set; }
+        /// <summary>Signing in to / getting a code from the online service.</summary>
+        public bool GoingOnline { get; private set; }
 
         /// <summary>This session is a 2v2 (we host one, or the host we joined runs one).</summary>
         public bool Teams { get; private set; }
@@ -175,20 +185,32 @@ namespace DawnOfPlay.HitMaster
         public void Host(bool teams = false)
         {
             Leave();
-            _starting = StartCoroutine(StartWhenIdle(true, null, teams));
+            _starting = StartCoroutine(StartWhenIdle(true, null, teams, false));
         }
 
-        /// <summary>False when the address isn't a valid IPv4 address (nothing is started then).</summary>
+        /// <summary>Starts hosting online through Unity Relay: friends on any network join with <see cref="JoinCode"/>.</summary>
+        public void HostOnline(bool teams = false)
+        {
+            Leave();
+            _starting = StartCoroutine(StartWhenIdle(true, null, teams, true));
+        }
+
+        /// <summary>
+        /// Joins a game on this Wi-Fi by its address (192.168.1.23) or an online game by its code (K7QX2P).
+        /// False when the text is neither (nothing is started then).
+        /// </summary>
         public bool Join(string address)
         {
             address = (address ?? "").Trim();
-            if (!IPAddress.TryParse(address, out IPAddress ip) || ip.AddressFamily != AddressFamily.InterNetwork || address.Split('.').Length != 4)
+            bool lan = IPAddress.TryParse(address, out IPAddress ip) && ip.AddressFamily == AddressFamily.InterNetwork && address.Split('.').Length == 4;
+            string code = RelayConnect.CleanCode(address);
+            if (!lan && !RelayConnect.LooksLikeCode(code))
             {
-                Failed?.Invoke("\"" + address + "\" isn't an address like 192.168.1.23");
+                Failed?.Invoke("\"" + address + "\" isn't an address like 192.168.1.23\nor an online code like K7QX2P");
                 return false;
             }
             Leave();
-            _starting = StartCoroutine(StartWhenIdle(false, address, false));
+            _starting = StartCoroutine(lan ? StartWhenIdle(false, address, false, false) : StartWhenIdle(false, code, false, true));
             return true;
         }
 
@@ -238,7 +260,7 @@ namespace DawnOfPlay.HitMaster
             SendAll(w);
         }
 
-        IEnumerator StartWhenIdle(bool host, string address, bool teams)
+        IEnumerator StartWhenIdle(bool host, string address, bool teams, bool online)
         {
             EndSessionNow();
             // a previous session may still be shutting down
@@ -247,6 +269,43 @@ namespace DawnOfPlay.HitMaster
             {
                 if ((waited += Time.unscaledDeltaTime) > 3f) break;
                 yield return null;
+            }
+            if (online)
+            {
+                // ask Unity Relay for a server (host) or find the host's server from the code (friend)
+                IsOnline = true;
+                GoingOnline = true;
+                IsHost = host;
+                Teams = teams && host;
+                JoinCode = host ? null : address;
+                JoinAddress = host ? null : address;
+                Exception error = null;
+                if (host)
+                {
+                    var task = RelayConnect.Host(teams ? MaxTeamPlayers - 1 : 1);
+                    while (!task.IsCompleted) yield return null;
+                    if (task.IsFaulted || task.IsCanceled) error = task.Exception ?? (Exception)new OperationCanceledException();
+                    else
+                    {
+                        JoinCode = task.Result.code;
+                        _transport.SetRelayServerData(task.Result.data);
+                    }
+                }
+                else
+                {
+                    var task = RelayConnect.Join(address);
+                    while (!task.IsCompleted) yield return null;
+                    if (task.IsFaulted || task.IsCanceled) error = task.Exception ?? (Exception)new OperationCanceledException();
+                    else _transport.SetRelayServerData(task.Result);
+                }
+                GoingOnline = false;
+                if (error != null)
+                {
+                    _starting = null;
+                    EndSessionNow();
+                    Failed?.Invoke(RelayConnect.Describe(error, !host, address));
+                    yield break;
+                }
             }
             _starting = null;
             if (host) StartHost(teams);
@@ -257,7 +316,7 @@ namespace DawnOfPlay.HitMaster
         {
             IsHost = true;
             Teams = teams;
-            _transport.SetConnectionData("127.0.0.1", GamePort, "0.0.0.0");
+            if (!IsOnline) _transport.SetConnectionData("127.0.0.1", GamePort, "0.0.0.0");
             HookNetwork();
             bool ok;
             try { ok = _nm.StartHost(); }
@@ -272,12 +331,14 @@ namespace DawnOfPlay.HitMaster
             _lobbyOpen = true;
             RegisterHandlers();
             Advertise();
-            Debug.Log("[NetSession] Hosting " + (teams ? "2v2" : "1v1") + " on port " + GamePort + " (" + string.Join(", ", LanDiscovery.LocalAddresses()) + ")");
+            if (IsOnline) Debug.Log("[NetSession] Hosting " + (teams ? "2v2" : "1v1") + " online, join code " + JoinCode);
+            else Debug.Log("[NetSession] Hosting " + (teams ? "2v2" : "1v1") + " on port " + GamePort + " (" + string.Join(", ", LanDiscovery.LocalAddresses()) + ")");
             if (teams) LobbyChanged?.Invoke();
         }
 
         void Advertise()
         {
+            if (IsOnline) return; // online games are joined by code, not found on the Wi-Fi
             if (discovery != null && !discovery.Advertising)
                 discovery.StartAdvertising(GamePort, DeviceName() + (Teams ? "  (2v2)" : ""));
         }
@@ -286,8 +347,11 @@ namespace DawnOfPlay.HitMaster
         {
             IsHost = false;
             JoinAddress = address;
-            PlayerPrefs.SetString(LastHostKey, address);
-            _transport.SetConnectionData(address, GamePort);
+            if (!IsOnline)
+            {
+                PlayerPrefs.SetString(LastHostKey, address);
+                _transport.SetConnectionData(address, GamePort);
+            }
             HookNetwork();
             bool ok;
             try { ok = _nm.StartClient(); }
@@ -301,7 +365,7 @@ namespace DawnOfPlay.HitMaster
             RegisterHandlers();
             _joining = true;
             _joinStarted = Time.unscaledTime;
-            Debug.Log("[NetSession] Joining " + address + ":" + GamePort);
+            Debug.Log("[NetSession] Joining " + (IsOnline ? "online game " + address : address + ":" + GamePort));
         }
 
         void EndSessionNow()
@@ -310,6 +374,8 @@ namespace DawnOfPlay.HitMaster
             UnhookGame();
             InMatch = false;
             Teams = false;
+            IsOnline = GoingOnline = false;
+            JoinCode = null;
             _hosting = _connected = _joining = _helloSent = _lobbyOpen = false;
             _peers.Clear();
             _lobbyNames.Clear();
@@ -350,7 +416,7 @@ namespace DawnOfPlay.HitMaster
                 return;
             }
 
-            if (_joining && Time.unscaledTime - _joinStarted > joinTimeout)
+            if (_joining && Time.unscaledTime - _joinStarted > (IsOnline ? Mathf.Max(joinTimeout, 20f) : joinTimeout))
                 RequestEnd(CantReach(), true);
 
             if (!InMatch || !Connected) return;
@@ -373,7 +439,9 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
-        string CantReach() => "Couldn't reach " + JoinAddress + ".\nAre both phones on the same Wi-Fi or hotspot?";
+        string CantReach() => IsOnline
+            ? "Couldn't connect to online game " + JoinAddress + ".\nCheck your internet, and that your friend is still hosting."
+            : "Couldn't reach " + JoinAddress + ".\nAre both phones on the same Wi-Fi or hotspot?";
 
         static string DeviceName()
         {
@@ -890,6 +958,18 @@ namespace DawnOfPlay.HitMaster
             SendAll(w);
         }
 
+        /// <summary>Quick chat from a fighter this phone plays (its player, or a bot on the host).</summary>
+        public void SendChat(Fighter from, byte kind, byte index)
+        {
+            byte seat = SeatOf(from);
+            if (!InMatch || from == null || from.isRemote || seat == NoSeat) return;
+            var w = Begin(Op.Chat);
+            w.WriteValueSafe(seat);
+            w.WriteValueSafe(kind);
+            w.WriteValueSafe(index);
+            SendAll(w);
+        }
+
         // ---- host only
 
         void OnTrapSpawned(Trap trap)
@@ -1099,7 +1179,7 @@ namespace DawnOfPlay.HitMaster
 
         /// <summary>Messages about a fighter that every phone needs, so the host passes them on.</summary>
         static bool PassedOn(Op op) =>
-            op == Op.ThrowStart || op == Op.Shot || op == Op.ShotEnd || op == Op.Hit || op == Op.Respawn || op == Op.TrapHit;
+            op == Op.ThrowStart || op == Op.Shot || op == Op.ShotEnd || op == Op.Hit || op == Op.Respawn || op == Op.TrapHit || op == Op.Chat;
 
         void Handle(Op op, FastBufferReader r, ulong sender)
         {
@@ -1346,6 +1426,16 @@ namespace DawnOfPlay.HitMaster
                     _seats[seat].bot = true;
                     string who = _seats[seat].name;
                     ShowSeatNotice(_seats[seat].fighter, (string.IsNullOrEmpty(who) ? "A PLAYER" : who.ToUpperInvariant()) + " LEFT - BOT IN");
+                    return;
+                }
+                case Op.Chat:
+                {
+                    r.ReadValueSafe(out byte seat);
+                    r.ReadValueSafe(out byte kind);
+                    r.ReadValueSafe(out byte index);
+                    var from = FighterOf(seat);
+                    if (!InMatch || from == null || !from.isRemote || EmoteChat.Instance == null) return;
+                    EmoteChat.Instance.Receive(from, kind, index);
                     return;
                 }
                 case Op.Bye:

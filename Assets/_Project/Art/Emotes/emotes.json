@@ -1,0 +1,94 @@
+{
+  "emotes": [
+    {
+      "id": "laugh",
+      "label": "HAHA",
+      "sheet": "laugh.png",
+      "frames": 27,
+      "fps": 15.0,
+      "columns": 8,
+      "cell": 128
+    },
+    {
+      "id": "clown",
+      "label": "CLOWN",
+      "sheet": "clown.png",
+      "frames": 31,
+      "fps": 14.98,
+      "columns": 8,
+      "cell": 128
+    },
+    {
+      "id": "scream",
+      "label": "AAAH!",
+      "sheet": "scream.png",
+      "frames": 23,
+      "fps": 15.03,
+      "columns": 8,
+      "cell": 128
+    },
+    {
+      "id": "puke",
+      "label": "YUCK",
+      "sheet": "puke.png",
+      "frames": 54,
+      "fps": 15.0,
+      "columns": 8,
+      "cell": 128
+    },
+    {
+      "id": "shh",
+      "label": "SHH",
+      "sheet": "shh.png",
+      "frames": 27,
+      "fps": 15.0,
+      "columns": 8,
+      "cell": 128
+    },
+    {
+      "id": "yawn",
+      "label": "ZZZ",
+      "sheet": "yawn.png",
+      "frames": 32,
+      "fps": 15.02,
+      "columns": 8,
+      "cell": 128
+    },
+    {
+      "id": "poop",
+      "label": "OOPS",
+      "sheet": "poop.png",
+      "frames": 32,
+      "fps": 14.81,
+      "columns": 8,
+      "cell": 128
+    },
+    {
+      "id": "freeze",
+      "label": "BRRR",
+      "sheet": "freeze.png",
+      "frames": 27,
+      "fps": 14.75,
+      "columns": 8,
+      "cell": 128
+    },
+    {
+      "id": "clouds",
+      "label": "...",
+      "sheet": "clouds.png",
+      "frames": 39,
+      "fps": 15.12,
+      "columns": 8,
+      "cell": 128
+    },
+    {
+      "id": "moon",
+      "label": "HMM",
+      "sheet": "moon.png",
+      "frames": 43,
+      "fps": 14.93,
+      "columns": 8,
+      "cell": 128
+    }
+  ]
+}

@@ -204,6 +204,11 @@ namespace DawnOfPlay.HitMaster
             address = (address ?? "").Trim();
             bool lan = IPAddress.TryParse(address, out IPAddress ip) && ip.AddressFamily == AddressFamily.InterNetwork && address.Split('.').Length == 4;
             string code = RelayConnect.CleanCode(address);
+            if (lan && !WebPlatform.LanAvailable)
+            {
+                Failed?.Invoke("Wi-Fi addresses don't work in a browser.\nAsk your friend to tap GO ONLINE and send you the code.");
+                return false;
+            }
             if (!lan && !RelayConnect.LooksLikeCode(code))
             {
                 Failed?.Invoke("\"" + address + "\" isn't an address like 192.168.1.23\nor an online code like K7QX2P");
@@ -216,6 +221,7 @@ namespace DawnOfPlay.HitMaster
 
         public void StartBrowsing()
         {
+            if (!WebPlatform.LanAvailable) return; // a browser can't listen on the Wi-Fi
             if (discovery != null && !discovery.Listening) discovery.StartListening();
         }
 
@@ -270,6 +276,8 @@ namespace DawnOfPlay.HitMaster
                 if ((waited += Time.unscaledDeltaTime) > 3f) break;
                 yield return null;
             }
+            // browsers reach Relay over secure WebSockets, apps over UDP (see RelayConnect)
+            if (_transport != null) _transport.UseWebSockets = online && RelayConnect.UseWebSockets;
             if (online)
             {
                 // ask Unity Relay for a server (host) or find the host's server from the code (friend)
@@ -445,11 +453,21 @@ namespace DawnOfPlay.HitMaster
 
         static string DeviceName()
         {
+            if (WebPlatform.IsWeb) return BrowserName();
             string n = SystemInfo.deviceName;
             if (string.IsNullOrEmpty(n) || n == SystemInfo.unsupportedIdentifier || n.ToLowerInvariant().Contains("unknown"))
                 n = SystemInfo.deviceModel;
             if (n.Length > 24) n = n.Substring(0, 24);
             return n;
+        }
+
+        /// <summary>A browser doesn't tell the device's name: "Android browser", "iPhone browser", "Mac browser"...</summary>
+        static string BrowserName()
+        {
+            string os = SystemInfo.operatingSystem ?? "";
+            string kind = os.StartsWith("Android") ? "Android" : os.StartsWith("iPad") ? "iPad" : os.StartsWith("iPhone") || os.StartsWith("iOS") ? "iPhone"
+                : os.StartsWith("Mac") ? "Mac" : os.StartsWith("Windows") ? "Windows" : os.StartsWith("Linux") ? "Linux" : "Web";
+            return kind + " browser";
         }
 
         int ReadyPeers()

@@ -14,11 +14,26 @@ namespace DawnOfPlay.HitMaster
     /// both connect out to Unity's relay server, so nobody's router has to accept incoming connections.
     /// The host gets a short join code; the friend types it in. Players sign in anonymously (no account).
     /// Needs the project linked to a Unity Cloud project with Relay turned on in the Unity Dashboard.
+    /// In a web browser the connection to Relay is a secure WebSocket (browsers can't send UDP); Relay still connects
+    /// browsers with phones that use UDP, so web and app players can play each other.
     /// </summary>
     public static class RelayConnect
     {
-        /// <summary>Encrypted UDP; works on Android, iOS and desktop.</summary>
-        const string ConnectionType = "dtls";
+        /// <summary>
+        /// Encrypted UDP on Android, iOS and desktop; secure WebSockets in a browser, and in the editor while the Web platform
+        /// is active (Relay's SDK only accepts "wss" there).
+        /// </summary>
+#if UNITY_WEBGL
+        static string ConnectionType => ConnectionTypeFor(true);
+#else
+        static string ConnectionType => ConnectionTypeFor(false);
+#endif
+
+        /// <summary>The Relay connection type for a web build or an app build ("wss" or "dtls").</summary>
+        public static string ConnectionTypeFor(bool web) => web ? "wss" : "dtls";
+
+        /// <summary>The transport has to use WebSockets whenever the Relay connection type is "wss".</summary>
+        public static bool UseWebSockets => ConnectionType == "wss";
 
         static Task _ready;
 

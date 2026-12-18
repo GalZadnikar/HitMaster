@@ -12,6 +12,7 @@ namespace DawnOfPlay.HitMaster
     /// Finds a hosted game on the same Wi-Fi / hotspot without typing an address.
     /// The host shouts "I'm hosting" (UDP broadcast) twice a second; a joining phone listens and lists who it heard.
     /// Some networks block this (guest / office Wi-Fi); typing the host's address still works there.
+    /// Not in a web browser (no UDP there): web players use online codes instead (see WebPlatform).
     /// </summary>
     public class LanDiscovery : MonoBehaviour
     {
@@ -48,6 +49,7 @@ namespace DawnOfPlay.HitMaster
         public void StartAdvertising(ushort gamePort, string gameName)
         {
             StopAll();
+            if (!WebPlatform.LanAvailable) return;
             try
             {
                 _sender = new UdpClient();
@@ -73,6 +75,7 @@ namespace DawnOfPlay.HitMaster
         {
             StopAll();
             Found.Clear();
+            if (!WebPlatform.LanAvailable) return;
             try
             {
                 _listener = new UdpClient();
@@ -181,6 +184,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>This device's IPv4 addresses, the likely Wi-Fi / hotspot one first.</summary>
         public static List<string> LocalAddresses()
         {
+            if (!WebPlatform.LanAvailable) return new List<string>();
             var interfaces = Interfaces();
             interfaces.Sort((a, b) => Rank(a).CompareTo(Rank(b)));
             var list = new List<string>();

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0d1b2a">
+    <title>{{{ PRODUCT_NAME }}}</title>
+    <link rel="stylesheet" href="TemplateData/style.css">
+  </head>
+  <body>
+    <!-- HitMaster page: portrait game. Phones: the whole screen. Computers: a 9:16 column in the middle. -->
+    <div id="hm-stage">
+      <canvas id="unity-canvas" tabindex="-1"></canvas>
+      <div id="hm-loading">
+        <div id="hm-title">{{{ PRODUCT_NAME }}}</div>
+        <div id="hm-bar"><div id="hm-bar-full"></div></div>
+        <div id="hm-status">Loading...</div>
+      </div>
+      <div id="hm-warning"></div>
+    </div>
+    <!--HM_INLINE-->
+    <script>
+      (function () {
+        // Build files. The Web Build & Check tool fills dataAstc when it builds phone (ASTC) and computer (DXT) textures.
+        var files = {
+          loader: "Build/{{{ LOADER_FILENAME }}}",
+          data: "Build/{{{ DATA_FILENAME }}}",
+          dataAstc: "" /*HM_DATA_ASTC*/,
+          framework: "Build/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_WASM
+          code: "Build/{{{ CODE_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+          symbols: "Build/{{{ SYMBOLS_FILENAME }}}",
+#endif
+          end: true
+        };
+        var inline = window.HM_INLINE || null;   // the single-file build carries the files inside the page
+        var canvas = document.getElementById("unity-canvas");
+        var loading = document.getElementById("hm-loading");
+        var bar = document.getElementById("hm-bar-full");
+        var status = document.getElementById("hm-status");
+        var query = location.search;
+        var ua = navigator.userAgent;
+        var mobile = /iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+        if (mobile) document.body.className = "hm-mobile";
+
+        function banner(msg, type) {
+          var box = document.getElementById("hm-warning");
+          function visible() { box.style.display = box.children.length ? "block" : "none"; }
+          var div = document.createElement("div");
+          div.innerHTML = msg;
+          div.className = type == "error" ? "hm-error" : "hm-note";
+          box.appendChild(div);
+          if (type != "error") setTimeout(function () { box.removeChild(div); visible(); }, 5000);
+          visible();
+        }
+
+        // While playing: no page zoom, no scrolling / pull-to-refresh, no long-press menu.
+        ["gesturestart", "gesturechange", "gestureend"].forEach(function (n) {
+          document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
+        });
+        document.addEventListener("touchmove", function (e) { if (e.touches.length > 1 || e.target === canvas) e.preventDefault(); }, { passive: false });
+        document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
+        canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+        // Phones get the ASTC textures, computers the DXT ones (each is the format that GPU reads directly).
+        // Test override: ?hmtex=astc or ?hmtex=dxt
+        function supportsAstc() {
+          try {
+            var c = document.createElement("canvas");
+            var gl = c.getContext("webgl2") || c.getContext("webgl");
+            if (!gl) return false;
+            var ok = !!gl.getExtension("WEBGL_compressed_texture_astc");
+            var lose = gl.getExtension("WEBGL_lose_context");
+            if (lose) lose.loseContext();
+            return ok;
+          } catch (e) {
+            return false;
+          }
+        }
+        var useAstc = !!files.dataAstc && (/[?&]hmtex=astc\b/.test(query) || (!/[?&]hmtex=dxt\b/.test(query) && supportsAstc()));
+        window.hmTextureFormat = files.dataAstc ? (useAstc ? "astc" : "dxt") : "single";
+
+        var config = {
+          arguments: [],
+          dataUrl: useAstc ? files.dataAstc : files.data,
+          frameworkUrl: files.framework,
+          codeUrl: files.code,
+          streamingAssetsUrl: "StreamingAssets",
+          companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+          productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+          productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+          showBanner: banner
+        };
+        if (files.symbols) config.symbolsUrl = files.symbols;
+        // Phones: at most 2 pixels per CSS pixel (3x screens cost a lot for little; the game drops lower on slow phones).
+        if (mobile && !/[?&]hmdpr=/.test(query)) config.devicePixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+
+        function progress(p) {
+          bar.style.width = Math.round(100 * p) + "%";
+          status.textContent = p < 0.9 ? "Loading... " + Math.round(100 * p) + "%" : "Starting...";
+        }
+
+        function start() {
+          loading.style.display = "flex";
+          createUnityInstance(canvas, config, progress).then(function (instance) {
+            window.unityInstance = instance;
+            loading.style.display = "none";
+            canvas.focus();
+          }).catch(function (message) {
+            status.textContent = "Couldn't start.";
+            banner(String(message), "error");
+          });
+        }
+
+        function blobUrl(id, type) {
+          var el = document.getElementById(id);
+          var text = el.textContent.trim();
+          return fetch("data:" + type + ";base64," + text).then(function (r) { return r.blob(); }).then(function (b) {
+            el.textContent = "";
+            return URL.createObjectURL(b);
+          });
+        }
+
+        if (inline) {
+          status.textContent = "Unpacking...";
+          Promise.all([
+            blobUrl(inline.data, "application/octet-stream"),
+            blobUrl(inline.framework, "application/javascript"),
+            blobUrl(inline.code, "application/wasm")
+          ]).then(function (u) {
+            config.dataUrl = u[0];
+            config.frameworkUrl = u[1];
+            config.codeUrl = u[2];
+            config.cacheControl = function () { return "no-store"; };
+            window.hmTextureFormat = inline.format || "single";
+            start();
+          }).catch(function (e) { banner(String(e), "error"); });
+        } else {
+          var script = document.createElement("script");
+          script.src = files.loader;
+          script.onload = start;
+          script.onerror = function () { banner("Couldn't load the game files.", "error"); };
+          document.body.appendChild(script);
+        }
+        console.log("[HitMaster page] " + (mobile ? "phone/tablet" : "computer") + ", textures " + window.hmTextureFormat);
+      })();
+    </script>
+  </body>
+</html>

@@ -62,6 +62,7 @@ namespace DawnOfPlay.HitMaster
     /// Aim stick: tap = auto-aim shot, drag = manual aim, release = fire, drag back to the centre = cancel.
     /// Touches are polled directly (no EventSystem needed). The mouse can grab a stick by pressing on it,
     /// which is handy for testing the touch controls in the Game view.
+    /// In a web browser on a computer the sticks are hidden and a WASD + mouse hint shows instead (ComputerBrowser).
     /// </summary>
     [DefaultExecutionOrder(-50)]
     public class TwinStickInput : MonoBehaviour
@@ -112,6 +113,16 @@ namespace DawnOfPlay.HitMaster
         public float idleAlpha = 0.35f;
         public float activeAlpha = 1f;
 
+        [Header("Computer browser (keyboard + mouse)")]
+        [Tooltip("Background of the WASD + mouse hint shown instead of the sticks (sliced if it has borders). Empty = a dark see-through box.")]
+        public Sprite keyHintBackground;
+        [Tooltip("Font of the hint. Empty = a bold font from this canvas.")]
+        public Font keyHintFont;
+        [Tooltip("Distance of the hint from the bottom, in canvas units.")]
+        public float keyHintBottom = 70f;
+        [Tooltip("Editor only: behave like a computer browser (no sticks, keyboard hint) to try it in Play mode. Call ApplyInputMode after changing it while playing.")]
+        public bool editorComputerBrowser;
+
         public Vector2 Move => move.value;
         public Vector2 Aim => aim.value;
         public bool AimManual => aim.Held && aim.draggedPastDeadzone && aim.value.magnitude > aimDeadzone;
@@ -129,13 +140,14 @@ namespace DawnOfPlay.HitMaster
             if (canvas == null) canvas = GetComponentInParent<Canvas>();
             move.homeAnchored = move.baseRect.anchoredPosition;
             aim.homeAnchored = aim.baseRect.anchoredPosition;
+            ApplyInputMode();
         }
 
         void OnEnable()
         {
             EnhancedTouchSupport.Enable();
             FingerAim = PlayerPrefs.GetInt(FingerAimKey,0) == 1;
-            aim.baseRect.gameObject.SetActive(!FingerAim);
+            ApplyInputMode();
         }
 
         void OnDisable()
@@ -152,6 +164,11 @@ namespace DawnOfPlay.HitMaster
         {
             var touches = Touch.activeTouches;
             TouchActive = touches.Count > 0;
+            if (TouchActive && _sticksHidden)
+            {
+                _touchSeen = true; // a touchscreen computer: give the fingers their sticks back
+                ApplyInputMode();
+            }
 
             for (int i = 0; i < touches.Count; i++)
             {
@@ -183,7 +200,7 @@ namespace DawnOfPlay.HitMaster
             ReleaseIfFingerGone(aim, touches);
 
             var mouse = Mouse.current;
-            if (mouse != null && !TouchActive)
+            if (mouse != null && !TouchActive && !_sticksHidden)
             {
                 Vector2 pos = mouse.position.ReadValue();
                 if (mouse.leftButton.wasPressedThisFrame && !OverBlocker(pos) && Time.unscaledTime >= _ignoreNewUntil)
@@ -329,6 +346,98 @@ namespace DawnOfPlay.HitMaster
                 if ((screenPos - c).sqrMagnitude <= r * r) return s;
             }
             return null;
+        }
+
+        // ------------------------------------------------------------------ computer browser: keyboard + mouse
+
+        /// <summary>
+        /// A web browser on a computer: there are no on-screen sticks there (you play with WASD + mouse, see PlayerController),
+        /// and a hint with those controls sits where the sticks would be. Phone and tablet browsers and the app keep the sticks.
+        /// </summary>
+        public static bool ComputerBrowser => WebPlatform.IsWeb && !Application.isMobilePlatform;
+
+        /// <summary>True while the sticks are hidden for keyboard + mouse play.</summary>
+        public static bool KeyboardAndMouse { get; private set; }
+
+        public const string KeyHintText =
+            "<color=#FFD23F><b>WASD</b></color>  move        <color=#FFD23F><b>MOUSE</b></color>  aim\n" +
+            "<size=30>Click: quick shot   \u00b7   Hold + release: aimed shot\nRight click: cancel   \u00b7   Space: auto shot</size>";
+
+        bool _sticksHidden, _touchSeen;
+        GameObject _keyHint;
+
+        bool WantsKeyboardAndMouse => ComputerBrowser || (Application.isEditor && editorComputerBrowser);
+
+        /// <summary>Shows the sticks, or hides them and shows the keyboard + mouse hint, for this device.</summary>
+        public void ApplyInputMode()
+        {
+            _sticksHidden = WantsKeyboardAndMouse && !_touchSeen;
+            KeyboardAndMouse = _sticksHidden;
+            if (_sticksHidden)
+            {
+                Release(move, false);
+                Release(aim, false);
+            }
+            if (move.baseRect != null) move.baseRect.gameObject.SetActive(!_sticksHidden);
+            if (aim.baseRect != null) aim.baseRect.gameObject.SetActive(!_sticksHidden && !FingerAim);
+            if (_sticksHidden && _keyHint == null) _keyHint = BuildKeyHint();
+            if (_keyHint != null) _keyHint.SetActive(_sticksHidden);
+        }
+
+        GameObject BuildKeyHint()
+        {
+            var go = new GameObject("KeyboardMouseHint", typeof(RectTransform));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(transform, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = new Vector2(0f, keyHintBottom);
+            rt.sizeDelta = new Vector2(900f, 190f);
+            var bg = go.AddComponent<Image>();
+            bg.raycastTarget = false; // clicks go through to the game (aiming starts anywhere)
+            if (keyHintBackground != null)
+            {
+                bg.sprite = keyHintBackground;
+                bg.type = keyHintBackground.border.sqrMagnitude > 0f ? Image.Type.Sliced : Image.Type.Simple;
+                bg.color = new Color(1f, 1f, 1f, 0.9f);
+            }
+            else bg.color = new Color(0.03f, 0.07f, 0.13f, 0.62f);
+
+            var textGo = new GameObject("Text", typeof(RectTransform));
+            var trt = (RectTransform)textGo.transform;
+            trt.SetParent(rt, false);
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = new Vector2(20f, 10f);
+            trt.offsetMax = new Vector2(-20f, -10f);
+            var text = textGo.AddComponent<Text>();
+            text.raycastTarget = false;
+            text.font = keyHintFont != null ? keyHintFont : CanvasFont();
+            text.fontSize = 44;
+            text.lineSpacing = 1.05f;
+            text.supportRichText = true;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.color = Color.white;
+            text.text = KeyHintText;
+            return go;
+        }
+
+        Font CanvasFont()
+        {
+            if (canvas != null)
+            {
+                Font any = null;
+                foreach (var t in canvas.GetComponentsInChildren<Text>(true))
+                {
+                    if (t.font == null) continue;
+                    if (t.font.name.Contains("Bold") && !t.font.name.Contains("Italic")) return t.font;
+                    if (any == null) any = t.font;
+                }
+                if (any != null) return any;
+            }
+            return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
         void Fade(VirtualStick s)

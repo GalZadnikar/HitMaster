@@ -78,10 +78,10 @@ namespace DawnOfPlay.HitMaster
         string _copiedCode;
 
         const string HostOnlineKey = "hm.hostOnline";
-        /// <summary>HOST GAME goes online (join code) instead of the local Wi-Fi; remembers the last choice.</summary>
-        static bool HostOnlinePreferred
+        /// <summary>HOST GAME goes online (join code) instead of the local Wi-Fi; remembers the last choice. Always online in a browser.</summary>
+        public static bool HostOnlinePreferred
         {
-            get => PlayerPrefs.GetInt(HostOnlineKey, 0) == 1;
+            get => !WebPlatform.LanAvailable || PlayerPrefs.GetInt(HostOnlineKey, 0) == 1;
             set { PlayerPrefs.SetInt(HostOnlineKey, value ? 1 : 0); PlayerPrefs.Save(); }
         }
 
@@ -158,7 +158,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Adds the Wi-Fi / online switch to the host screen and lets the join box take online codes.</summary>
         void SetUpOnlineUi()
         {
-            if (hostOnlineToggle == null && hostCancel != null)
+            if (hostOnlineToggle == null && hostCancel != null && WebPlatform.LanAvailable) // no Wi-Fi switch in a browser
             {
                 // the switch sits next to CANCEL, both half as wide
                 var cancelRect = (RectTransform)hostCancel.transform;
@@ -187,14 +187,16 @@ namespace DawnOfPlay.HitMaster
                 addressInput.keyboardType = TouchScreenKeyboardType.ASCIICapable;
                 addressInput.characterValidation = InputField.CharacterValidation.None;
                 addressInput.onValidateInput = (text, index, c) => char.IsLetterOrDigit(c) || c == '.' ? char.ToUpperInvariant(c) : '\0';
-                if (addressInput.placeholder is Text placeholder) placeholder.text = "address or code";
+                if (addressInput.placeholder is Text placeholder) placeholder.text = WebPlatform.LanAvailable ? "address or code" : "online code";
             }
             var orType = joinPanel != null ? joinPanel.transform.Find("OrType") : null;
             if (orType != null && orType.TryGetComponent<Text>(out var orText))
-                orText.text = "or type the host's address (same Wi-Fi) or online code:";
+                orText.text = WebPlatform.LanAvailable ? "or type the host's address (same Wi-Fi) or online code:" : "Type the online code your friend sent you:";
             if (menuHint != null && _lanHint != null && menuHint.text == _lanHint)
             {
-                _lanHint = "To play a friend, one player hosts and the other joins:\nsame Wi-Fi / hotspot, or ONLINE with a code.";
+                _lanHint = WebPlatform.LanAvailable
+                    ? "To play a friend, one player hosts and the other joins:\nsame Wi-Fi / hotspot, or ONLINE with a code."
+                    : "To play a friend, one player hosts and sends the online code,\nthe other taps JOIN GAME and types it.";
                 menuHint.text = _lanHint;
             }
         }
@@ -229,6 +231,15 @@ namespace DawnOfPlay.HitMaster
 
         void RefreshControls()
         {
+            if (TwinStickInput.ComputerBrowser)
+            {
+                // a computer browser plays with keyboard + mouse: no finger-aim option, just the controls
+                var row = fingerToggle.transform.parent;
+                if (row != null && row != settingsPanel.transform) row.gameObject.SetActive(false);
+                else fingerToggle.gameObject.SetActive(false);
+                fingerHint.text = "WASD or arrows move. Click for a quick shot, hold the mouse to aim and release to throw. Right click cancels.";
+                return;
+            }
             bool direct = FingerEnabled;
             fingerState.text = direct ? "ON" : "OFF";
             fingerToggle.image.color = direct ? new Color(.22f,.92f,.65f) : new Color(.52f,.65f,.82f);
@@ -249,7 +260,8 @@ namespace DawnOfPlay.HitMaster
             botButton.GetComponentInChildren<Text>(true).text = _teams ? "PLAY VS BOTS" : "PLAY VS BOT";
             hostButton.interactable = joinButton.interactable = !_teams || TeamsAvailable;
             menuHint.text = _teams
-                ? "2v2: play the bots, or HOST for up to 4 phones (same Wi-Fi or online).\nBots fill the empty seats. First team to 3 K.O.s wins."
+                ? (WebPlatform.LanAvailable ? "2v2: play the bots, or HOST for up to 4 phones (same Wi-Fi or online)." : "2v2: play the bots, or HOST online for up to 4 players.") +
+                  "\nBots fill the empty seats. First team to 3 K.O.s wins."
                 : _lanHint;
         }
 
@@ -311,7 +323,7 @@ namespace DawnOfPlay.HitMaster
         {
             ShowPanel(joinPanel);
             Toast(null);
-            joinStatus.text = "Looking for games on this Wi-Fi...";
+            joinStatus.text = WebPlatform.LanAvailable ? "Looking for games on this Wi-Fi..." : "Join a friend's online game:";
             net.StartBrowsing();
             RefreshFound();
         }
@@ -399,7 +411,7 @@ namespace DawnOfPlay.HitMaster
             if (hostOnlineToggle != null)
             {
                 bool online = HostOnlinePreferred;
-                hostOnlineToggle.gameObject.SetActive(!joined);
+                hostOnlineToggle.gameObject.SetActive(!joined && WebPlatform.LanAvailable);
                 hostOnlineToggle.interactable = net != null && !net.Connected && !net.GoingOnline;
                 if (_onlineToggleLabel != null) _onlineToggleLabel.text = online ? "USE WI-FI" : "GO ONLINE";
             }
@@ -407,7 +419,7 @@ namespace DawnOfPlay.HitMaster
             if (net != null && net.IsHost && net.IsOnline && !string.IsNullOrEmpty(net.JoinCode) && _copiedCode != net.JoinCode)
             {
                 _copiedCode = net.JoinCode;
-                GUIUtility.systemCopyBuffer = net.JoinCode;
+                WebPlatform.CopyText(net.JoinCode); // in a browser that wants a tap first, the next tap copies it
             }
             if (hostTitle != null) hostTitle.text = teams ? "2v2 LOBBY" : _hostTitleText;
             if (hostStart != null)
@@ -438,7 +450,8 @@ namespace DawnOfPlay.HitMaster
             {
                 if (net.GoingOnline || string.IsNullOrEmpty(net.JoinCode))
                     return "Going online...\n\n<size=34>Getting a code for your game.</size>";
-                return "Waiting for your friend...\n\nOnline code:\n<size=110><b>" + net.JoinCode + "</b></size>\n<size=30>(copied - paste it in a message)</size>\n\n" +
+                string copied = WebPlatform.WasCopied(net.JoinCode) ? "(copied - paste it in a message)" : "(tap anywhere to copy it)";
+                return "Waiting for your friend...\n\nOnline code:\n<size=110><b>" + net.JoinCode + "</b></size>\n<size=30>" + copied + "</size>\n\n" +
                        "<size=34>Your friend taps JOIN GAME and types the code.\nWorks on any Wi-Fi or mobile data.</size>";
             }
             var addresses = LanDiscovery.LocalAddresses();

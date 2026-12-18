@@ -6,8 +6,11 @@ using UnityEngine;
 namespace DawnOfPlay.HitMaster
 {
     /// <summary>
-    /// Test helper driven by command-line arguments (does nothing without them), e.g. for a desktop build:
+    /// Test helper driven by command-line arguments (does nothing without them), e.g. for a desktop build.
+    /// In the web build the same flags come from the page address: index.html?hmhost&amp;hmbot or ?hmjoin=K7QX2P&amp;hmbot
+    /// (see WebPlatform.UrlArgs). From editor code: RunCommands("-hmjoin", "K7QX2P", "-hmbot").
     ///   -hmhost              host straight away
+    ///   -hmonline            host online (Relay join code) instead of on the Wi-Fi (always online in a browser)
     ///   -hmjoin [address]    join (the address, or the first game found on the network)
     ///   -hmbot               the local player is played by the bot (hands-free testing)
     ///   -hmchamp 2           start as that champion (roster index)
@@ -26,7 +29,7 @@ namespace DawnOfPlay.HitMaster
         public MatchManager match;
         public Fighter player;
 
-        bool _host, _join, _bot, _cycle, _rematch, _teams;
+        bool _host, _join, _bot, _cycle, _rematch, _teams, _online;
         int _startAt;
         string _address, _shots;
         float _quitAt = -1f, _nextShot, _nextLog, _endedAt = -1f;
@@ -34,7 +37,14 @@ namespace DawnOfPlay.HitMaster
 
         void Start()
         {
-            string[] args = Environment.GetCommandLineArgs();
+            var all = new System.Collections.Generic.List<string>(Environment.GetCommandLineArgs());
+            all.AddRange(WebPlatform.UrlArgs());
+            if (!RunCommands(all.ToArray())) enabled = false;
+        }
+
+        /// <summary>Starts the test from these flags (same as the command line). False when none of them is a test flag.</summary>
+        public bool RunCommands(params string[] args)
+        {
             bool any = false;
             for (int i = 0; i < args.Length; i++)
             {
@@ -42,6 +52,7 @@ namespace DawnOfPlay.HitMaster
                 switch (args[i])
                 {
                     case "-hmhost": _host = any = true; break;
+                    case "-hmonline": _online = any = true; break;
                     case "-hmjoin": _join = any = true; _address = next; break;
                     case "-hmbot": _bot = any = true; break;
                     case "-hmcycle": _cycle = any = true; break;
@@ -53,15 +64,13 @@ namespace DawnOfPlay.HitMaster
                     case "-hmstart": if (next != null && int.TryParse(next, out int st)) { _startAt = st; any = true; } break;
                 }
             }
-            if (!any)
-            {
-                enabled = false;
-                return;
-            }
+            if (!any) return false;
+            enabled = true;
             Application.runInBackground = true;
             if (_shots != null) Directory.CreateDirectory(_shots);
             if (_cycle) match.respawnChampionOverride = f => (f.ChampionIndex + 1) % Mathf.Max(1, Champions.Count);
             StartCoroutine(Run());
+            return true;
         }
 
         IEnumerator Run()
@@ -70,6 +79,7 @@ namespace DawnOfPlay.HitMaster
             if (_host)
             {
                 if (_teams) lobby.SetTeams(true);
+                if (_online) LobbyMenu.HostOnlinePreferred = true;
                 lobby.HostGame();
             }
             else if (_join)

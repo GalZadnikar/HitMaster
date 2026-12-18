@@ -96,7 +96,9 @@ namespace DawnOfPlay.HitMaster
 
         void Awake()
         {
-            Application.targetFrameRate = 60;
+#if !UNITY_WEBGL || UNITY_EDITOR
+            Application.targetFrameRate = 60; // the web build follows the browser's frame loop instead (WebMobileTuning)
+#endif
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
         }
 

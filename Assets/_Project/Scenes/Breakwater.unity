@@ -72327,6 +72327,10 @@ MonoBehaviour:
   maxTouchHeight: 0.85
   idleAlpha: 0.78
   activeAlpha: 1
+  keyHintBackground: {fileID: 21300000, guid: 5447566019de04c0288371b7033d4e86, type: 3}
+  keyHintFont: {fileID: 12800000, guid: 62283cd8d5f3c456886df23970186776, type: 3}
+  keyHintBottom: 70
+  editorComputerBrowser: 0
 --- !u!1 &2028121247
 GameObject:
   m_ObjectHideFlags: 0

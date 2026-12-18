@@ -1,0 +1,60 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace DawnOfPlay.HitMaster
+{
+    /// <summary>Floating number / word that pops over a world position and drifts up.</summary>
+    public class DamagePopup : MonoBehaviour
+    {
+        public Text label;
+        public float lifetime = 0.8f;
+        public float riseDistance = 150f;
+        public float sideJitter = 45f;
+
+        Vector3 _world;
+        Camera _cam;
+        RectTransform _rect, _layer;
+        Vector2 _drift;
+        float _age, _scale = 1f;
+        Color _color;
+
+        public void Show(string text, Vector3 world, Color color, float scale, Camera cam)
+        {
+            _rect = (RectTransform)transform;
+            _layer = (RectTransform)transform.parent;
+            _world = world;
+            _cam = cam;
+            _scale = scale;
+            _color = color;
+            _drift = new Vector2(Random.Range(-sideJitter, sideJitter), riseDistance);
+            label.text = text;
+            label.color = color;
+            Apply(0f);
+        }
+
+        void Update()
+        {
+            _age += Time.unscaledDeltaTime;
+            float n = _age / lifetime;
+            if (n >= 1f) { Destroy(gameObject); return; }
+            Apply(n);
+        }
+
+        void Apply(float n)
+        {
+            if (UiUtil.WorldToOverlay(_cam, _layer, _world, out Vector2 pos))
+            {
+                float ease = 1f - (1f - n) * (1f - n);
+                _rect.anchoredPosition = pos + _drift * ease;
+            }
+            // pop big, settle, then shrink away
+            float pop = n < 0.1f ? Mathf.Lerp(0.4f, 1.45f, n / 0.1f)
+                      : n < 0.22f ? Mathf.Lerp(1.45f, 1f, (n - 0.1f) / 0.12f)
+                      : n < 0.75f ? 1f
+                      : Mathf.Lerp(1f, 0.6f, (n - 0.75f) / 0.25f);
+            _rect.localScale = Vector3.one * (pop * _scale);
+            _color.a = n < 0.7f ? 1f : 1f - (n - 0.7f) / 0.3f;
+            label.color = _color;
+        }
+    }
+}

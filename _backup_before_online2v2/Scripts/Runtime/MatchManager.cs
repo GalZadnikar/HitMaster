@@ -1,0 +1,393 @@
+using System;
+using System.Collections;
+using UnityEngine;
+using UnityEngine.UI;
+using Random = UnityEngine.Random;
+
+namespace DawnOfPlay.HitMaster
+{
+    public enum MatchMode
+    {
+        /// <summary>In the menu: nothing runs.</summary>
+        None,
+        /// <summary>Single player against the bot.</summary>
+        Bot,
+        /// <summary>Multiplayer, this phone hosts: it runs traps and boxes and has the final word on the result.</summary>
+        Host,
+        /// <summary>Multiplayer, this phone joined.</summary>
+        Client,
+        TeamBots,
+    }
+
+    /// <summary>
+    /// Match flow, best of three: every K.O. is a point, first to 'roundsToWin' (2) wins.
+    /// After a K.O. only the loser comes back - somewhere on their island, blinking and untouchable for a moment,
+    /// and they may switch champion while they wait. The other fighter keeps the health they had.
+    /// </summary>
+    public class MatchManager : MonoBehaviour
+    {
+        public TeamCourt court;
+        public Fighter player;
+        public Fighter enemy;
+        public Transform playerSpawn;
+        public Transform enemySpawn;
+        public Text bannerText;
+        [Tooltip("Spawns traps and bonus boxes; optional.")]
+        public ArenaDirector director;
+        [Tooltip("Old setting, no longer used.")]
+        [HideInInspector] public float roundRestartDelay = 2.6f;
+
+        [Header("Best of three")]
+        [Tooltip("K.O.s needed to win the match (2 = best of three).")]
+        public int roundsToWin = 2;
+        [Tooltip("Seconds a fighter stays down before coming back (time to pick another champion).")]
+        public float respawnDelay = 5f;
+        [Tooltip("Seconds of blinking protection after coming back.")]
+        public float respawnInvulnerability = 2f;
+        [Tooltip("Seconds between the last K.O. and the result screen.")]
+        public float victoryDelay = 2.4f;
+        [Tooltip("Extra wind-up for the bot so its throws can be read.")]
+        public float botExtraWindup = 0.18f;
+        [Tooltip("Chance the bot comes back as a different champion.")]
+        [Range(0f, 1f)] public float botSwitchChance = 0.5f;
+
+        [Header("Score pips (one per K.O. needed; extra ones are hidden)")]
+        public Image[] playerPips;
+        public Image[] enemyPips;
+        public Color playerPipColor = new Color(0.25f, 0.65f, 1f);
+        public Color enemyPipColor = new Color(1f, 0.32f, 0.3f);
+        public Color emptyPipColor = new Color(0f, 0f, 0f, 0.45f);
+
+        [Header("Switched on and off with the match")]
+        public PlayerController playerController;
+        [Tooltip("The bot on the enemy fighter (only used against the bot).")]
+        public EnemyAI enemyAI;
+        [Tooltip("Top HUD (health bars, pips, bonus chips).")]
+        public GameObject hudRoot;
+        [Tooltip("On-screen sticks.")]
+        public GameObject controlsRoot;
+
+        [Header("Screens")]
+        public MatchStats stats;
+        public VictoryScreen victory;
+        public RespawnPicker respawnPicker;
+
+        public MatchMode Mode { get; private set; } = MatchMode.None;
+        public bool InMatch => Mode != MatchMode.None;
+        /// <summary>True from FIGHT! until the deciding K.O.</summary>
+        public bool MatchLive { get; private set; }
+        public int MatchId { get; private set; }
+        public int PlayerScore => _playerScore;
+        public int EnemyScore => _enemyScore;
+
+        /// <summary>A fighter this phone controls came back (fighter, position).</summary>
+        public event Action<Fighter, Vector3> FighterRespawned;
+        /// <summary>Bot / host: the match was decided (player won, player score, enemy score).</summary>
+        public event Action<bool, int, int> MatchEnded;
+        /// <summary>Test hook: decides the champion a fighter comes back as.</summary>
+        [NonSerialized] public Func<Fighter, int> respawnChampionOverride;
+
+        int _playerScore, _enemyScore;
+        bool _resultPlayerWon;
+        Coroutine _banner;
+
+        void Awake()
+        {
+            Application.targetFrameRate = 60;
+            Screen.sleepTimeout = SleepTimeout.NeverSleep;
+        }
+
+        void OnEnable()
+        {
+            if (court) { court.ally.Died += OnDied; court.rival.Died += OnDied; }
+            player.Died += OnDied;
+            enemy.Died += OnDied;
+        }
+
+        void Start()
+        {
+            player.opponent = enemy;
+            enemy.opponent = player;
+            if (bannerText != null) bannerText.gameObject.SetActive(false);
+            if (Champions.Count > 0)
+            {
+                player.SetChampion(Champions.Selected);
+                enemy.SetChampion(Mathf.Min(1, Champions.Count - 1));
+            }
+            if (Mode == MatchMode.None) StopMatch();
+        }
+
+        void OnDisable()
+        {
+            if (court) { court.ally.Died -= OnDied; court.rival.Died -= OnDied; }
+            if (player != null) player.Died -= OnDied;
+            if (enemy != null) enemy.Died -= OnDied;
+        }
+
+        // ------------------------------------------------------------------ match
+
+        /// <summary>Starts a match. 'enemyChampion' below zero = a random one (the bot).</summary>
+        public void StartMatch(MatchMode mode, int enemyChampion = -1)
+        {
+            if (mode == MatchMode.None) { StopMatch(); return; }
+            StopAllCoroutines();
+            _banner = null;
+            Mode = mode;
+            bool bots = mode == MatchMode.Bot || mode == MatchMode.TeamBots;
+            if (court) court.Close(this);
+            if (bots && Arena.Instance != null &&
+                Arena.Instance.TryGetComponent<StageSelector>(out var stages))
+                stages.BeginMatch();
+            MatchId++;
+            _playerScore = _enemyScore = 0;
+
+            bool online = mode == MatchMode.Host || mode == MatchMode.Client;
+            enemy.isRemote = online;
+            enemy.extraWindup = bots ? botExtraWindup : 0f;
+            player.extraWindup = 0f;
+            if (enemyAI != null) enemyAI.enabled = bots;
+            if (playerController != null) playerController.enabled = true;
+            SetGameUi(true);
+            if (victory != null) victory.Hide();
+            if (respawnPicker != null) respawnPicker.Hide();
+            if (GameFeel.Instance != null) GameFeel.Instance.ResetTime();
+
+            ClearArena();
+            if (Champions.Count > 0)
+            {
+                player.SetChampion(Champions.Selected);
+                enemy.SetChampion(enemyChampion >= 0 ? enemyChampion : Random.Range(0, Champions.Count));
+            }
+            ResetFighters();
+            if (mode == MatchMode.TeamBots) court.Open(this);
+            UpdateScore();
+            if (GameFeel.Instance) GameFeel.Instance.ClearStreak();
+            if (stats != null) stats.ResetAll();
+            if (enemyAI != null && bots) enemyAI.ResetTimers();
+            if (director != null && mode != MatchMode.Client) director.BeginRound();
+
+            MatchLive = true;
+            ShowBanner("FIGHT!", Color.white, 0.9f);
+        }
+
+        /// <summary>Back to the menu: nothing moves, nothing spawns, no HUD.</summary>
+        public void StopMatch()
+        {
+            StopAllCoroutines();
+            _banner = null;
+            if (court) court.Close(this);
+            Mode = MatchMode.None;
+            MatchLive = false;
+            ClearArena();
+            if (GameFeel.Instance != null) GameFeel.Instance.ResetTime();
+            enemy.isRemote = false;
+            if (enemyAI != null) enemyAI.enabled = false;
+            if (playerController != null) playerController.enabled = false;
+            ResetFighters();
+            player.controlLocked = enemy.controlLocked = true;
+            if (bannerText != null) bannerText.gameObject.SetActive(false);
+            if (victory != null) victory.Hide();
+            if (respawnPicker != null) respawnPicker.Hide();
+            SetGameUi(false);
+        }
+
+        void SetGameUi(bool on)
+        {
+            if (hudRoot != null) hudRoot.SetActive(on);
+            if (controlsRoot != null) controlsRoot.SetActive(on);
+        }
+
+        void ClearArena()
+        {
+            if (director != null)
+            {
+                director.StopRound();
+                director.Clear();
+            }
+            for (int i = Projectile.Active.Count - 1; i >= 0; i--) Projectile.Active[i].Despawn();
+            FirePatch.ClearAll();
+        }
+
+        void ResetFighters()
+        {
+            player.ResetForRound(playerSpawn != null ? playerSpawn.position : Arena.Instance.ZoneCenter(Team.Player));
+            enemy.ResetForRound(enemySpawn != null ? enemySpawn.position : Arena.Instance.ZoneCenter(Team.Enemy));
+        }
+
+        // ------------------------------------------------------------------ K.O.s
+
+        void OnDied(Fighter loser)
+        {
+            if (!MatchLive) return;
+            bool playerScored = loser.team == Team.Enemy;
+            if (playerScored) _playerScore++; else _enemyScore++;
+            if (stats != null) stats.AddKill(playerScored ? Team.Player : Team.Enemy);
+            UpdateScore();
+
+            if (_playerScore >= roundsToWin || _enemyScore >= roundsToWin)
+            {
+                EndMatch(playerScored);
+                return;
+            }
+            ShowBanner(playerScored ? "K.O.!" : "OUCH!", playerScored ? new Color(1f, 0.85f, 0.2f) : new Color(1f, 0.35f, 0.3f), 1.3f);
+            // each phone brings back the fighter it controls
+            if (!loser.isRemote) StartCoroutine(RespawnRoutine(loser));
+        }
+
+        IEnumerator RespawnRoutine(Fighter f)
+        {
+            bool human = f == player && playerController != null && playerController.enabled;
+            if (human)
+            {
+                if (controlsRoot != null) controlsRoot.SetActive(false);
+                if (respawnPicker != null) respawnPicker.Show(respawnDelay, f.ChampionIndex);
+            }
+
+            float until = Time.unscaledTime + respawnDelay;
+            while (Time.unscaledTime < until) yield return null;
+
+            if (human)
+            {
+                if (respawnPicker != null) respawnPicker.Hide();
+                if (controlsRoot != null && MatchLive) controlsRoot.SetActive(true);
+            }
+            if (!MatchLive) yield break;
+
+            int champion = f.ChampionIndex;
+            if (respawnChampionOverride != null) champion = respawnChampionOverride(f);
+            else if (human && respawnPicker != null) champion = respawnPicker.Choice;
+            else if (!human && (Mode == MatchMode.Bot || Mode == MatchMode.TeamBots) && Champions.Count > 1 && Random.value < botSwitchChance)
+                champion = Random.Range(0, Champions.Count);
+            if (f == player) Champions.Selected = champion;
+
+            Vector3 position = FindRespawnSpot(f.team);
+            f.Respawn(position, champion, respawnInvulnerability);
+            FighterRespawned?.Invoke(f, position);
+            if (f.TryGetComponent<EnemyAI>(out var ai) && ai.enabled) ai.ResetTimers();
+        }
+
+        /// <summary>The other phone's fighter came back (position already in this phone's world).</summary>
+        public void ApplyRemoteRespawn(Vector3 position, int champion)
+        {
+            if (!InMatch) return;
+            enemy.Respawn(position, champion, respawnInvulnerability);
+        }
+
+        Vector3 FindRespawnSpot(Team team)
+        {
+            var arena = Arena.Instance;
+            if (arena == null) return team == Team.Player ? playerSpawn.position : enemySpawn.position;
+            for (int i = 0; i < 20; i++)
+            {
+                Vector3 p = arena.RandomPointInZone(team);
+                if (IsSafe(p, team)) return p;
+            }
+            return arena.ZoneCenter(team);
+        }
+
+        static bool IsSafe(Vector3 p, Team team)
+        {
+            foreach (var f in Fighter.All)
+                if (f.team == team && f.IsAlive && Flat(f.transform.position - p) < 2.5f) return false;
+            foreach (var t in Trap.All)
+                if (Flat(t.transform.position - p) < t.radius + 1.3f) return false;
+            foreach (var b in BonusBox.All)
+                if (Flat(b.transform.position - p) < b.radius + 1f) return false;
+            foreach (var patch in FirePatch.All)
+                if (patch.Owner != null && patch.Owner.team != team && Flat(patch.transform.position - p) < patch.radius + 0.8f) return false;
+            return true;
+        }
+
+        static float Flat(Vector3 v)
+        {
+            v.y = 0f;
+            return v.magnitude;
+        }
+
+        // ------------------------------------------------------------------ end of the match
+
+        void EndMatch(bool playerWon)
+        {
+            MatchLive = false;
+            _resultPlayerWon = playerWon;
+            if (director != null) director.StopRound();
+            if (respawnPicker != null) respawnPicker.Hide();
+            if (Mode == MatchMode.TeamBots) court.Finish(this,playerWon);
+            else (playerWon ? player : enemy).Celebrate();
+            ShowBanner(playerWon ? "VICTORY!" : "DEFEAT", playerWon ? new Color(1f, 0.85f, 0.2f) : new Color(1f, 0.35f, 0.3f), victoryDelay);
+            if (Mode != MatchMode.Client) MatchEnded?.Invoke(playerWon, _playerScore, _enemyScore);
+            StartCoroutine(VictoryRoutine());
+        }
+
+        /// <summary>Joined phone: the host's verdict (scores from this phone's point of view). The host has the final word.</summary>
+        public void ApplyRemoteMatchEnd(bool iWon, int myScore, int theirScore)
+        {
+            if (Mode != MatchMode.Client) return;
+            _playerScore = myScore;
+            _enemyScore = theirScore;
+            UpdateScore();
+            if (MatchLive) EndMatch(iWon);
+            else _resultPlayerWon = iWon;
+        }
+
+        IEnumerator VictoryRoutine()
+        {
+            float until = Time.unscaledTime + victoryDelay;
+            while (Time.unscaledTime < until) yield return null;
+
+            if (controlsRoot != null) controlsRoot.SetActive(false);
+            if (playerController != null) playerController.enabled = false;
+            if (enemyAI != null) enemyAI.enabled = false;
+            player.controlLocked = enemy.controlLocked = true;
+            for (int i = Projectile.Active.Count - 1; i >= 0; i--) Projectile.Active[i].Despawn();
+            if (victory != null) victory.Show(_resultPlayerWon, _playerScore, _enemyScore, stats, player.Champion, enemy.Champion, Mode == MatchMode.TeamBots ? court : null);
+        }
+
+        // ------------------------------------------------------------------ presentation
+
+        void UpdateScore()
+        {
+            SetPips(playerPips, _playerScore, playerPipColor);
+            SetPips(enemyPips, _enemyScore, enemyPipColor);
+        }
+
+        void SetPips(Image[] pips, int won, Color color)
+        {
+            if (pips == null) return;
+            for (int i = 0; i < pips.Length; i++)
+            {
+                if (pips[i] == null) continue;
+                pips[i].gameObject.SetActive(i < roundsToWin);
+                pips[i].color = i < won ? color : emptyPipColor;
+            }
+        }
+
+        void ShowBanner(string text, Color color, float duration)
+        {
+            if (bannerText == null) return;
+            if (_banner != null) StopCoroutine(_banner);
+            _banner = StartCoroutine(BannerRoutine(text, color, duration));
+        }
+
+        IEnumerator BannerRoutine(string text, Color color, float duration)
+        {
+            bannerText.text = text;
+            bannerText.gameObject.SetActive(true);
+            var rt = bannerText.rectTransform;
+            float t = 0f;
+            while (t < duration)
+            {
+                t += Time.unscaledDeltaTime;
+                float n = t / duration;
+                // slam in with overshoot, hold, fade
+                float pop = n < 0.12f ? Mathf.Lerp(2.2f, 0.9f, n / 0.12f) : n < 0.2f ? Mathf.Lerp(0.9f, 1f, (n - 0.12f) / 0.08f) : 1f;
+                rt.localScale = Vector3.one * pop;
+                color.a = n < 0.75f ? 1f : 1f - (n - 0.75f) / 0.25f;
+                bannerText.color = color;
+                yield return null;
+            }
+            bannerText.gameObject.SetActive(false);
+            _banner = null;
+        }
+    }
+}

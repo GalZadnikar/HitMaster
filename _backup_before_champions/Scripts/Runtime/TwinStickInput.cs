@@ -1,0 +1,210 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.EnhancedTouch;
+using UnityEngine.UI;
+using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
+using TouchPhase = UnityEngine.InputSystem.TouchPhase;
+
+namespace DawnOfPlay.HitMaster
+{
+    [Serializable]
+    public class VirtualStick
+    {
+        public RectTransform baseRect;
+        public RectTransform knob;
+        public CanvasGroup group;
+        [Tooltip("Knob travel in canvas units.")]
+        public float radius = 110f;
+
+        [NonSerialized] public int finger = TwinStickInput.NoFinger;
+        [NonSerialized] public Vector2 value;
+        [NonSerialized] public bool draggedPastDeadzone;
+        [NonSerialized] public Vector2 centerScreen;
+        [NonSerialized] public Vector2 homeAnchored;
+
+        public bool Held => finger != TwinStickInput.NoFinger;
+    }
+
+    /// <summary>
+    /// Brawl Stars style twin sticks. Left half of the screen = move, right half = aim.
+    /// Aim stick: tap = auto-aim shot, drag = manual aim, release = fire, drag back to the centre = cancel.
+    /// Touches are polled directly (no EventSystem needed). The mouse can grab a stick by pressing on it,
+    /// which is handy for testing the touch controls in the Game view.
+    /// </summary>
+    [DefaultExecutionOrder(-50)]
+    public class TwinStickInput : MonoBehaviour
+    {
+        public const int NoFinger = -1;
+        const int MouseFinger = -100;
+
+        public Canvas canvas;
+        public VirtualStick move = new VirtualStick();
+        public VirtualStick aim = new VirtualStick();
+        public Image cooldownRing;
+
+        [Header("Behaviour")]
+        [Tooltip("The stick base jumps to where the thumb lands.")]
+        public bool floating = true;
+        [Range(0.05f, 0.9f)] public float aimDeadzone = 0.28f;
+        [Tooltip("Touches above this fraction of the screen height are ignored.")]
+        [Range(0.3f, 1f)] public float maxTouchHeight = 0.85f;
+        public float idleAlpha = 0.35f;
+        public float activeAlpha = 1f;
+
+        public Vector2 Move => move.value;
+        public Vector2 Aim => aim.value;
+        public bool AimManual => aim.Held && aim.draggedPastDeadzone && aim.value.magnitude > aimDeadzone;
+        public bool TouchActive { get; private set; }
+        /// <summary>True while the mouse is holding one of the on-screen sticks.</summary>
+        public bool MouseOnStick => move.finger == MouseFinger || aim.finger == MouseFinger;
+
+        /// <summary>Aim stick released after a drag. Argument = aim direction on screen (x right, y up).</summary>
+        public event Action<Vector2> AimReleased;
+        /// <summary>Aim stick tapped without dragging: auto-aim.</summary>
+        public event Action AimTapped;
+
+        void Awake()
+        {
+            if (canvas == null) canvas = GetComponentInParent<Canvas>();
+            move.homeAnchored = move.baseRect.anchoredPosition;
+            aim.homeAnchored = aim.baseRect.anchoredPosition;
+        }
+
+        void OnEnable() => EnhancedTouchSupport.Enable();
+
+        void OnDisable()
+        {
+            Release(move, false);
+            Release(aim, false);
+            EnhancedTouchSupport.Disable();
+        }
+
+        void Update()
+        {
+            var touches = Touch.activeTouches;
+            TouchActive = touches.Count > 0;
+
+            for (int i = 0; i < touches.Count; i++)
+            {
+                var t = touches[i];
+                bool ended = t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled;
+                HandlePointer(t.touchId, t.screenPosition, ended);
+            }
+            ReleaseIfFingerGone(move, touches);
+            ReleaseIfFingerGone(aim, touches);
+
+            var mouse = Mouse.current;
+            if (mouse != null && !TouchActive)
+            {
+                Vector2 pos = mouse.position.ReadValue();
+                if (mouse.leftButton.wasPressedThisFrame)
+                {
+                    var s = StickUnder(pos);
+                    if (s != null && !s.Held) Begin(s, MouseFinger, pos, false);
+                }
+                var held = move.finger == MouseFinger ? move : aim.finger == MouseFinger ? aim : null;
+                if (held != null)
+                {
+                    if (mouse.leftButton.isPressed) Drag(held, pos);
+                    else Release(held, true);
+                }
+            }
+
+            Fade(move);
+            Fade(aim);
+        }
+
+        public void SetCooldown(float remaining01)
+        {
+            if (cooldownRing != null) cooldownRing.fillAmount = 1f - Mathf.Clamp01(remaining01);
+        }
+
+        void HandlePointer(int id, Vector2 pos, bool ended)
+        {
+            var s = move.finger == id ? move : aim.finger == id ? aim : null;
+            if (s == null)
+            {
+                bool rightSide = pos.x >= Screen.width * 0.5f;
+                if (pos.y > Screen.height * maxTouchHeight) return;
+                var side = rightSide ? aim : move;
+                if (side.Held) return;
+
+                if (ended)
+                {
+                    // began and ended before we ever saw it: a very quick tap
+                    if (rightSide) AimTapped?.Invoke();
+                    return;
+                }
+                Begin(side, id, pos, floating);
+                s = side;
+            }
+
+            if (ended) Release(s, true);
+            else Drag(s, pos);
+        }
+
+        void ReleaseIfFingerGone(VirtualStick s, UnityEngine.InputSystem.Utilities.ReadOnlyArray<Touch> touches)
+        {
+            if (!s.Held || s.finger == MouseFinger) return;
+            for (int i = 0; i < touches.Count; i++)
+                if (touches[i].touchId == s.finger) return;
+            Release(s, true);
+        }
+
+        void Begin(VirtualStick s, int id, Vector2 screenPos, bool moveBase)
+        {
+            s.finger = id;
+            s.draggedPastDeadzone = false;
+            s.value = Vector2.zero;
+            if (moveBase) s.baseRect.position = new Vector3(screenPos.x, screenPos.y, 0f);
+            s.centerScreen = RectTransformUtility.WorldToScreenPoint(null, s.baseRect.position);
+        }
+
+        void Drag(VirtualStick s, Vector2 screenPos)
+        {
+            float scale = canvas != null ? canvas.scaleFactor : 1f;
+            Vector2 delta = (screenPos - s.centerScreen) / Mathf.Max(0.0001f, scale);
+            s.value = Vector2.ClampMagnitude(delta / s.radius, 1f);
+            s.knob.anchoredPosition = s.value * s.radius;
+            if (s.value.magnitude > aimDeadzone) s.draggedPastDeadzone = true;
+        }
+
+        void Release(VirtualStick s, bool notify)
+        {
+            if (!s.Held) return;
+            Vector2 value = s.value;
+            bool dragged = s.draggedPastDeadzone;
+
+            s.finger = NoFinger;
+            s.value = Vector2.zero;
+            s.draggedPastDeadzone = false;
+            s.knob.anchoredPosition = Vector2.zero;
+            s.baseRect.anchoredPosition = s.homeAnchored;
+
+            if (!notify || s != aim) return;
+            if (!dragged) AimTapped?.Invoke();
+            else if (value.magnitude > aimDeadzone) AimReleased?.Invoke(value.normalized);
+            // dragged out and back to the centre = cancelled, nothing fires
+        }
+
+        VirtualStick StickUnder(Vector2 screenPos)
+        {
+            float scale = canvas != null ? canvas.scaleFactor : 1f;
+            foreach (var s in new[] { aim, move })
+            {
+                Vector2 c = RectTransformUtility.WorldToScreenPoint(null, s.baseRect.position);
+                float r = s.baseRect.rect.width * 0.5f * scale * 1.1f;
+                if ((screenPos - c).sqrMagnitude <= r * r) return s;
+            }
+            return null;
+        }
+
+        void Fade(VirtualStick s)
+        {
+            if (s.group == null) return;
+            float target = s.Held ? activeAlpha : idleAlpha;
+            s.group.alpha = Mathf.MoveTowards(s.group.alpha, target, Time.unscaledDeltaTime * 6f);
+        }
+    }
+}

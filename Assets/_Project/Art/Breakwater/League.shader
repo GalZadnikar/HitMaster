@@ -1,0 +1,77 @@
+Shader "HitMaster/League" {
+    Properties {
+        [MainTexture] _BaseMap ("Monster atlas", 2D) = "white" {}
+        [Toggle] _SmoothHull ("Use welded glove normals in tangents", Float) = 0
+        [HideInInspector] _Cull ("Cull", Float) = 2
+        _Ink ("Outline", Color) = (.065,.05,.16,1)
+        _Width ("Outline in metres", Range(0,.08)) = .032
+        _Rim ("Edge light", Color) = (.75,.92,1,1)
+        _Team ("Team accent", Color) = (.1,.5,1,1)
+        _Accent ("Team tint", Range(0,1)) = 0
+    }
+    SubShader {
+        Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
+        HLSLINCLUDE
+        #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        CBUFFER_START(UnityPerMaterial)
+            float4 _BaseMap_ST;
+            half4 _Ink, _Rim, _Team;
+            float _Width, _Accent, _SmoothHull;
+        CBUFFER_END
+        ENDHLSL
+        Pass {
+            Name "Ink"
+            Tags { "LightMode"="SRPDefaultUnlit" }
+            Cull Front
+            HLSLPROGRAM
+            #pragma vertex InkVert
+            #pragma fragment InkFrag
+            float4 InkVert(float3 p:POSITION,float3 normal:NORMAL,float4 tangent:TANGENT):SV_POSITION {
+                float3 n = TransformObjectToWorldNormal(lerp(normal,tangent.xyz,_SmoothHull));
+                return TransformWorldToHClip(TransformObjectToWorld(p) + n * _Width);
+            }
+            half4 InkFrag():SV_Target {return _Ink;}
+            ENDHLSL
+        }
+        Pass {
+            Name "Cel"
+            Tags { "LightMode"="UniversalForwardOnly" }
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            TEXTURE2D(_BaseMap);
+            SAMPLER(sampler_BaseMap);
+            struct Varyings {
+                float4 positionCS:SV_POSITION;
+                float2 uv:TEXCOORD0;
+                half3 normal:TEXCOORD1;
+                half3 view:TEXCOORD2;
+            };
+            Varyings Vert(float3 p:POSITION,float3 normal:NORMAL,float2 uv:TEXCOORD0) {
+                Varyings o;
+                float3 world=TransformObjectToWorld(p);
+                o.positionCS=TransformWorldToHClip(world);
+                o.normal=TransformObjectToWorldNormal(normal);
+                o.view=GetWorldSpaceNormalizeViewDir(world);
+                o.uv=uv;
+                return o;
+            }
+            half4 Frag(Varyings i):SV_Target {
+                half3 n=normalize(i.normal);
+                half3 albedo=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb;
+                half value=max(max(albedo.r,albedo.g),albedo.b);
+                half3 base=lerp(albedo,_Team.rgb*(.54h+value),_Accent);
+                half key=dot(n,normalize(GetMainLight().direction + half3(-.25,.42,-.18)));
+                half3 shade=lerp(half3(.43,.34,.58),half3(.94,.88,1.04),smoothstep(.01,.1,key));
+                shade+=half3(.48,.43,.32)*smoothstep(.68,.76,key);
+                half rim=1-saturate(dot(n,normalize(i.view)));
+                half edge=smoothstep(.58,.78,rim)*smoothstep(-.5,.4,key);
+                return half4(base*shade+_Rim.rgb*edge*.22h,1);
+            }
+            ENDHLSL
+        }
+        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+        UsePass "Universal Render Pipeline/Lit/DepthOnly"
+    }
+}

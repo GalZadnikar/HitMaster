@@ -67,6 +67,9 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("In-game button that goes back to this menu.")]
         public Button leaveButton;
         public VictoryScreen victory;
+        [Tooltip("The main menu's invite sheet. While it is open it shows the room and its problems itself.")]
+        public InviteSheet invite;
+        bool InviteOpen => invite != null && invite.isActiveAndEnabled;
 
         readonly List<LanDiscovery.FoundGame> _shown = new List<LanDiscovery.FoundGame>();
         float _toastUntil, _refresh;
@@ -399,6 +402,11 @@ namespace DawnOfPlay.HitMaster
 
         void OnFailed(string reason)
         {
+            if (InviteOpen)
+            {
+                net.Leave();
+                return;
+            }
             if (root.activeSelf && joinPanel.activeSelf)
             {
                 joinStatus.text = reason;
@@ -410,12 +418,16 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
-        void OnEnded(string reason) => ShowMenu(reason);
+        void OnEnded(string reason)
+        {
+            if (InviteOpen) net.Leave();
+            else ShowMenu(reason);
+        }
 
         void OnLobbyChanged()
         {
             // a joined phone got into a 2v2 waiting room: show it on the host panel
-            if (net != null && !net.IsHost && net.InLobby && root.activeSelf && !hostPanel.activeSelf)
+            if (net != null && !net.IsHost && net.InLobby && root.activeSelf && !hostPanel.activeSelf && !InviteOpen)
             {
                 ShowPanel(hostPanel);
                 Toast(null);

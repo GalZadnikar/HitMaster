@@ -30,6 +30,7 @@ namespace DawnOfPlay.HitMaster
         {
             public string name = "PLAYER";
             public int coins = 100, gems = 20, xp, packs, packProgress, focusHero;
+            public int[] chests = new int[4];
             public int[] heroLevel = new int[0], heroCards = new int[0];
             public string day = "", week = "";
             public int dayFinishes, dayHits, weekFinishes, bundlesBought;
@@ -172,6 +173,39 @@ namespace DawnOfPlay.HitMaster
             _d.heroCards[hero] += keep;
             spareCoins += (count - keep) * SpareCardCoins;
             return keep;
+        }
+
+        // ---- single-tap chests. Persist consumption and both rewards in the same save.
+        static readonly int[] ChestValues = { 25, 50, 90, 350 };
+        public static int ChestCoins(RewardOpening.Tier tier) => ChestValues[(int)tier];
+        public static int ChestCards(RewardOpening.Tier tier) => tier == RewardOpening.Tier.Legendary ? 6 : (int)tier + 1;
+        public static int ChestCount(RewardOpening.Tier tier)
+        {
+            var data = D;
+            if (data.chests == null || data.chests.Length < ChestValues.Length)
+                Array.Resize(ref data.chests, ChestValues.Length);
+            return data.chests[(int)tier];
+        }
+
+        public static void GrantChest(RewardOpening.Tier tier)
+        {
+            int count = ChestCount(tier);
+            _d.chests[(int)tier] = count + 1;
+            Save();
+        }
+
+        public static bool TryOpenChest(RewardOpening.Tier tier, out int coins, out int hero, out int cards)
+        {
+            coins = cards = 0;
+            hero = -1;
+            if (Champions.Count == 0 || ChestCount(tier) <= 0) return false;
+            _d.chests[(int)tier]--;
+            hero = UnityEngine.Random.Range(0, Champions.Count);
+            coins = ChestCoins(tier);
+            cards = AddCards(hero, ChestCards(tier), ref coins);
+            _d.coins += coins;
+            Save();
+            return true;
         }
 
         // ---- packs

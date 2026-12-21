@@ -28,6 +28,7 @@ namespace DawnOfPlay.HitMaster
             for (int i = 0; i < cards.Length; i++)
             {
                 int index = i;
+                HeroBackdrop.Style(cards[i], i);
                 if (cards[i] != null) cards[i].onClick.AddListener(() => Pick(index));
             }
             if (root != null) root.SetActive(false);

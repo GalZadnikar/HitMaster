@@ -1,13 +1,15 @@
 using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace DawnOfPlay.HitMaster
 {
     /// <summary>
-    /// The main menu around the match: home (hero, mode, PLAY), heroes and upgrades, shop, quests and
-    /// rank with the rank pass. It only shows and spends what PlayerProfile and PlayerRank hold, and starts
+    /// The main menu around the match. Home has the hero in the middle, a column of buttons on each side, and
+    /// mode, invite and PLAY at the thumb; heroes, shop, quests and rank are full pages with a back button.
+    /// It only shows and spends what PlayerProfile and PlayerRank hold, and starts
     /// matches through the LobbyMenu, whose own start screen it replaces while it is on.
     /// The objects are created by the editor (HitMaster > Build Main Menu) and found here by name.
     /// </summary>
@@ -20,18 +22,30 @@ namespace DawnOfPlay.HitMaster
         public GameObject logo;
         [Tooltip("The other fighter: hidden while this menu is open so the hero stands alone.")]
         public GameObject opponent;
-        [Tooltip("Camera tilt on the home tab, and on the heroes tab where the hero has to sit above the cards.")]
-        public float homePitch = 13f, heroesPitch = 23f;
+        [Tooltip("The clean stage behind the hero while the menu is open.")]
+        public MenuStage stage;
+        public InviteSheet invite;
+        [Tooltip("Camera on the home screen (hero in the middle) and on the heroes page (hero top left, above the cards).")]
+        public Vector3 homeCamera = new Vector3(0f, 1.95f, -12.15f), heroesCamera = new Vector3(1.2f, 2.8f, -17.1f);
+        public float homePitch = 9.6f, heroesPitch = 21.1f;
+        [Tooltip("Shop, quests and rank: the camera looks up, so only the plain wall is behind the page.")]
+        public float pagePitch = -38f;
+        [Tooltip("Height of the view on a 9:16 screen, in degrees. Longer phones see more above and below, never less at the sides.")]
+        public float viewAngle = 44f;
         public Sprite coinIcon, gemIcon, packIcon, cardIcon;
         public Color affordable = new Color(1f, 1f, 1f, 1f);
         public Color unavailable = new Color(1f, 1f, 1f, 0.4f);
 
+        const int Shop = 0, Heroes = 1, Home = 2, Quests = 3, Rank = 4;
         static readonly string[] Pages = { "Shop", "Heroes", "Home", "Quests", "Rank" };
+        static readonly string[] Titles = { "SHOP", "HEROES", "", "QUESTS", "RANK" };
         static readonly string[] Traits = { "RAPID FIRE", "FIRE POOL", "HITS TWICE", "SPLIT SHOT", "AREA BLAST", "ICE TRAIL" };
         const string TeamsKey = "hm.menuTeams";
         const int PassRows = 5;
 
-        int _tab = 2;
+        int _tab = Home;
+        Camera _view;
+        Unity.Cinemachine.CinemachineCamera _lens;
         bool _teams;
         bool _dimWas = true;
         Action _popupOk;
@@ -50,7 +64,9 @@ namespace DawnOfPlay.HitMaster
         void Bar(string path, float amount)
         {
             var t = T(path) as RectTransform;
-            if (t) t.anchorMax = new Vector2(Mathf.Clamp(amount, 0.06f, 1f), t.anchorMax.y);
+            if (!t) return;
+            if (t.gameObject.activeSelf != amount > 0f) t.gameObject.SetActive(amount > 0f);
+            t.anchorMax = new Vector2(Mathf.Clamp(amount, 0.08f, 1f), t.anchorMax.y);
         }
         void Click(string path, Action action)
         {
@@ -66,19 +82,24 @@ namespace DawnOfPlay.HitMaster
         void Awake()
         {
             _teams = PlayerPrefs.GetInt(TeamsKey, 0) == 1;
-            Click("Top/Profile", () => ShowTab(4));
-            Click("Top/Coins", () => ShowTab(0));
-            Click("Top/Gems", () => ShowTab(0));
+            Click("Top/Profile", () => ShowTab(Rank));
+            Click("Top/Back", () => ShowTab(Home));
+            Click("Top/Coins", () => ShowTab(Shop));
+            Click("Top/Gems", () => ShowTab(Shop));
             Click("Top/Settings", () => { if (lobby.settingsButton) lobby.settingsButton.onClick.Invoke(); });
+            Click("Home/Shop", () => ShowTab(Shop));
+            Click("Home/Heroes", () => ShowTab(Heroes));
+            Click("Home/Quests", () => ShowTab(Quests));
+            Click("Home/Rank", () => ShowTab(Rank));
             Click("Home/Pack", OpenPack);
-            Click("Home/Friends", () => Show("Modes", true));
-            Click("Home/HeroLevel", () => ShowTab(1));
+            Click("Home/Gift", TakeGift);
+            Click("Home/HeroLevel", () => ShowTab(Heroes));
             Click("Home/Mode", () => Show("Modes", true));
+            Click("Home/Invite", () => { if (invite) invite.Open(_teams); });
             Click("Home/Play", Play);
-            for (int i = 0; i < Pages.Length; i++) { int tab = i; Click("Tabs/Tab" + i, () => ShowTab(tab)); }
             for (int i = 0; i < 6; i++) { int hero = i; Click("Heroes/Card" + i, () => SelectHero(hero)); }
             Click("Heroes/Detail/Upgrade", Upgrade);
-            Click("Shop/Gift", () => { if (PlayerProfile.TakeGift()) Toast("+" + PlayerProfile.GiftCoins + " coins"); });
+            Click("Shop/Gift", TakeGift);
             Click("Shop/Bundle", BuyBundle);
             Click("Shop/Pack", () => Toast(PlayerProfile.BuyPack() ? "Pack added. Open it on the home screen." : "Not enough gems"));
             Click("Shop/CoinPile", () => Toast(PlayerProfile.BuyCoins() ? "+" + PlayerProfile.CoinPile + " coins" : "Not enough gems"));
@@ -86,8 +107,9 @@ namespace DawnOfPlay.HitMaster
             Click("Modes/Dim", () => Show("Modes", false));
             Click("Modes/Panel/M0", () => SetMode(false));
             Click("Modes/Panel/M1", () => SetMode(true));
-            Click("Modes/Panel/M2", () => { Show("Modes", false); lobby.SetTeams(_teams); lobby.HostGame(); });
-            Click("Modes/Panel/M3", () => { Show("Modes", false); lobby.OpenJoin(); });
+            Click("Modes/Panel/Close", () => Show("Modes", false));
+            Click("Modes/Panel/Arena/Previous", () => Arenas(-1));
+            Click("Modes/Panel/Arena/Next", () => Arenas(1));
             Click("Popup/Dim", () => { _popupOk = null; ClosePopup(); }); // tapping outside only closes
             Click("Popup/Panel/Ok", ClosePopup);
         }
@@ -99,13 +121,22 @@ namespace DawnOfPlay.HitMaster
                 if (sibling != transform) sibling.gameObject.SetActive(false);
             if (lobby != null && lobby.dim != null) { _dimWas = lobby.dim.enabled; lobby.dim.enabled = false; }
             if (heroCamera != null) heroCamera.SetActive(true);
+            if (stage != null) stage.gameObject.SetActive(true);
+            PlaceCamera(true);
             PlayerProfile.Changed += Refresh;
             PlayerRank.Changed += Refresh;
             Show("Modes", false);
+            Show("Invite", false);
             Show("Popup", false);
             Show("Toast", false);
             if (Hero != null && Hero.ChampionIndex != Selected) Hero.SetChampion(Selected);
             ShowTab(_tab);
+        }
+
+        System.Collections.IEnumerator Start()
+        {
+            yield return null; // the arena names its stage in the same first frame
+            Refresh();
         }
 
         void OnDisable()
@@ -116,6 +147,7 @@ namespace DawnOfPlay.HitMaster
             if (logo != null) logo.SetActive(true);
             if (opponent != null) opponent.SetActive(true);
             if (heroCamera != null) heroCamera.SetActive(false);
+            if (stage != null) stage.gameObject.SetActive(false);
             if (Hero != null) Hero.AimOverride = null;
         }
 
@@ -124,12 +156,10 @@ namespace DawnOfPlay.HitMaster
             if (Hero != null) Hero.AimOverride = Arena.Forward(Hero.team) * -1f; // the hero looks at the player
             if (logo != null && logo.activeSelf) logo.SetActive(false);          // the old start screen switches it back on
             if (opponent != null && opponent.activeSelf) opponent.SetActive(false);
-            if (heroCamera != null)
-            {
-                var cam = heroCamera.transform;
-                float pitch = Mathf.LerpAngle(cam.localEulerAngles.x, _tab == 1 ? heroesPitch : homePitch, 1f - Mathf.Exp(-8f * Time.unscaledDeltaTime));
-                cam.localRotation = Quaternion.Euler(pitch, 0f, 0f);
-            }
+            PlaceCamera(false);
+            if (_tab == Heroes) FitHeroes();
+            var keys = Keyboard.current;
+            if (keys != null && keys.escapeKey.wasPressedThisFrame) GoBack(); // also the phone's back button
             if (_toastUntil > 0f && Time.unscaledTime > _toastUntil)
             {
                 _toastUntil = 0f;
@@ -137,16 +167,71 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
+        /// <summary>Glides the hero camera to the open page's view, and keeps the hero's width the same on longer phones.</summary>
+        void PlaceCamera(bool now)
+        {
+            if (heroCamera == null) return;
+            var cam = heroCamera.transform;
+            float blend = now ? 1f : 1f - Mathf.Exp(-9f * Time.unscaledDeltaTime);
+            cam.localPosition = Vector3.Lerp(cam.localPosition, _tab == Heroes ? heroesCamera : homeCamera, blend);
+            float pitch = _tab == Heroes ? heroesPitch : _tab == Home ? homePitch : pagePitch;
+            cam.localRotation = Quaternion.Euler(Mathf.LerpAngle(cam.localEulerAngles.x, pitch, blend), 0f, 0f);
+            if (_view == null) _view = Camera.main;
+            if (_lens == null) heroCamera.TryGetComponent(out _lens);
+            if (_view == null || _lens == null) return;
+            float tall = Mathf.Max(1f, 0.5625f / Mathf.Max(0.1f, _view.aspect));
+            _lens.Lens.FieldOfView = 2f * Mathf.Rad2Deg * Mathf.Atan(Mathf.Tan(viewAngle * 0.5f * Mathf.Deg2Rad) * tall);
+        }
+
+        /// <summary>On short, wide screens (tablets) the heroes page is drawn smaller, so its parts never overlap.</summary>
+        void FitHeroes()
+        {
+            const float topBar = 155f, needed = 1720f;
+            var page = T("Heroes") as RectTransform;
+            var screen = ((RectTransform)transform).rect;
+            if (page == null || screen.height < 1f) return;
+            float k = Mathf.Min(1f, (screen.height - topBar) / (needed - topBar));
+            page.localScale = new Vector3(k, k, 1f);
+            page.sizeDelta = new Vector2(screen.width / k - screen.width, (screen.height - topBar) / k + topBar - screen.height);
+            page.anchoredPosition = new Vector2(0f, -topBar * (1f - k) * 0.5f);
+        }
+
         // ------------------------------------------------------------------ actions
 
         public void ShowTab(int tab)
         {
             _tab = Mathf.Clamp(tab, 0, Pages.Length - 1);
-            for (int i = 0; i < Pages.Length; i++)
-            {
-                Show(Pages[i], i == _tab);
-                Show("Tabs/Tab" + i + "/Focus", i == _tab);
-            }
+            for (int i = 0; i < Pages.Length; i++) Show(Pages[i], i == _tab);
+            Show("Top/Profile", _tab == Home);
+            Show("Top/Back", _tab != Home);
+            Txt("Top/Back/Title", Titles[_tab]);
+            if (_tab == Heroes) FitHeroes();
+            Refresh();
+        }
+
+        void GoBack()
+        {
+            bool Open(string path) { var t = T(path); return t && t.gameObject.activeSelf; }
+            if (Open("Popup")) { _popupOk = null; ClosePopup(); }
+            else if (Open("Invite")) invite.Close();
+            else if (Open("Modes")) Show("Modes", false);
+            else if (_tab != Home) ShowTab(Home);
+        }
+
+        void TakeGift()
+        {
+            if (PlayerProfile.TakeGift()) Toast("+" + PlayerProfile.GiftCoins + " coins");
+            else Toast("Next gift in " + PlayerProfile.UntilTomorrow.Hours + "h " + PlayerProfile.UntilTomorrow.Minutes + "m");
+        }
+
+        StageSelector Stages => Arena.Instance != null && Arena.Instance.TryGetComponent<StageSelector>(out var s) ? s : null;
+        string ArenaName { get { var s = Stages; return s != null && s.caption != null ? s.caption.text : ""; } }
+
+        void Arenas(int step)
+        {
+            var s = Stages;
+            if (s == null) return;
+            (step < 0 ? s.previous : s.next).onClick.Invoke();
             Refresh();
         }
 
@@ -277,20 +362,22 @@ namespace DawnOfPlay.HitMaster
 
             // ---- home
             int packs = PlayerProfile.Packs;
-            Txt("Home/Pack/Title", packs > 0 ? "OPEN PACK" : "NEXT PACK");
-            for (int i = 0; i < PlayerProfile.PackEvery; i++) Show("Home/Pack/P" + i + "/On", packs > 0 || i < PlayerProfile.PackProgress);
-            int left = PlayerProfile.PackEvery - PlayerProfile.PackProgress;
-            Txt("Home/Pack/Hint", packs > 0 ? "TAP TO OPEN" : left + " MORE DUEL" + (left == 1 ? "" : "S"));
+            Txt("Home/Pack/Label", packs > 0 ? "OPEN!" : "PACK  " + PlayerProfile.PackProgress + "/" + PlayerProfile.PackEvery);
             Alert("Home/Pack/Alert", packs > 0 ? packs.ToString() : null);
             Txt("Home/HeroName/Name", def.displayName.ToUpperInvariant());
-            Txt("Home/HeroName/Trait", Traits[Mathf.Min((int)def.kind, Traits.Length - 1)]);
+            if (stage != null) stage.SetHero(hero);
             Txt("Home/HeroLevel/Level/Number", level.ToString());
             Txt("Home/HeroLevel/Cards/Count", top ? "MAX" : cards + " / " + cost);
             Bar("Home/HeroLevel/Cards/Fill", top ? 1f : cards / (float)Mathf.Max(1, cost));
             Tint("Home/HeroLevel/Upgrade", PlayerProfile.CanUpgrade(hero) ? affordable : unavailable);
             Txt("Home/Mode/Name", _teams ? "CREW BATTLE" : "QUICK DUEL");
-            Txt("Home/Mode/Format", _teams ? "2v2" : "1v1");
-            Txt("Home/Play/Reward", "+" + PlayerRank.WinTrophies);
+            Txt("Home/Mode/Note", (_teams ? "2v2" : "1v1") + "  \u00b7  " + ArenaName + (ArenaName == "RANDOM" ? " ARENA" : ""));
+            Txt("Home/Mode/Reward", "+" + PlayerRank.WinTrophies);
+            var wait = PlayerProfile.UntilTomorrow;
+            Txt("Home/Gift/Label", PlayerProfile.GiftReady ? "FREE!" : wait.Hours > 0 ? wait.Hours + "H" : wait.Minutes + "M");
+            Show("Modes/Panel/M0/On", !_teams);
+            Show("Modes/Panel/M1/On", _teams);
+            Txt("Modes/Panel/Arena/Name", ArenaName);
 
             // ---- heroes
             for (int i = 0; i < 6; i++)
@@ -301,22 +388,27 @@ namespace DawnOfPlay.HitMaster
                 if (!exists) continue;
                 var d = Champions.Get(i);
                 int l = PlayerProfile.Level(i), c = PlayerProfile.Cards(i), need = PlayerProfile.CardCost(l);
-                Pic(card + "/Face", d.portrait);
                 Txt(card + "/Name", d.displayName.ToUpperInvariant());
                 Txt(card + "/Level/Number", l.ToString());
                 Txt(card + "/Cards/Count", l >= PlayerProfile.MaxLevel ? "MAX" : c + " / " + need);
                 Bar(card + "/Cards/Fill", l >= PlayerProfile.MaxLevel ? 1f : c / (float)Mathf.Max(1, need));
                 Show(card + "/Selected", i == hero);
-                Alert(card + "/Alert", PlayerProfile.CanUpgrade(i) ? "!" : null);
+                Show(card + "/Upgrade", PlayerProfile.CanUpgrade(i));
             }
             float baseHp = Hero != null ? Hero.maxHealth / PlayerProfile.StatScale(Hero.powerLevel) : 100f;
             float now = PlayerProfile.StatScale(level), next = PlayerProfile.StatScale(level + 1);
-            Txt("Heroes/Detail/Name", def.displayName.ToUpperInvariant() + "  <size=70%><color=#6FE3FF>LEVEL " + level + "</color></size>");
-            Txt("Heroes/Detail/Stats", top
-                ? "HEALTH " + Mathf.RoundToInt(baseHp * now) + "     DAMAGE " + (def.damage * now).ToString("0.#")
-                : "HEALTH " + Mathf.RoundToInt(baseHp * now) + " <color=#4BE06A>> " + Mathf.RoundToInt(baseHp * next) + "</color>     DAMAGE " +
-                  (def.damage * now).ToString("0.#") + " <color=#4BE06A>> " + (def.damage * next).ToString("0.#") + "</color>");
-            Txt("Heroes/Detail/Ulti", PlayerProfile.HasUlti(hero) ? "<color=#C98BFF>ULTI UNLOCKED</color>" : "ULTI UNLOCKS AT LEVEL " + PlayerProfile.UltiLevel);
+            Txt("Heroes/Info/Name", def.displayName.ToUpperInvariant());
+            Txt("Heroes/Info/Trait", Traits[Mathf.Min((int)def.kind, Traits.Length - 1)]);
+            Pic("Heroes/Info/Ability", def.specialIcon);
+            Stat(0, Mathf.RoundToInt(baseHp * now).ToString(), top ? null : Mathf.RoundToInt(baseHp * next).ToString());
+            Stat(1, (def.damage * now).ToString("0.#"), top ? null : (def.damage * next).ToString("0.#"));
+            Stat(2, def.maxAmmo.ToString(), null);
+            Stat(3, def.reloadTime.ToString("0.0") + "s", null);
+            Txt("Heroes/Info/Shot", def.shotHint);
+            Txt("Heroes/Detail/Level/Number", level.ToString());
+            Txt("Heroes/Detail/Cards/Count", top ? "MAX" : cards + " / " + cost);
+            Bar("Heroes/Detail/Cards/Fill", top ? 1f : cards / (float)Mathf.Max(1, cost));
+            Txt("Heroes/Detail/Ulti", PlayerProfile.HasUlti(hero) ? "ULTI UNLOCKED" : "ULTI UNLOCKS AT LEVEL " + PlayerProfile.UltiLevel);
             Txt("Heroes/Detail/Upgrade/Label", top ? "MAX LEVEL" : PlayerProfile.EnoughCards(hero) ? "UPGRADE" : (cost - cards) + " MORE CARDS");
             Txt("Heroes/Detail/Upgrade/Cost", top ? "" : PlayerProfile.CoinCost(level).ToString());
             Show("Heroes/Detail/Upgrade/Coin", !top);
@@ -371,12 +463,15 @@ namespace DawnOfPlay.HitMaster
             Txt("Rank/Pass/Claim/Label", PlayerProfile.PassToClaim > 0 ? "CLAIM  (" + PlayerProfile.PassToClaim + ")" : "CLAIM");
             Tint("Rank/Pass/Claim", PlayerProfile.PassToClaim > 0 ? affordable : unavailable);
 
-            // ---- tab alerts: only what the player can act on right now
-            Alert("Tabs/Tab0/Alert", PlayerProfile.GiftReady ? "!" : null);
-            Alert("Tabs/Tab1/Alert", PlayerProfile.AnyUpgrade() ? "!" : null);
-            Alert("Tabs/Tab2/Alert", _tab != 2 && packs > 0 ? packs.ToString() : null);
-            Alert("Tabs/Tab3/Alert", null);
-            Alert("Tabs/Tab4/Alert", PlayerProfile.PassToClaim > 0 ? PlayerProfile.PassToClaim.ToString() : null);
+            // ---- alerts on the home buttons: only what the player can act on right now
+            Alert("Home/Gift/Alert", PlayerProfile.GiftReady ? "!" : null);
+            Alert("Home/Heroes/Alert", PlayerProfile.AnyUpgrade() ? "!" : null);
+            Alert("Home/Rank/Alert", PlayerProfile.PassToClaim > 0 ? PlayerProfile.PassToClaim.ToString() : null);
+        }
+
+        void Stat(int row, string value, string after)
+        {
+            Txt("Heroes/Info/S" + row + "/Value", after == null || after == value ? value : value + " <size=80%><color=#4BE06A>> " + after + "</color></size>");
         }
 
         void Quest(int index, int have, int goal, bool paid)

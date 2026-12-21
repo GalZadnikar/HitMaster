@@ -7,11 +7,13 @@ using UnityEngine.UI;
 namespace DawnOfPlay.HitMaster.EditorTools
 {
     // The real main menu in the Breakwater scene (GUI Pro - Casual Game style): home, heroes, shop, quests, rank + pass.
+    // Home follows one grid: 24 px margins, a top bar, a column of three equal buttons on each side of the hero, and
+    // mode / invite / PLAY at the bottom. The other pages share the same top bar with a back button.
     // It is built inside the old start screen's panel, so it shows and hides with it; MetaMenu finds everything by name.
     internal static partial class ProLobby
     {
         const string GameScene = "Assets/_Project/Scenes/Breakwater.unity";
-        static readonly Color Panel = Hex("0c173cf5"), Row = Hex("16275af0"), Purple = Hex("c98bff");
+        static readonly Color Panel = Hex("0c173c"), Row = Hex("16275af0"), Purple = Hex("c98bff");
         const TextAlignmentOptions Left = TextAlignmentOptions.Left;
 
         static RectTransform Stretch(Transform parent, string name, float left = 0, float bottom = 0, float right = 0, float top = 0)
@@ -42,6 +44,69 @@ namespace DawnOfPlay.HitMaster.EditorTools
             return b;
         }
 
+        /// <summary>Everything clickable in the menu gives way a little under the finger.</summary>
+        static void AddPressFeel(Transform root)
+        {
+            foreach (var b in root.GetComponentsInChildren<Button>(true))
+                if (b.transition != Selectable.Transition.None && !b.GetComponent<UiPress>()) b.gameObject.AddComponent<UiPress>();
+        }
+
+        /// <summary>How far the pages other than home are moved up: they were laid out under a title that is now in the top bar.</summary>
+        const float PageShift = 190f;
+        const string StageName = "Menu Stage";
+        const string CardArt = "Assets/_Project/Art/Breakwater/HeroCards/";
+
+        static Material StageMaterial(string name, bool floor)
+        {
+            string path = "Assets/_Project/Art/Breakwater/" + name + ".mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (!mat)
+            {
+                mat = new Material(Shader.Find("HitMaster/Menu Stage"));
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.shader = Shader.Find("HitMaster/Menu Stage");
+            mat.SetFloat("_Floor", floor ? 1 : 0);
+            mat.SetColor("_Top", Hex("1428b4"));
+            mat.SetColor("_Mid", Hex("0f6cff"));
+            mat.SetColor("_Low", Hex("20dcff"));
+            mat.SetColor("_Near", Hex("1236b0"));
+            mat.SetFloat("_Pattern", .06f);
+            mat.SetVector("_Hero", new Vector4(0, 0, -5.9f, 0));
+            const string icons = "Assets/_Project/Art/Breakwater/LeagueUI/";
+            mat.SetTexture("_IconA", AssetDatabase.LoadAssetAtPath<Texture2D>(icons + "Cleaver.png"));
+            mat.SetTexture("_IconB", AssetDatabase.LoadAssetAtPath<Texture2D>(icons + "Bomb.png"));
+            EditorUtility.SetDirty(mat);
+            AssetDatabase.SaveAssetIfDirty(mat);
+            return mat;
+        }
+
+        static MenuStage BuildStage()
+        {
+            foreach (var root in EditorSceneManager.GetActiveScene().GetRootGameObjects())
+                if (root.name == StageName) Object.DestroyImmediate(root);
+            var go = new GameObject(StageName);
+            var stage = go.AddComponent<MenuStage>();
+            Renderer Quad(string name, Vector3 position, Vector3 angles, bool floor)
+            {
+                var q = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                Object.DestroyImmediate(q.GetComponent<Collider>());
+                q.name = name;
+                q.transform.SetParent(go.transform, false);
+                q.transform.localPosition = position;
+                q.transform.localEulerAngles = angles;
+                q.transform.localScale = new Vector3(40, 40, 1);
+                var r = q.GetComponent<MeshRenderer>();
+                r.sharedMaterial = StageMaterial(floor ? "MenuFloor" : "MenuWall", floor);
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                return r;
+            }
+            stage.wall = Quad("Wall", new Vector3(0, 19, -2.6f), Vector3.zero, false);
+            stage.floor = Quad("Floor", new Vector3(0, .014f, -22.6f), new Vector3(90, 0, 0), true);
+            go.SetActive(false);
+            return stage;
+        }
+
         [MenuItem("HitMaster/Build Main Menu (GUI Pro)")]
         public static void BuildMenu()
         {
@@ -65,170 +130,228 @@ namespace DawnOfPlay.HitMaster.EditorTools
             menu.cardIcon = Spr("Icon_ItemIcons/128/Icon_Cards");
             menu.opponent = lobby.match != null && lobby.match.enemy != null ? lobby.match.enemy.gameObject : null;
 
-            // a camera of its own for the hero in the menu (a copy of the champion screen's one, pulled back)
+            // a camera of its own for the hero in the menu (a copy of the champion screen's one; MetaMenu places it)
             var source = lobby.championSelect != null ? lobby.championSelect.previewCamera : null;
             if (source != null)
             {
                 var found = source.transform.parent.Find("CM_Lobby");
                 var cam = found ? found.gameObject : Object.Instantiate(source, source.transform.parent);
                 cam.name = "CM_Lobby";
-                cam.transform.SetPositionAndRotation(new Vector3(0f, 2.9f, -14.6f), Quaternion.Euler(13f, 0f, 0f));
+                cam.transform.SetPositionAndRotation(menu.homeCamera, Quaternion.Euler(menu.homePitch, 0f, 0f));
                 cam.SetActive(false);
                 menu.heroCamera = cam;
             }
-
-            // the tab bar's background runs to the bottom edge
-            var bar = Img(meta, "Tab bar", "Frame/BasicFrame_Square", Bottom, 0, 0, 0, 0, Hex("0a1436"));
-            bar.rectTransform.anchorMin = new Vector2(0, 0);
-            bar.rectTransform.anchorMax = new Vector2(1, 0);
-            bar.rectTransform.pivot = new Vector2(.5f, 0);
-            bar.rectTransform.anchoredPosition = new Vector2(0, -300);
-            bar.rectTransform.sizeDelta = new Vector2(0, 476);
+            menu.stage = BuildStage();
 
             MenuHome(Stretch(meta, "Home"));
             MenuHeroes(Stretch(meta, "Heroes"));
-            MenuShop(Stretch(meta, "Shop"));
-            MenuQuests(Stretch(meta, "Quests"));
-            MenuRank(Stretch(meta, "Rank"));
+            MenuShop(Stretch(meta, "Shop", top: -PageShift));
+            MenuQuests(Stretch(meta, "Quests", top: -PageShift));
+            MenuRank(Stretch(meta, "Rank", top: -PageShift));
             MenuTop(Stretch(meta, "Top"));
-            MenuTabs(Stretch(meta, "Tabs"));
             MenuModes(Stretch(meta, "Modes"));
+            var sheet = Stretch(meta, "Invite");
+            MenuInvite(sheet);
+            menu.invite = sheet.gameObject.AddComponent<InviteSheet>();
+            menu.invite.lobby = lobby;
+            lobby.invite = menu.invite;
+            sheet.gameObject.SetActive(false);
             MenuPopup(Stretch(meta, "Popup"));
-            var toast = Frame(meta, "Toast", Bottom, 0, 720, 760, 84, Hex("071030f5"));
+            var toast = Frame(meta, "Toast", Bottom, 0, 470, 760, 84, Hex("071030f5"));
             Txt(toast.transform, "Text", "", 34, Middle, 0, 2, 720, 60, Yellow);
+            AddPressFeel(meta);
 
             EditorUtility.SetDirty(menu);
+            EditorUtility.SetDirty(lobby);
             EditorSceneManager.MarkSceneDirty(scene);
         }
 
         static void MenuTop(Transform top)
         {
-            var profile = Frame(top, "Profile", TopLeft, 252, -100, 456, 136, Navy);
+            var profile = Frame(top, "Profile", TopLeft, 236, -86, 424, 124, Navy);
             Press(profile);
-            Img(profile.transform, "Avatar back", "Frame/ProfileFrame01_Inner_Blue", Middle, -160, 0, 108, 108);
-            Img(profile.transform, "Avatar", null, Middle, -160, 2, 104, 104).preserveAspect = true;
-            Img(profile.transform, "Avatar ring", "Frame/ProfileFrame01_Border", Middle, -160, 0, 122, 126);
-            var level = Img(profile.transform, "Level", "Slider/Slider_Level01_Badge_Blue", Middle, -112, -40, 46, 52);
-            Txt(level.transform, "Number", "1", 26, Middle, 0, 2, 44, 34);
-            Txt(profile.transform, "Name", "PLAYER", 44, Middle, 34, 30, 230, 50, Color.white, Left);
-            Img(profile.transform, "Trophy", "IconMisc/Icon_ImageIcon_Trophy_m", Middle, -58, -28, 50, 42);
-            Txt(profile.transform, "Trophies", "0", 36, Middle, 30, -27, 120, 44, Yellow, Left);
-            var league = Bar(profile.transform, "League", Middle, 140, -28, 150, 34, "Slider/Slider_Level01_Fill_Yellow", .3f);
-            Txt(league, "Name", "BRONZE", 22, Middle, 0, 1, 140, 30);
-            Img(profile.transform, "More", "IconMisc/Icon_PictoIcon_Next01", Middle, 206, 30, 18, 32, Soft);
+            Img(profile.transform, "Avatar back", "Frame/ProfileFrame01_Inner_Blue", Middle, -148, 0, 98, 98);
+            Img(profile.transform, "Avatar", null, Middle, -148, 2, 94, 94).preserveAspect = true;
+            Img(profile.transform, "Avatar ring", "Frame/ProfileFrame01_Border", Middle, -148, 0, 110, 114);
+            var level = Img(profile.transform, "Level", "Slider/Slider_Level01_Badge_Blue", Middle, -106, -36, 44, 50);
+            Txt(level.transform, "Number", "1", 25, Middle, 0, 2, 44, 34);
+            Txt(profile.transform, "Name", "PLAYER", 40, Middle, 60, 27, 290, 48, Color.white, Left);
+            Img(profile.transform, "Trophy", "IconMisc/Icon_ImageIcon_Trophy_m", Middle, -62, -25, 46, 39);
+            Txt(profile.transform, "Trophies", "0", 34, Middle, 10, -24, 90, 42, Yellow, Left);
+            var league = Bar(profile.transform, "League", Middle, 122, -25, 144, 34, "Slider/Slider_Level01_Fill_Yellow", .3f);
+            Txt(league, "Name", "BRONZE", 22, Middle, 0, 1, 136, 30);
 
-            MenuWallet(top, "Coins", -392, "UI_Etc/ResourceBar_Icon_Coin", "UI_Etc/ResourceBar_Btn_Single_Green");
-            MenuWallet(top, "Gems", -142, "UI_Etc/ResourceBar_Icon_Gem_Purple", "UI_Etc/ResourceBar_Btn_Single_Purple");
-            var gear = Img(top, "Settings", "Button/Button_Square03_Navy", TopRight, -78, -196, 96, 96);
+            // the other pages: back and the page's name, in the same place
+            var back = Img(top, "Back", null, TopLeft, 236, -86, 424, 124, new Color(0, 0, 0, 0));
+            Press(back);
+            var arrow = Img(back.transform, "Button", "Button/Button01_175_Blue", Middle, -152, 0, 120, 112);
+            Img(arrow.transform, "Icon", "IconMisc/Icon_PictoIcon_Back", Middle, 0, 5, 56, 52);
+            Txt(back.transform, "Title", "HEROES", 62, Middle, 66, 2, 290, 76, Color.white, Left);
+            back.gameObject.SetActive(false);
+
+            MenuWallet(top, "Coins", -471, "UI_Etc/ResourceBar_Icon_Coin", "UI_Etc/ResourceBar_Btn_Single_Green");
+            MenuWallet(top, "Gems", -241, "UI_Etc/ResourceBar_Icon_Gem_Purple", "UI_Etc/ResourceBar_Btn_Single_Purple");
+            var gear = Img(top, "Settings", "Button/Button_Square03_Navy", TopRight, -72, -86, 96, 96);
             Press(gear);
             Img(gear.transform, "Icon", "IconMisc/Icon_PictoIcon_Setting", Middle, 0, 4, 54, 56);
         }
 
         static void MenuWallet(Transform top, string name, float x, string icon, string plus)
         {
-            var pill = Img(top, name, "UI_Etc/ResourceBar_Bg", TopRight, x, -70, 224, 64, Hex("0a1638f0"));
+            var pill = Img(top, name, "UI_Etc/ResourceBar_Bg", TopRight, x, -86, 196, 62, Hex("0a1638f0"));
             Press(pill);
-            Img(pill.transform, "Icon", icon, Middle, -96, 2, 66, 72);
-            Txt(pill.transform, "Amount", "0", 38, Middle, -4, 1, 120, 48);
-            var add = Img(pill.transform, "Add", plus, Middle, 88, 0, 52, 56);
-            Img(add.transform, "Plus", "UI_Etc/ResourceBar_Btn_Icon_Add", Middle, 0, 2, 26, 26);
+            Img(pill.transform, "Icon", icon, Middle, -84, 2, 60, 66);
+            Txt(pill.transform, "Amount", "0", 34, Middle, -4, 1, 104, 46);
+            var add = Img(pill.transform, "Add", plus, Middle, 76, 0, 48, 52);
+            Img(add.transform, "Plus", "UI_Etc/ResourceBar_Btn_Icon_Add", Middle, 0, 2, 24, 24);
+        }
+
+        const float TileW = 164, TileH = 124, TileStep = 184;
+
+        /// <summary>One button of a side column: the icon stands out over its top edge, the label sits at its foot.</summary>
+        static void SideTile(Transform home, string name, bool right, int row, string icon, float iw, float ih, string label)
+        {
+            float x = 24 + TileW * .5f;
+            var tile = Img(home, name, "Button/Button_Square06_Navy", right ? TopRight : TopLeft, right ? -x : x, -278 - row * TileStep, TileW, TileH);
+            Press(tile);
+            Img(tile.transform, "Icon", icon, Middle, 0, 34, iw, ih);
+            Txt(tile.transform, "Label", label, 30, Middle, 0, -32, TileW - 8, 38);
+            AlertDot(tile.transform, right ? -70 : 70, 56).gameObject.SetActive(false);
         }
 
         static void MenuHome(Transform home)
         {
-            var pack = Frame(home, "Pack", TopLeft, 252, -248, 456, 116, Navy);
-            Press(pack);
-            Img(pack.transform, "Chest", "IconMisc/Icon_ChestIcon_Blue02_m", Middle, -164, 2, 108, 92);
-            Txt(pack.transform, "Title", "NEXT PACK", 32, Middle, 50, 28, 290, 40, Sky, Left);
-            for (int i = 0; i < 3; i++)
-            {
-                var pip = Img(pack.transform, "P" + i, "Slider/Slider_Level01_Bg", Middle, -70 + i * 56, -22, 50, 26, Deep);
-                Img(pip.transform, "On", "Slider/Slider_Level01_Bg", Middle, 0, 0, 44, 20, Green);
-            }
-            Txt(pack.transform, "Hint", "3 MORE DUELS", 22, Middle, 150, -22, 160, 34, Yellow);
-            AlertDot(pack.transform, 214, 48);
-
-            var friends = Img(home, "Friends", "Button/Button_Square03_Navy", TopRight, -186, -196, 96, 96);
-            Press(friends);
-            Img(friends.transform, "Icon", "IconMisc/Icon_MenuIcon04_Friends", Middle, 0, 4, 66, 58);
-
-            var plate = Box(home, "HeroName", Top, 0, -372, 700, 110);
+            // ---- the hero's name and level, over its head and between the two columns
+            var plate = Box(home, "HeroName", Top, 0, -224, 640, 100);
             plate.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
-            Txt(plate, "Name", "CHOPPER", 88, Middle, 0, 8, 700, 100);
-            Txt(plate, "Trait", "RAPID FIRE", 32, Middle, 0, -54, 400, 38, Sky);
-
-            var row = Img(home, "HeroLevel", null, Bottom, 0, 596, 620, 100, new Color(0, 0, 0, 0));
+            Txt(plate, "Name", "CHOPPER", 88, Middle, 0, 0, 640, 100);
+            var row = Img(home, "HeroLevel", null, Top, 0, -318, 460, 92, new Color(0, 0, 0, 0));
             Press(row);
-            var cards = Bar(row.transform, "Cards", Middle, -18, 0, 360, 50, "Slider/Slider_Level01_Fill_Blue", .5f);
-            Txt(cards, "Count", "0 / 5", 32, Middle, 14, 1, 240, 40);
-            var badge = Img(row.transform, "Level", "Slider/Slider_Level01_Badge_Blue", Middle, -206, 2, 88, 98);
-            Txt(badge.transform, "Number", "1", 50, Middle, 0, 4, 80, 60);
-            Img(row.transform, "Card icon", "Icon_ItemIcons/128/Icon_Cards", Middle, 176, 2, 68, 68);
-            var up = Img(row.transform, "Upgrade", "Button/Button01_175_Green", Middle, 262, 0, 96, 84);
-            Img(up.transform, "Arrow", "IconMisc/Icon_PictoIcon_Next01", Middle, 0, 4, 22, 40).rectTransform.localEulerAngles = new Vector3(0, 0, 90);
+            var cards = Bar(row.transform, "Cards", Middle, 8, 0, 270, 48, "Slider/Slider_Level01_Fill_Blue", .5f);
+            Txt(cards, "Count", "0 / 5", 30, Middle, 12, 1, 200, 40);
+            var badge = Img(row.transform, "Level", "Slider/Slider_Level01_Badge_Blue", Middle, -142, 2, 80, 90);
+            Txt(badge.transform, "Number", "1", 44, Middle, 0, 4, 74, 56);
+            var up = Img(row.transform, "Upgrade", "Button/Button01_175_Green", Middle, 184, 0, 74, 70);
+            Img(up.transform, "Arrow", "IconMisc/Icon_PictoIcon_Next01", Middle, 0, 4, 18, 32).rectTransform.localEulerAngles = new Vector3(0, 0, 90);
 
-            var mode = Frame(home, "Mode", Bottom, 0, 478, 560, 92, Navy);
+            // ---- left: places to go. right: what you are working towards
+            SideTile(home, "Shop", false, 0, "Icon_ItemIcons/128/Icon_Shop", 112, 112, "SHOP");
+            SideTile(home, "Heroes", false, 1, "Icon_ItemIcons/128/Icon_Cards", 112, 112, "HEROES");
+            SideTile(home, "Quests", false, 2, "Icon_ItemIcons/128/Icon_Quest", 112, 112, "QUESTS");
+            SideTile(home, "Rank", true, 0, "Icon_ItemIcons/128/Icon_Trophy", 112, 112, "RANK");
+            SideTile(home, "Pack", true, 1, "IconMisc/Icon_ChestIcon_Blue02_m", 124, 106, "PACK");
+            SideTile(home, "Gift", true, 2, "Icon_ItemIcons/128/Icon_Gift", 112, 112, "FREE!");
+
+            // ---- what you play, who with, and PLAY
+            var mode = Frame(home, "Mode", Bottom, 0, 322, 1032, 128, Navy);
             Press(mode);
-            Img(mode.transform, "Icon", "IconMisc/Icon_ImageIcon_Knife_Battle", Middle, -216, 2, 74, 68);
-            Txt(mode.transform, "Name", "QUICK DUEL", 42, Middle, -24, 2, 290, 50, Color.white, Left);
-            Txt(mode.transform, "Format", "1v1", 32, Middle, 158, 1, 90, 40, Sky);
-            Img(mode.transform, "Change", "IconMisc/Icon_PictoIcon_Next01", Middle, 236, 0, 22, 40, Soft);
+            Img(mode.transform, "Icon", "IconMisc/Icon_ImageIcon_Knife_Battle", Middle, -440, 2, 100, 92);
+            Txt(mode.transform, "Name", "QUICK DUEL", 50, Middle, -140, 22, 460, 58, Color.white, Left);
+            Txt(mode.transform, "Note", "1v1", 32, Middle, -140, -28, 460, 40, Sky, Left);
+            Img(mode.transform, "Trophy", "IconMisc/Icon_ImageIcon_Trophy_m", Middle, 236, 0, 60, 50);
+            Txt(mode.transform, "Reward", "+30", 42, Middle, 322, 0, 100, 50, Yellow, Left);
+            var change = Img(mode.transform, "Change", "Button/Button01_175_Yellow", Middle, 448, 0, 96, 98);
+            Img(change.transform, "Icon", "IconMisc/Icon_PictoIcon_Next01", Middle, 0, 4, 26, 46);
 
-            var play = Img(home, "Play", "Button/Button01_225_Yellow", Bottom, 0, 326, 620, 196);
+            var invite = Img(home, "Invite", "Button/Button01_175_Blue", Bottom, -342, 138, 348, 200);
+            Press(invite);
+            Img(invite.transform, "Icon", "Icon_ItemIcons/128/Icon_Friends", Middle, 0, 44, 132, 132);
+            var plus = Img(invite.transform, "Badge", "UI_Etc/ResourceBar_Btn_Single_Green", Middle, 66, 78, 52, 56);
+            Img(plus.transform, "Plus", "UI_Etc/ResourceBar_Btn_Icon_Add", Middle, 0, 2, 26, 26);
+            Txt(invite.transform, "Label", "INVITE", 52, Middle, 0, -48, 320, 62);
+
+            var play = Img(home, "Play", "Button/Button01_225_Yellow", Bottom, 184, 138, 664, 200);
             Press(play);
-            play.gameObject.AddComponent<UiPulse>();
-            Txt(play.transform, "Label", "PLAY", 118, Middle, -34, 14, 420, 130);
-            Img(play.transform, "Trophy", "IconMisc/Icon_ImageIcon_Trophy_m", Middle, 196, 26, 56, 48);
-            Txt(play.transform, "Reward", "+30", 40, Middle, 198, -22, 110, 46);
+            Txt(play.transform, "Label", "PLAY", 128, Middle, 0, 10, 600, 140);
+            var shape = Img(play.transform, "Shine", "Button/Button01_225_Yellow", Middle, 0, 0, 0, 0);
+            shape.rectTransform.anchorMin = Vector2.zero;
+            shape.rectTransform.anchorMax = Vector2.one;
+            shape.rectTransform.sizeDelta = Vector2.zero;
+            shape.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+            var light = Stretch(shape.transform, "Light", bottom: 14).gameObject.AddComponent<UiShine>();
+            light.color = new Color(1, 1, .92f, .6f);
+            light.width = .5f;
+            light.raycastTarget = false;
         }
 
         static void MenuHeroes(Transform page)
         {
-            var panel = Frame(page, "Panel", Bottom, 0, 0, 0, 0, Panel);
-            panel.rectTransform.anchorMin = new Vector2(0, 0);
-            panel.rectTransform.anchorMax = new Vector2(1, 0);
-            panel.rectTransform.pivot = new Vector2(.5f, 0);
-            panel.rectTransform.anchoredPosition = new Vector2(0, 190);
-            panel.rectTransform.sizeDelta = new Vector2(-40, 800);
-            panel.raycastTarget = true;
-
-            var detail = Box(page, "Detail", Bottom, 0, 880, 1000, 190);
-            Txt(detail, "Name", "CHOPPER", 56, Middle, -190, 54, 600, 64, Color.white, Left);
-            Txt(detail, "Stats", "", 30, Middle, -190, -4, 600, 40, Soft, Left);
-            Txt(detail, "Ulti", "", 28, Middle, -190, -50, 600, 36, Soft, Left);
-            var up = BigButton(detail, "Upgrade", "Green", Middle, 318, 4, 340, 150, "UPGRADE", 40);
-            ((RectTransform)up.transform.Find("Label")).anchoredPosition = new Vector2(0, 30);
-            Img(up.transform, "Coin", "UI_Etc/ResourceBar_Icon_Coin", Middle, -50, -22, 46, 50);
-            Txt(up.transform, "Cost", "50", 38, Middle, 24, -22, 120, 44, Color.white, Left);
-
-            for (int i = 0; i < 6; i++)
+            // ---- right of the live hero: who it is and what it does
+            var info = Frame(page, "Info", TopRight, -288, -442, 528, 560, Hex("0c173cd8"));
+            Txt(info.transform, "Name", "CHOPPER", 68, Top, 0, -56, 480, 78, Color.white, Left);
+            Img(info.transform, "Ability", null, Top, -216, -122, 48, 48, Yellow).preserveAspect = true;
+            Txt(info.transform, "Trait", "RAPID FIRE", 36, Top, 34, -122, 420, 44, Yellow, Left);
+            string[] names = { "HEALTH", "DAMAGE", "AMMO", "RELOAD" };
+            string[] icons = { "Icon_Heart", "Icon_Sword", "Icon_Missile", "Icon_Timer" };
+            for (int i = 0; i < names.Length; i++)
             {
-                float x = (i % 3 - 1) * 334f, y = 630 - (i / 3) * 276f;
-                var card = Img(page, "Card" + i, "Button/Button_Square06_Navy", Bottom, x, y, 320, 262);
-                Press(card);
-                var sel = Img(card.transform, "Selected", "Button/Button01_175_Blue", Middle, 0, 0, 320, 262);
-                Img(sel.transform, "Check", "UI_Etc/Toggle01_Check_Green", Middle, -128, 100, 60, 60);
-                Img(card.transform, "Face", null, Middle, -70, 30, 150, 150).preserveAspect = true;
-                Txt(card.transform, "Name", "HERO", 36, Middle, 70, 62, 170, 44);
-                var badge = Img(card.transform, "Level", "Slider/Slider_Level01_Badge_Blue", Middle, 70, 4, 64, 72);
-                Txt(badge.transform, "Number", "1", 38, Middle, 0, 3, 60, 46);
-                var cards = Bar(card.transform, "Cards", Middle, 0, -86, 270, 40, "Slider/Slider_Level01_Fill_Blue", .5f);
-                Txt(cards, "Count", "0 / 5", 26, Middle, 0, 1, 220, 34);
-                AlertDot(card.transform, 136, 108);
+                var row = Frame(info.transform, "S" + i, Top, 0, -190 - i * 68, 488, 60, Row);
+                Img(row.transform, "Icon", "Icon_ItemIcons/128/" + icons[i], Middle, -210, 0, 52, 52);
+                Txt(row.transform, "Key", names[i], 28, Middle, -88, 0, 170, 36, Soft, Left);
+                Txt(row.transform, "Value", "100", 34, Middle, 116, 0, 230, 42, Color.white, TextAlignmentOptions.Right);
             }
+            var shot = Txt(info.transform, "Shot", "", 28, Bottom, 0, 58, 480, 84, Color.white, TextAlignmentOptions.Center);
+            shot.textWrappingMode = TextWrappingModes.Normal;
+
+            // ---- level, cards and the upgrade button in one strip
+            var detail = Frame(page, "Detail", Bottom, 0, 888, 1032, 140, Panel);
+            var badge = Img(detail.transform, "Level", "Slider/Slider_Level01_Badge_Blue", Middle, -440, 2, 100, 112);
+            Txt(badge.transform, "Number", "1", 54, Middle, 0, 5, 90, 66);
+            Txt(detail.transform, "Ulti", "", 28, Middle, -140, 34, 460, 36, Purple, Left);
+            var bar = Bar(detail.transform, "Cards", Middle, -140, -20, 460, 52, "Slider/Slider_Level01_Fill_Blue", .5f);
+            Txt(bar, "Count", "0 / 5", 32, Middle, 0, 1, 300, 42);
+            Img(detail.transform, "Card icon", "Icon_ItemIcons/128/Icon_Cards", Middle, 96, -18, 72, 72);
+            var up = BigButton(detail.transform, "Upgrade", "Green", Middle, 326, 0, 344, 116, "UPGRADE", 40);
+            ((RectTransform)up.transform.Find("Label")).anchoredPosition = new Vector2(0, 26);
+            Img(up.transform, "Coin", "UI_Etc/ResourceBar_Icon_Coin", Middle, -46, -18, 42, 46);
+            Txt(up.transform, "Cost", "50", 36, Middle, 30, -17, 110, 44, Color.white, Left);
+
+            // ---- the roster
+            for (int i = 0; i < 6; i++) HeroCard(page, i, (i % 3 - 1) * 348f, 612 - (i / 3) * 398f);
         }
 
-        /// <summary>A page that fills the space between the top bar and the tab bar.</summary>
-        static RectTransform Page(Transform page, string title)
+        /// <summary>A portrait card: the art fills it, name and card count sit in their own band below.</summary>
+        static void HeroCard(Transform page, int i, float x, float y)
+        {
+            const float w = 336, h = 382, art = 276;
+            var champions = Object.FindFirstObjectByType<Champions>(FindObjectsInactive.Include);
+            string hero = champions && i < champions.list.Length ? champions.list[i].displayName : "Hero";
+
+            var card = Img(page, "Card" + i, "Button/Button_Square06_Navy", Bottom, x, y, w, h);
+            Press(card);
+            var window = Img(card.transform, "Art", "Frame/PanelFrame01_Round_Bg", Top, 0, -art * .5f - 9, w - 18, art);
+            window.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+            var rays = Stretch(window.transform, "Rays").gameObject.AddComponent<HeroBackdrop>();
+            rays.color = HeroBackdrop.ColorOf(i);
+            rays.raycastTarget = false;
+            var face = Img(window.transform, "Face", null, Middle, 0, 0, w - 18, w - 18);
+            face.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(CardArt + hero + ".png");
+            if (!face.sprite && champions && i < champions.list.Length) face.sprite = champions.list[i].portrait;
+            face.preserveAspect = true;
+
+            Txt(card.transform, "Name", hero.ToUpperInvariant(), 42, Bottom, 0, 74, w - 24, 50);
+            var bar = Bar(card.transform, "Cards", Bottom, 0, 34, w - 48, 36, "Slider/Slider_Level01_Fill_Blue", .5f);
+            Txt(bar, "Count", "0 / 5", 25, Middle, 0, 1, 220, 32);
+            var badge = Img(card.transform, "Level", "Slider/Slider_Level01_Badge_Blue", TopLeft, 44, -48, 72, 82);
+            Txt(badge.transform, "Number", "1", 40, Middle, 0, 4, 66, 50);
+            var up = Img(card.transform, "Upgrade", "Button/Button01_175_Green", Bottom, w * .5f - 34, 40, 58, 58);
+            Img(up.transform, "Arrow", "IconMisc/Icon_PictoIcon_Next01", Middle, 0, 3, 15, 27).rectTransform.localEulerAngles = new Vector3(0, 0, 90);
+
+            var selected = Img(card.transform, "Selected", "Frame/CardFrame07_Focus", Middle, 0, 4, w + 38, h + 30);
+            selected.type = Image.Type.Sliced;
+            Img(selected.transform, "Check", "UI_Etc/Toggle01_Check_Green", TopRight, -52, -48, 64, 64);
+        }
+
+        /// <summary>A page that fills the screen under the top bar.</summary>
+        static RectTransform Page(Transform page, float height)
         {
             var panel = Frame(page, "Panel", Middle, 0, 0, 0, 0, Panel);
             var r = panel.rectTransform;
-            r.anchorMin = Vector2.zero;
+            r.anchorMin = new Vector2(0, 1);
             r.anchorMax = Vector2.one;
-            r.offsetMin = new Vector2(20, 190);
-            r.offsetMax = new Vector2(-20, -260);
+            r.offsetMin = new Vector2(24, -(PageShift + 160 + height));
+            r.offsetMax = new Vector2(-24, -(PageShift + 160));
             panel.raycastTarget = true;
-            Txt(page, "Title", title, 64, Top, 0, -318, 800, 76);
             return r;
         }
 
@@ -246,7 +369,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         static void MenuShop(Transform page)
         {
-            Page(page, "SHOP");
+            Page(page, 1010);
             Txt(page, "H1", "TODAY", 36, Top, -330, -404, 300, 44, Sky, Left);
             var gift = ShopTile(page, "Gift", -330, -560, 310, "IconMisc/Icon_ImageIcon_Gift_Blue", 130, 130, "DAILY GIFT", "FREE", null, "Green");
             gift.transform.Find("Price/Amount").name = "State";
@@ -292,7 +415,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         static void MenuQuests(Transform page)
         {
-            Page(page, "QUESTS");
+            Page(page, 860);
             Txt(page, "Daily", "TODAY", 38, Top, -150, -410, 660, 46, Sky, Left);
             QuestRow(page, 0, -530, "Icon_ItemIcons/128/Icon_Battle", "FINISH " + PlayerProfile.DailyFinishGoal + " DUELS", "+1", "IconMisc/Icon_ChestIcon_Blue02_m");
             QuestRow(page, 1, -716, "Icon_ItemIcons/128/Icon_Target", "LAND " + PlayerProfile.DailyHitGoal + " HITS", "+" + PlayerProfile.DailyHitCoins, "UI_Etc/ResourceBar_Icon_Coin");
@@ -303,7 +426,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         static void MenuRank(Transform page)
         {
-            Page(page, "RANK");
+            Page(page, 1330);
             var league = Frame(page, "League", Top, 0, -470, 980, 180, Row);
             Img(league.transform, "Cup", "IconMisc/Icon_ImageIcon_Trophy_l", Middle, -390, 0, 150, 122);
             Txt(league.transform, "Name", "BRONZE", 60, Middle, -70, 40, 460, 66, Yellow, Left);
@@ -345,22 +468,6 @@ namespace DawnOfPlay.HitMaster.EditorTools
             BigButton(pass, "Claim", "Green", Top, 0, -850, 520, 130, "CLAIM", 50);
         }
 
-        static void MenuTabs(Transform tabs)
-        {
-            string[] names = { "SHOP", "HEROES", "BATTLE", "QUESTS", "RANK" };
-            string[] icons = { "Icon_Shop", "Icon_Cards", "Icon_Battle", "Icon_Quest", "Icon_Trophy" };
-            for (int i = 0; i < names.Length; i++)
-            {
-                var tab = Img(tabs, "Tab" + i, "Button/Button_Square06_Navy", Bottom, (i - 2) * 210f, 86, 196, 148);
-                Press(tab);
-                var focus = Img(tab.transform, "Focus", "Button/Button01_175_Blue", Middle, 0, 14, 214, 184);
-                focus.gameObject.SetActive(i == 2);
-                Img(tab.transform, "Icon", "Icon_ItemIcons/128/" + icons[i], Middle, 0, 24, 92, 92);
-                Txt(tab.transform, "Label", names[i], 28, Middle, 0, -46, 190, 36);
-                AlertDot(tab.transform, 74, 58).gameObject.SetActive(false);
-            }
-        }
-
         static Image Dimmer(Transform parent)
         {
             var dim = Img(parent, "Dim", null, Middle, 0, 0, 0, 0, Hex("030924c8"));
@@ -372,24 +479,118 @@ namespace DawnOfPlay.HitMaster.EditorTools
             return dim;
         }
 
+        /// <summary>A sheet over the menu: dark panel, title, and a cross in its corner.</summary>
+        static Image Sheet(Transform parent, float h, string title)
+        {
+            Dimmer(parent);
+            var panel = Frame(parent, "Panel", Middle, 0, -20, 980, h, Panel);
+            panel.raycastTarget = true;
+            Txt(panel.transform, "Title", title, 62, Top, -40, -76, 800, 76);
+            var close = Img(panel.transform, "Close", "Button/Button01_175_Red", TopRight, -72, -72, 92, 88);
+            Press(close);
+            Img(close.transform, "Icon", "IconMisc/Icon_PictoIcon_Close", Middle, 0, 4, 42, 42);
+            return panel;
+        }
+
         static void MenuModes(Transform modes)
         {
-            Dimmer(modes);
-            var panel = Frame(modes, "Panel", Middle, 0, -40, 940, 1010, Panel);
-            panel.raycastTarget = true;
-            Txt(panel.transform, "Title", "CHOOSE MODE", 64, Top, 0, -70, 800, 76);
-            string[] names = { "QUICK DUEL", "CREW BATTLE", "HOST A FRIEND", "JOIN A FRIEND" };
-            string[] notes = { "1v1  ·  first to 2 K.O.s  ·  trophies", "2v2 with a bot partner  ·  trophies", "Create a room and share the code", "Enter a code or find a Wi-Fi game" };
-            string[] icons = { "IconMisc/Icon_ImageIcon_Knife_Battle", "Icon_ItemIcons/128/Icon_Clan", "IconMisc/Icon_MenuIcon04_Friends", "Icon_ItemIcons/128/Icon_Key_Gold" };
+            var panel = Sheet(modes, 800, "CHOOSE MODE");
+            string[] names = { "QUICK DUEL", "CREW BATTLE" };
+            string[] notes = { "1v1  ·  first to 2 K.O.s", "2v2 with a bot partner" };
+            string[] icons = { "IconMisc/Icon_ImageIcon_Knife_Battle", "Icon_ItemIcons/128/Icon_Clan" };
             for (int i = 0; i < names.Length; i++)
             {
-                var row = Img(panel.transform, "M" + i, i < 2 ? "Button/Button01_175_Blue" : "Button/Button_Square06_Navy", Top, 0, -230 - i * 196, 860, 176);
+                var row = Img(panel.transform, "M" + i, "Button/Button_Square06_Navy", Top, 0, -236 - i * 194, 900, 174);
                 Press(row);
-                Img(row.transform, "Icon", icons[i], Middle, -340, 8, 110, 110);
-                Txt(row.transform, "Name", names[i], 50, Middle, 60, 34, 640, 58, Color.white, Left);
-                Txt(row.transform, "Note", notes[i], 28, Middle, 60, -22, 640, 36, Soft, Left);
+                var on = Img(row.transform, "On", "Button/Button01_175_Sky", Middle, 0, 0, 900, 174);
+                Img(on.transform, "Check", "UI_Etc/Toggle01_Check_Green", Middle, 378, 8, 84, 84);
+                Img(row.transform, "Icon", icons[i], Middle, -358, 8, 116, 112);
+                Txt(row.transform, "Name", names[i], 52, Middle, 60, 34, 640, 60, Color.white, Left);
+                Txt(row.transform, "Note", notes[i], 30, Middle, 60, -22, 640, 38, Soft, Left);
             }
-            Txt(panel.transform, "Hint", "Friend matches are friendly: no trophies, everyone at level 1.", 26, Bottom, 0, 50, 860, 36, Soft);
+            var arena = Frame(panel.transform, "Arena", Top, 0, -632, 900, 150, Row);
+            Img(arena.transform, "Icon", "Icon_ItemIcons/128/Icon_Map", Middle, -358, 0, 108, 108);
+            Txt(arena.transform, "Key", "ARENA", 28, Middle, -170, 0, 200, 38, Soft, Left);
+            Txt(arena.transform, "Name", "RANDOM", 44, Middle, 150, 0, 330, 54);
+            foreach (int side in new[] { -1, 1 })
+            {
+                var b = Img(arena.transform, side < 0 ? "Previous" : "Next", "Button/Button01_175_Blue", Middle, side < 0 ? -58 : 372, 0, 92, 98);
+                Press(b);
+                Img(b.transform, "Icon", "IconMisc/Icon_PictoIcon_Next01", Middle, 0, 4, 24, 42).rectTransform.localEulerAngles = new Vector3(0, 0, side < 0 ? 180 : 0);
+            }
+            Txt(panel.transform, "Hint", "Win trophies in both. Leaving early counts as a loss.", 26, Bottom, 0, 46, 900, 36, Soft);
+        }
+
+        /// <summary>Play with a friend: a room code to send, and a box for a code you got.</summary>
+        static void MenuInvite(Transform invite)
+        {
+            var panel = Sheet(invite, 1240, "PLAY WITH A FRIEND");
+            string[] formats = { "1v1 DUEL", "2v2 CREW" };
+            for (int i = 0; i < 2; i++)
+            {
+                var f = Img(panel.transform, "F" + i, "Button/Button_Square06_Navy", Top, i == 0 ? -229 : 229, -204, 442, 116);
+                Press(f);
+                var on = Img(f.transform, "On", "Button/Button01_175_Sky", Middle, 0, 0, 442, 116);
+                Img(on.transform, "Check", "UI_Etc/Toggle01_Check_Green", Middle, 176, 6, 60, 60);
+                Txt(f.transform, "Label", formats[i], 44, Middle, 0, 5, 420, 56);
+            }
+
+            var room = Frame(panel.transform, "Room", Top, 0, -528, 900, 490, Row);
+            Txt(room.transform, "Title", "SEND THIS CODE TO A FRIEND", 38, Top, 0, -48, 860, 48, Sky);
+            for (int i = 0; i < 6; i++)
+            {
+                var cell = Frame(room.transform, "L" + i, Top, (i - 2.5f) * 138, -166, 126, 150, Deep);
+                Txt(cell.transform, "Letter", "", 92, Middle, 0, 4, 120, 120);
+            }
+            var status = Txt(room.transform, "Status", "Making a room...", 30, Top, 0, -290, 850, 76);
+            status.textWrappingMode = TextWrappingModes.Normal;
+            BigButton(room.transform, "Copy", "Blue", Bottom, 0, 86, 410, 124, "COPY CODE", 44);
+            BigButton(room.transform, "Share", "Green", Bottom, 0, 86, 410, 124, "SHARE", 48);
+            BigButton(room.transform, "Start", "Yellow", Bottom, 0, 86, 410, 124, "START", 52);
+            BigButton(room.transform, "Again", "Blue", Bottom, 0, 86, 410, 124, "TRY AGAIN", 44);
+            Txt(panel.transform, "Keep", "Keep the game open: a room closes after a minute away.", 26, Top, 0, -800, 900, 36, Soft);
+
+            var join = Frame(panel.transform, "Join", Top, 0, -946, 900, 220, Row);
+            Txt(join.transform, "Title", "GOT A CODE?", 38, Top, 0, -42, 860, 48, Sky);
+            Txt(join.transform, "Error", "", 28, Bottom, 0, 22, 860, 36, Hex("ff9c8a"));
+            CodeField(join.transform, "Field", -140, -20, 560, 104);
+            BigButton(join.transform, "Go", "Green", Middle, 298, -20, 252, 112, "JOIN", 50);
+
+            var near = Img(panel.transform, "Nearby", null, Bottom, 0, 98, 900, 74, new Color(0, 0, 0, 0));
+            Press(near);
+            Txt(near.transform, "Label", "On the same Wi-Fi? Find games nearby  >", 32, Middle, 0, 0, 880, 44);
+            Txt(panel.transform, "Hint", "Friend matches are friendly: no trophies, everyone at level 1.", 26, Bottom, 0, 38, 900, 36, Soft);
+        }
+
+        static void CodeField(Transform parent, string name, float x, float y, float w, float h)
+        {
+            var back = Frame(parent, name, Middle, x, y, w, h, Deep);
+            back.raycastTarget = true;
+            var area = Stretch(back.transform, "Text Area", 24, 8, 24, 8);
+            area.gameObject.AddComponent<RectMask2D>();
+            TextMeshProUGUI Line(string n, string value, Color color)
+            {
+                var t = Txt(area, n, value, 54, Middle, 0, 0, 0, 0, color);
+                t.rectTransform.anchorMin = Vector2.zero;
+                t.rectTransform.anchorMax = Vector2.one;
+                t.rectTransform.sizeDelta = Vector2.zero;
+                return t;
+            }
+            var hint = Line("Placeholder", "TYPE IT HERE", new Color(.6f, .7f, .9f, .55f));
+            var text = Line("Text", "", Color.white);
+            var field = back.gameObject.AddComponent<TMP_InputField>();
+            field.targetGraphic = back;
+            field.textViewport = area;
+            field.textComponent = text;
+            field.placeholder = hint;
+            field.fontAsset = text.font;
+            field.pointSize = 54;
+            field.characterLimit = 12;
+            field.lineType = TMP_InputField.LineType.SingleLine;
+            field.contentType = TMP_InputField.ContentType.Custom;
+            field.keyboardType = TouchScreenKeyboardType.ASCIICapable;
+            field.caretColor = Color.white;
+            field.customCaretColor = true;
         }
 
         static void MenuPopup(Transform popup)

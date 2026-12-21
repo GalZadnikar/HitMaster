@@ -1,0 +1,160 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &8360096497762292340
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5045933269923763301}
+  - component: {fileID: 5639473882885823568}
+  m_Layer: 0
+  m_Name: RewardOpening
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5045933269923763301
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8360096497762292340}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 4507067631998548924}
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &5639473882885823568
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8360096497762292340}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a63cd17dd523949508709b79be12f852, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::DawnOfPlay.HitMaster.RewardOpening
+  lens: {fileID: 2076072516342722622}
+  lettering: {fileID: 12800000, guid: ca5a3a60a66a34f4b908c2fe0d84a797, type: 3}
+  metal: {fileID: 4800000, guid: 4e51cf9e2d8224cda8b315478dffe197, type: 3}
+  stage: {fileID: 4800000, guid: 22e87cc1cf0054d5282509055e9bfdf1, type: 3}
+  coinIcon: {fileID: 21300000, guid: 2340e003a4a6745a8929491f3b365cea, type: 3}
+  heroes:
+  - {fileID: 21300000, guid: 03344272732734bbcb2bf2966b51b1c8, type: 3}
+  - {fileID: 21300000, guid: c474612613dfa421b96a146b7fc7fe52, type: 3}
+  - {fileID: 21300000, guid: 8ee550e31975b4df2b05bba9e6fbd9be, type: 3}
+  - {fileID: 21300000, guid: 6f6be4234b187471a81260a9d532a9e5, type: 3}
+  - {fileID: 21300000, guid: 3c73edd2e53dc4526a8ae4de60445cc1, type: 3}
+  - {fileID: 21300000, guid: 825b57b60099446b9cc0c388632dfb41, type: 3}
+  impact: {fileID: 8300000, guid: 3cad8f8a90eb946cca0626d59fc24bcf, type: 3}
+  windup: {fileID: 8300000, guid: ad495d15345e4c4ebe2a7f54376f9e99, type: 3}
+  fanfare: {fileID: 8300000, guid: c008630de73447b38acf13768637561d, type: 3}
+  rip: {fileID: 8300000, guid: f639bf2f03fbb41ba89569944094855b, type: 3}
+  burst: {fileID: 8300000, guid: 1404b6da8a15c453d822da4fb84b67bc, type: 3}
+  chime: {fileID: 8300000, guid: b10126b84ffaa4a40a308a993fb7a011, type: 3}
+  preview: 1
+  startWithPack: 0
+  upgradeChance: 0.55
+--- !u!1 &8465306232849624924
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4507067631998548924}
+  - component: {fileID: 2076072516342722622}
+  - component: {fileID: 2039707681521567162}
+  m_Layer: 0
+  m_Name: Reward Camera
+  m_TagString: MainCamera
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4507067631998548924
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8465306232849624924}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: -12}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5045933269923763301}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!20 &2076072516342722622
+Camera:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8465306232849624924}
+  m_Enabled: 1
+  serializedVersion: 2
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.06, g: 0.04, b: 0.21, a: 1}
+  m_projectionMatrixMode: 1
+  m_GateFitMode: 2
+  m_FOVAxisMode: 0
+  m_Iso: 200
+  m_ShutterSpeed: 0.005
+  m_Aperture: 16
+  m_FocusDistance: 10
+  m_FocalLength: 50
+  m_BladeCount: 5
+  m_Curvature: {x: 2, y: 11}
+  m_BarrelClipping: 0.25
+  m_Anamorphism: 0
+  m_SensorSize: {x: 36, y: 24}
+  m_LensShift: {x: 0, y: 0}
+  m_NormalizedViewPortRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
+  near clip plane: 0.3
+  far clip plane: 1000
+  field of view: 60
+  orthographic: 0
+  orthographic size: 5
+  m_Depth: 0
+  m_CullingMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_RenderingPath: -1
+  m_TargetTexture: {fileID: 0}
+  m_TargetDisplay: 0
+  m_TargetEye: 3
+  m_HDR: 1
+  m_AllowMSAA: 1
+  m_AllowDynamicResolution: 0
+  m_ForceIntoRT: 0
+  m_OcclusionCulling: 1
+  m_StereoConvergence: 10
+  m_StereoSeparation: 0.022
+--- !u!81 &2039707681521567162
+AudioListener:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8465306232849624924}
+  m_Enabled: 1

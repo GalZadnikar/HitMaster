@@ -815,10 +815,10 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var main = sparks.main;
             main.stopAction = ParticleSystemStopAction.Destroy;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.16f, 0.36f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(8f * power, 18f * power);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.2f * power, 0.42f * power);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(6f * power, 13f * power);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.12f * power, 0.25f * power);
             main.startColor = new Color(1f, 0.97f, 0.8f);
-            Burst(sparks, Mathf.RoundToInt(16 * power));
+            Burst(sparks, Mathf.RoundToInt(9 * power));
             Cone(sparks, 55f, 0.12f, Vector3.zero);
             ColorOverLife(sparks, Color.white, new Color(1f, 0.75f, 0.25f), 0.4f);
             SizeOverLife(sparks, new Keyframe(0f, 1f), new Keyframe(1f, 0f));
@@ -829,23 +829,23 @@ namespace DawnOfPlay.HitMaster.EditorTools
             sr.lengthScale = 1.6f;
 
             // white pop
-            var flash = NewSystem("Flash", sparks.transform, add, true);
+            var flash = NewSystem("Flash", sparks.transform, ToonSprite("explosion_spike02"), true);
             main = flash.main;
             main.startLifetime = 0.1f;
-            main.startSize = 3.4f * power;
+            main.startSize = 1.75f * power;
             main.startColor = new Color(1f, 1f, 1f, 0.9f);
             Burst(flash, 1);
             ColorOverLife(flash, Color.white, Color.white, 0.1f);
             SizeOverLife(flash, new Keyframe(0f, 0.5f), new Keyframe(1f, 1f));
 
             // shockwave ring in the attacker's colour
-            for (int i = 0; i < (power > 1.2f ? 2 : 1); i++)
+            for (int i = 0; i < (power > 1.6f ? 2 : 1); i++)
             {
                 var ringPs = NewSystem("Tint_Ring" + (i + 1), sparks.transform, ring, true);
                 main = ringPs.main;
-                main.startLifetime = 0.32f + i * 0.12f;
+                main.startLifetime = 0.23f + i * 0.08f;
                 main.startDelay = i * 0.07f;
-                main.startSize = 3.6f * power + i * 1.5f;
+                main.startSize = 2.1f * power + i * .65f;
                 Burst(ringPs, 1);
                 ColorOverLife(ringPs, Color.white, Color.white, 0.25f);
                 SizeOverLife(ringPs, new Keyframe(0f, 0.15f, 0f, 4f), new Keyframe(0.35f, 0.8f), new Keyframe(1f, 1f));
@@ -856,10 +856,10 @@ namespace DawnOfPlay.HitMaster.EditorTools
             main = stars.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.35f, 0.6f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(2.5f * power, 6f * power);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.45f * power, 0.8f * power);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.24f * power, 0.49f * power);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             main.startColor = new Color(1f, 0.92f, 0.35f);
-            Burst(stars, Mathf.RoundToInt(5 * power));
+            Burst(stars, Mathf.RoundToInt(3 * power));
             var starShape = stars.shape;
             starShape.enabled = true;
             starShape.shapeType = ParticleSystemShapeType.Sphere;
@@ -874,11 +874,11 @@ namespace DawnOfPlay.HitMaster.EditorTools
             // chunky blobs in the attacker's colour, with gravity
             var chunks = NewSystem("Tint_Chunks", sparks.transform, alpha, true);
             main = chunks.main;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.75f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.24f, 0.48f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(3f * power, 8f * power);
             main.startSize = new ParticleSystem.MinMaxCurve(0.14f * power, 0.32f * power);
             main.gravityModifier = 2.2f;
-            Burst(chunks, Mathf.RoundToInt(11 * power));
+            Burst(chunks, Mathf.RoundToInt(6 * power));
             Cone(chunks, 70f, 0.15f, new Vector3(-25f, 0f, 0f));
             ColorOverLife(chunks, Color.white, Color.white, 0.7f);
             SizeOverLife(chunks, new Keyframe(0f, 1f), new Keyframe(0.6f, 0.8f), new Keyframe(1f, 0f));
@@ -894,20 +894,24 @@ namespace DawnOfPlay.HitMaster.EditorTools
             main.duration = 0.6f;
             main.stopAction = ParticleSystemStopAction.Destroy;
 
-            var puff = NewSystem("Tint_Puff", root.transform, add, false);
+            var puff = NewSystem("Tint_Puff", root.transform, ToonSprite("sparkle2"), false);
             main = puff.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.15f, 0.3f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(2f, 6f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.2f, 0.4f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.31f);
             Burst(puff, 7);
-            Cone(puff, 28f, 0.1f, Vector3.zero);
+            Cone(puff, 19f, 0.1f, Vector3.zero);
             ColorOverLife(puff, Color.white, Color.white, 0.3f);
             SizeOverLife(puff, new Keyframe(0f, 1f), new Keyframe(1f, 0f));
 
-            var ringPs = NewSystem("Tint_Ring", root.transform, ring, false);
+            var ringPs = NewSystem("Tint_Ring", root.transform, ToonSprite("slash_circle01"), false);
             main = ringPs.main;
             main.startLifetime = 0.2f;
-            main.startSize = 1.5f;
+            main.startSize = 1.24f;
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            var sweep = ringPs.rotationOverLifetime;
+            sweep.enabled = true;
+            sweep.z = 8f;
             Burst(ringPs, 1);
             ColorOverLife(ringPs, Color.white, Color.white, 0.2f);
             SizeOverLife(ringPs, new Keyframe(0f, 0.2f), new Keyframe(1f, 1f));

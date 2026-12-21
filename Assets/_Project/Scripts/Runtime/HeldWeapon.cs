@@ -1,13 +1,13 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace DawnOfPlay.HitMaster
 {
     /// <summary>
     /// Shows the champion's throwable in its hand. It is there while the fighter has at least one ammo, so an
-    /// empty hand means "out of ammo" at a glance. During the wind-up it grows to its flying size (the tell the
+    /// empty hand means "out of ammo" at a glance. During the wind-up it grows slightly (the tell the
     /// opponent can read), disappears the moment the shot leaves, and pops back when the next one is ready.
-    /// The model is a copy of the projectile's own "spin" visual, so it always matches what gets thrown.
+    /// Props are fixed to the hand bone and the claws close around them (blend shapes on the hero bodies, made by
+    /// HitMaster > Art > Add hand grips), so they stay in the grip in every animation. Spells hover over the palm.
     /// A Fighter adds this to itself; nothing has to be set up in the scene.
     /// </summary>
     [DefaultExecutionOrder(50)]
@@ -16,10 +16,10 @@ namespace DawnOfPlay.HitMaster
         public Fighter fighter;
 
         [Header("Size")]
-        [Tooltip("Size in the hand, as a part of the size it flies at.")]
-        [Range(0.3f, 1.2f)] public float heldScale = 0.72f;
+        [Tooltip("Size of the held prop.")]
+        [Range(0.3f, 1.2f)] public float heldScale = 0.93f;
         [Tooltip("Extra size while the champion's special bonus is active.")]
-        public float powerScale = 1.25f;
+        public float powerScale = 1.1f;
 
         [Header("Timing")]
         [Tooltip("Seconds the next one takes to pop into the hand.")]
@@ -30,24 +30,26 @@ namespace DawnOfPlay.HitMaster
         [Header("Placement")]
         [Tooltip("How far past the wrist the middle of the glove is.")]
         public float gripForward = 0.12f;
-        [Tooltip("Half the thickness of a glove: round things rest this far above the grip.")]
-        public float gloveHalf = 0.27f;
-        public float hoverAmount = 0.045f;
-        public float hoverSpin = 110f;
-
-        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-        static readonly Quaternion FlatUp = Quaternion.LookRotation(Vector3.left, Vector3.up);
+        [Tooltip("Degrees a handle leans away from the body: in the menu, and in a match where the camera looks from above.")]
+        public float menuLean = 18f, matchLean = 34f;
+        [Tooltip("Degrees a handle tips forward in a match, so the camera above sees more of the blade.")]
+        public float matchTip = 38f;
+        MatchManager _match;
+        bool _showcase;
 
         Transform _body, _handL, _handR, _holder;
         GameObject _model;
         ChampionDef _def;
         Team _team;
         ShotKind _kind;
-        float _radius = 0.3f, _halfLength = 0.4f;
         float _show, _hideUntil, _windStart, _windEnd;
+        SkinnedMeshRenderer _skin;
+        int _gripShape = -1;
+        float _grip;
 
         void Awake()
         {
+            _match = FindFirstObjectByType<MatchManager>();
             if (fighter == null) fighter = GetComponent<Fighter>();
             if (fighter != null) Bind(fighter.transform, fighter.visual != null ? fighter.visual : fighter.transform);
         }
@@ -63,6 +65,7 @@ namespace DawnOfPlay.HitMaster
 
         void OnDisable()
         {
+            if (_holder != null) _holder.gameObject.SetActive(false);
             if (fighter == null) return;
             fighter.ThrowAnimStarted -= OnWindup;
             fighter.VolleyFired -= OnRelease;
@@ -72,7 +75,7 @@ namespace DawnOfPlay.HitMaster
 
         void OnDestroy()
         {
-            if (_holder != null) Destroy(_holder.gameObject);
+            if (_holder != null) DestroyNow(_holder.gameObject);
         }
 
         /// <summary>Where the hands are looked up (the character model) and what "forward / right" means (the body).</summary>
@@ -94,6 +97,12 @@ namespace DawnOfPlay.HitMaster
             _hideUntil = 0f;
         }
 
+        public Vector3 ReleasePoint(Vector3 fallback)
+        {
+            if (!_model || !_model.activeInHierarchy || _def != fighter.Champion) return fallback;
+            return _kind == ShotKind.Boomerang ? _holder.TransformPoint(Vector3.up * .32f) : _model.transform.position;
+        }
+
         void OnRelease(Fighter f)
         {
             // it is the projectile now
@@ -113,24 +122,100 @@ namespace DawnOfPlay.HitMaster
 
             float now = Time.time;
             bool winding = now < _windEnd;
-            bool want = fighter.IsAlive && fighter.RenderersVisible && now >= _hideUntil && (winding || fighter.Ammo >= 1f);
+            bool want = fighter.IsAlive && !fighter.IsStunned && fighter.RenderersVisible && now >= _hideUntil && (winding || fighter.Ammo >= 1f);
             _show = Mathf.MoveTowards(_show, want ? 1f : 0f, Time.deltaTime / (want ? Mathf.Max(0.01f, popTime) : 0.05f));
 
-            bool visible = _show > 0.001f;
+            // the claws open when there is nothing to hold
+            SetGrip(Mathf.MoveTowards(_grip, want ? 1f : 0f, Time.deltaTime / 0.09f));
+
+            bool visible = fighter.RenderersVisible && fighter.IsAlive && _show > 0.001f;
             if (_holder.gameObject.activeSelf != visible) _holder.gameObject.SetActive(visible);
             if (!visible) return;
 
             float wind01 = winding ? Mathf.InverseLerp(_windStart, _windEnd, now) : 0f;
+            _showcase = _match != null && !_match.InMatch;
             Place(wind01, _show, fighter.HasBonus(BonusType.Special), now);
         }
 
         /// <summary>Editor / tooling: build and pose the weapon without a running fighter.</summary>
-        public void Preview(ChampionDef def, Team team, float wind01)
+        public void Preview(ChampionDef def, Team team, float wind01, float time = 0f, bool showcase = true)
         {
-            Build(def, team, null);
+            if (_def != def || _team != team || !_model) Build(def, team, null);
             if (_model == null) return;
             _holder.gameObject.SetActive(true);
-            Place(wind01, 1f, false, 0f);
+            _showcase = showcase;
+            SetGrip(1f);
+            Place(wind01, 1f, false, time);
+        }
+
+        // ---------------------------------------------------------------- hands
+
+        /// <summary>Hand space: x = out of the palm, y = away from the body, z = up. The left hand's bone is mirrored.</summary>
+        float Side(Transform hand) => hand == _handL ? -1f : 1f;
+        Vector3 InHand(Transform hand, Vector3 p) => hand.position + hand.rotation * (p * Side(hand));
+        Vector3 HandAxis(Transform hand, Vector3 d) => hand.rotation * (d * Side(hand));
+
+        /// <summary>Middle of a held handle, and of a held ball, in hand space.</summary>
+        public static readonly Vector3 HandleAt = new Vector3(0.165f, -0.035f, 0f), BallAt = new Vector3(0.18f, 0.01f, 0.275f);
+        /// <summary>Radius of the bomb in the hand; the claws are baked to touch it at this size.</summary>
+        public const float BallRadius = 0.242f;
+        const float BallScale = 1.08f;
+
+        /// <summary>
+        /// Where a claw goes when the hand holds something (used to bake the blend shapes). finger 0..2 = top to bottom, -1 = thumb.
+        /// </summary>
+        public static void Claw(bool ball, int finger, float palm, out Vector3 center, out Vector3 stretch, out Quaternion turn)
+        {
+            turn = Quaternion.identity;
+            if (ball)
+            {
+                // fingers spread along the lower front of the ball, thumb on its inner side
+                Vector3 dir = finger == 0 ? new Vector3(0.52f, 0.74f, -0.5f)
+                    : finger == 1 ? new Vector3(0.62f, 0.27f, -0.76f)
+                    : finger == 2 ? new Vector3(0.6f, -0.27f, -0.78f)
+                    : new Vector3(0.42f, -0.8f, -0.42f);
+                center = BallAt + dir.normalized * (BallRadius + 0.004f);
+                stretch = Vector3.one;
+                return;
+            }
+            float reach = palm / 0.2f;
+            if (finger < 0)
+            {
+                center = HandleAt + new Vector3(0.05f, -0.082f, 0.07f * reach);
+                stretch = new Vector3(1f, 1.35f, 1f);
+            }
+            else
+            {
+                center = HandleAt + new Vector3(0.062f, 0.045f, (0.098f - finger * 0.105f) * reach);
+                stretch = new Vector3(0.95f, 1.55f, 0.82f);
+            }
+        }
+
+        void SetGrip(float amount)
+        {
+            _grip = amount;
+            if (_skin == null || _gripShape < 0) return;
+            float weight = amount * 100f;
+            if (!Mathf.Approximately(_skin.GetBlendShapeWeight(_gripShape), weight)) _skin.SetBlendShapeWeight(_gripShape, weight);
+        }
+
+        /// <summary>The body this champion wears, and the grip its throwable needs.</summary>
+        void FindGrip()
+        {
+            SetGrip(0f);
+            _skin = null;
+            _gripShape = -1;
+            string shape = _kind == ShotKind.Straight || _kind == ShotKind.Boomerang ? "GripHandle" : _kind == ShotKind.Lob ? "GripCup" : null;
+            if (shape == null || _body == null) return;
+            foreach (var skin in _body.GetComponentsInChildren<SkinnedMeshRenderer>(false))
+            {
+                if (skin.sharedMesh == null || skin.sharedMesh.blendShapeCount == 0) continue;
+                int index = skin.sharedMesh.GetBlendShapeIndex(shape);
+                if (index < 0) continue;
+                _skin = skin;
+                _gripShape = index;
+                return;
+            }
         }
 
         // ---------------------------------------------------------------- model
@@ -139,7 +224,11 @@ namespace DawnOfPlay.HitMaster
         {
             _def = def;
             _team = team;
-            if (_model != null) DestroyNow(_model);
+            if (_model != null)
+            {
+                _model.SetActive(false);
+                DestroyNow(_model);
+            }
             _model = null;
 
             if (_holder == null)
@@ -149,149 +238,105 @@ namespace DawnOfPlay.HitMaster
                 _holder.SetParent(_body != null ? _body : transform, false);
             }
 
-            Projectile prefab = def != null ? def.GetProjectile(team, 0) : null;
-            if (prefab == null) prefab = fallback;
-            if (prefab == null || prefab.spinVisual == null) return;
-            _kind = def != null ? def.kind : prefab.kind;
-
-            _model = Instantiate(prefab.spinVisual.gameObject, _holder);
-            _model.name = "Model";
-            _model.hideFlags = gameObject.hideFlags;
-            _model.transform.localPosition = Vector3.zero;
-            _model.transform.localRotation = Quaternion.identity;
-            _model.transform.localScale = prefab.spinVisual.localScale;
-
-            // only the look is wanted: nothing that moves, collides or leaves particles behind
-            foreach (var c in _model.GetComponentsInChildren<Component>(true))
+            if (def == null && fallback == null) return;
+            _kind = def != null ? def.kind : fallback.kind;
+            FindGrip();
+            if (_kind == ShotKind.Straight)
             {
-                if (c is Transform || c is MeshFilter || c is MeshRenderer) continue;
-                DestroyNow(c);
+                var shot = def?.GetProjectile(team, 0) ?? fallback;
+                if (shot == null || shot.spinVisual == null) return;
+                _model = Instantiate(shot.spinVisual.gameObject, _holder, false);
+                // Both Breakwater cleavers use the same local handle centre.
+                _model.transform.localScale = Vector3.one;
+                _model.transform.localRotation = Quaternion.identity;
+                _model.transform.localPosition = new Vector3(.38f, 0, .08f);
             }
-            foreach (var t in _model.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = gameObject.layer;
-
-            TintLikeProjectile(prefab, team);
-            Measure();
-        }
-
-        void TintLikeProjectile(Projectile prefab, Team team)
-        {
-            if (prefab.tintRenderers == null || GameFeel.Instance == null) return;
-            Color color = GameFeel.Instance.ColorOf(team);
-            var block = new MaterialPropertyBlock();
-            foreach (var source in prefab.tintRenderers)
+            else if (_kind == ShotKind.Lob || _kind == ShotKind.Boomerang)
             {
-                if (source == null || !source.transform.IsChildOf(prefab.spinVisual)) continue;
-                Transform twin = Twin(source.transform, prefab.spinVisual, _model.transform);
-                var r = twin != null ? twin.GetComponent<Renderer>() : null;
-                if (r == null) continue;
-                r.GetPropertyBlock(block);
-                block.SetColor(BaseColorId, color);
-                r.SetPropertyBlock(block);
+                _model = Part(_kind == ShotKind.Lob ? "Bombo" : "Boomer", _holder, Resources.Load<Material>("HeroDesign/Matte"));
             }
-        }
-
-        /// <summary>The same child in a copy of a hierarchy.</summary>
-        static Transform Twin(Transform source, Transform sourceRoot, Transform copyRoot)
-        {
-            var path = new List<int>();
-            for (Transform t = source; t != null && t != sourceRoot; t = t.parent) path.Add(t.GetSiblingIndex());
-            Transform at = copyRoot;
-            for (int i = path.Count - 1; i >= 0 && at != null; i--)
-                at = path[i] < at.childCount ? at.GetChild(path[i]) : null;
-            return at;
-        }
-
-        /// <summary>How big the model is at scale 1, so it can rest on a fist or stick out of it.</summary>
-        void Measure()
-        {
-            bool any = false;
-            var bounds = new Bounds();
-            foreach (var mf in _model.GetComponentsInChildren<MeshFilter>(true))
+            else
             {
-                if (mf.sharedMesh == null) continue;
-                Bounds b = mf.sharedMesh.bounds;
-                for (int i = 0; i < 8; i++)
-                {
-                    Vector3 corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
-                    Vector3 p = _holder.InverseTransformPoint(mf.transform.TransformPoint(corner));
-                    if (!any) { bounds = new Bounds(p, Vector3.zero); any = true; }
-                    else bounds.Encapsulate(p);
-                }
+                var spell = Resources.Load<GameObject>("HeroDesign/Cast" + _kind);
+                if (spell == null) return;
+                _model = Instantiate(spell, _holder, false);
             }
-            if (!any) return;
-            Vector3 e = bounds.extents;
-            _halfLength = Mathf.Max(e.x, e.y, e.z);
-            _radius = (e.x + e.y + e.z) / 3f;
+            foreach (var t in _model.GetComponentsInChildren<Transform>(true))
+                t.gameObject.layer = gameObject.layer;
         }
 
-        // ---------------------------------------------------------------- placement
-
-        Vector3 ArmDirection(Transform hand)
+        GameObject Part(string key, Transform parent, Material material)
         {
-            Vector3 arm = hand.parent != null ? hand.position - hand.parent.position : Vector3.zero;
-            return arm.sqrMagnitude > 0.000001f ? arm.normalized : _body.forward;
+            var part = new GameObject(key, typeof(MeshFilter), typeof(MeshRenderer));
+            part.layer = gameObject.layer;
+            part.hideFlags = gameObject.hideFlags;
+            part.transform.SetParent(parent, false);
+            part.GetComponent<MeshFilter>().sharedMesh = Resources.Load<Mesh>("HeroDesign/" + key);
+            var renderer = part.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return part;
         }
 
-        Vector3 Grip(Transform hand) => hand.position + ArmDirection(hand) * gripForward;
+        Vector3 Grip(Transform hand)
+        {
+            Vector3 axis = (hand.position - hand.parent.position).normalized;
+            return hand.position + axis * gripForward;
+        }
 
         void Place(float wind01, float show, bool power, float time)
         {
-            // pop in with a little overshoot
-            float pop = show >= 1f ? 1f : 1f + 1.7f * Mathf.Pow(show - 1f, 3f) + 0.7f * Mathf.Pow(show - 1f, 2f);
-            float size = Mathf.Lerp(heldScale, 1f, wind01) * (power ? powerScale : 1f);
-            float scale = size * Mathf.Max(0f, pop);
-
+            var up = _body.up;
+            var hand = _kind == ShotKind.Frost && _handL != null ? _handL : _handR;
+            var grip = Grip(hand);
+            var size = heldScale * (1f + .15f * wind01) * (power ? powerScale : 1f);
+            var rotation = _body.rotation;
             Vector3 position;
-            Quaternion rotation;
-            switch (_kind)
+            if (_kind == ShotKind.Straight || _kind == ShotKind.Boomerang)
             {
-                case ShotKind.Straight:
-                case ShotKind.Boomerang:
-                    Bladed(_handR, size, out position, out rotation);
-                    break;
-                case ShotKind.Frost:
-                    Carried(_handL != null ? _handL : _handR, null, size, wind01, time, true, out position, out rotation);
-                    break;
-                case ShotKind.Lob:
-                    Carried(_handR, _handL, size, wind01, time, false, out position, out rotation);
-                    break;
-                default:
-                    Carried(_handR, _handL, size, wind01, time, true, out position, out rotation);
-                    break;
+                // The handle runs up through the fist. It leans away from the body so the blade is clear of the
+                // face, and tips forward in a match so the camera above sees its painted side.
+                float lean = _showcase ? menuLean : matchLean;
+                float tip = _showcase ? 0f : matchTip;
+                var turn = Quaternion.AngleAxis(tip, Vector3.up) * Quaternion.AngleAxis(-lean, Vector3.right);
+                var axis = HandAxis(hand, turn * Vector3.forward);
+                var face = HandAxis(hand, turn * Vector3.right);
+                position = InHand(hand, HandleAt);
+                if (_kind == ShotKind.Straight)
+                {
+                    // +X runs down the blade and +Y is the painted face
+                    if (!_showcase)
+                    {
+                        // from above the painted side always looks up, also while the arm swings back
+                        var top = Vector3.ProjectOnPlane(up, axis);
+                        face = top.sqrMagnitude > .01f ? top.normalized : -face;
+                    }
+                    rotation = Quaternion.LookRotation(Vector3.Cross(axis, face), face);
+                    size *= _showcase ? .91f : 1.08f;
+                }
+                else
+                {
+                    rotation = Quaternion.LookRotation(face, axis) * Quaternion.Euler(0, 180, 0);
+                    position -= axis * (.02f * size);
+                }
+            }
+            else if (_kind == ShotKind.Lob)
+            {
+                // Cupped in the paw, so it stays there through the whole throw. The fuse stays up.
+                size *= BallScale / 0.93f;
+                position = InHand(hand, BallAt + Vector3.forward * (0.224f * size - BallRadius));
+                rotation *= Quaternion.Euler(0, 0, -14);
+            }
+            else
+            {
+                // Keep the spell directly over the palm, including during a cast.
+                float hover = _kind == ShotKind.Fire ? .36f : .31f;
+                position = grip + up * (hover + .024f * Mathf.Sin(time * 4)) * size;
+                size *= 1f + .24f * wind01;
             }
             _holder.SetPositionAndRotation(position, rotation);
-            float parent = _holder.parent != null ? Mathf.Max(0.0001f, _holder.parent.lossyScale.x) : 1f;
-            _holder.localScale = Vector3.one * (scale / parent);
-        }
-
-        /// <summary>Gripped at one end, swinging with the arm (cleaver, boomerang).</summary>
-        void Bladed(Transform hand, float size, out Vector3 position, out Quaternion rotation)
-        {
-            Vector3 arm = ArmDirection(hand);
-            // "up" for the blade lies in the plane the arm swings in; plain up keeps it steady
-            // when the arm points straight out to the side
-            Vector3 up = Vector3.Cross(arm, _body.right) + Vector3.up * 0.6f;
-            if (up.sqrMagnitude < 0.0001f) up = Vector3.up;
-            Quaternion frame = Quaternion.LookRotation(arm, up.normalized);
-            // sticking out of the fist along the arm, painted side up so the camera above sees it on both islands
-            rotation = frame * FlatUp;
-            position = Grip(hand) + frame * new Vector3(0f, 0.04f, _halfLength * size * 0.8f);
-        }
-
-        /// <summary>Resting on a fist; with a second hand it moves between both hands during the wind-up.</summary>
-        void Carried(Transform hand, Transform other, float size, float wind01, float time, bool magic,
-            out Vector3 position, out Quaternion rotation)
-        {
-            float bob = magic ? Mathf.Sin(time * 3.2f) * hoverAmount : 0f;
-            position = Grip(hand) + Vector3.up * (gloveHalf + _radius * size + (magic ? hoverAmount : 0f) + bob);
-            if (other != null)
-            {
-                Vector3 between = (Grip(hand) + Grip(other)) * 0.5f + Vector3.up * 0.08f;
-                position = Vector3.Lerp(position, between, Mathf.SmoothStep(0f, 1f, wind01 * 1.6f));
-            }
-            rotation = magic
-                ? _body.rotation * Quaternion.Euler(0f, time * hoverSpin, 0f)
-                : _body.rotation * Quaternion.Euler(0f, 0f, -10f);
+            _holder.localScale = Vector3.one * (size * (1f - Mathf.Pow(1f - show, 3f)) /
+                Mathf.Max(.0001f, _holder.parent.lossyScale.x));
         }
 
         static void DestroyNow(Object o)

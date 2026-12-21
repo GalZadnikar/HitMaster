@@ -31,7 +31,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             // idle
             public float idleLean, idleSpread, idleCrouch;
             public float idleBob;   // extra knee bend, once per loop
-            public float idleHop;   // hips up, once per loop (feet leave the ground)
+            public float breathLength;
             public float idleRoll, idleSway; // slow rocking / weight shifting
         }
 
@@ -39,22 +39,22 @@ namespace DawnOfPlay.HitMaster.EditorTools
         {
             // charges head first, heavy stomps
             { "Chopper", new BodyStyle { lean = 16f, stride = 1.2f, spread = 8f, crouch = 8f, bounce = 1.2f, roll = 4f, twist = 5f,
-                idleLean = 11f, idleSpread = 12f, idleCrouch = 14f, idleBob = 7f } },
+                idleLean = 5f, idleSpread = 9f, idleCrouch = 9f, idleBob = 4f, idleSway = .024f, breathLength = 2.4f } },
             // upright and springy, always on its toes
             { "Blaze", new BodyStyle { lean = -4f, stride = 0.85f, spread = -2f, bounce = 1.6f, roll = 2f,
-                idleLean = -3f, idleSpread = -2f, idleCrouch = 4f, idleHop = 0.11f } },
+                idleLean = -2f, idleCrouch = 5f, idleBob = 5f, idleRoll = 2f, breathLength = 2.1f } },
             // low prowl with long steps and swinging hips
             { "Boomer", new BodyStyle { lean = 10f, stride = 1.3f, spread = 4f, crouch = 18f, bounce = 0.5f, roll = 3f, twist = 12f, sway = 0.05f,
-                idleLean = 8f, idleSpread = 8f, idleCrouch = 20f, idleBob = 3f, idleRoll = 5f, idleSway = 0.1f } },
+                idleLean = 5f, idleSpread = 7f, idleCrouch = 12f, idleBob = 4f, idleRoll = 3f, idleSway = .047f, breathLength = 2.6f } },
             // stiff little march, nothing wasted
             { "Prism", new BodyStyle { lean = -2f, stride = 0.75f, spread = -3f, bounce = 0.5f,
-                idleLean = -4f, idleSpread = -4f } },
+                idleLean = -3f, idleSpread = -2f, idleBob = 3f, breathLength = 3.2f } },
             // wide waddle, leaning back under the weight
             { "Bombo", new BodyStyle { lean = -8f, stride = 0.7f, spread = 14f, crouch = 6f, bounce = 1.1f, roll = 11f, twist = 3f, sway = 0.09f,
-                idleLean = -6f, idleSpread = 15f, idleCrouch = 7f, idleRoll = 7f, idleSway = 0.08f } },
+                idleLean = -4f, idleSpread = 13f, idleCrouch = 6f, idleBob = 5f, idleRoll = 3f, idleSway = .035f, breathLength = 2.9f } },
             // glides like a skater: no bounce, long sideways carves
             { "Frost", new BodyStyle { lean = 12f, stride = 1.1f, spread = 1f, crouch = 10f, bounce = 0.15f, roll = -6f, twist = 7f, sway = 0.13f,
-                idleLean = 4f, idleCrouch = 6f, idleBob = 9f, idleRoll = 3f, idleSway = 0.05f } },
+                idleLean = 2f, idleCrouch = 5f, idleBob = 4f, idleRoll = 2f, idleSway = .03f, breathLength = 3.4f } },
         };
 
         /// <summary>Which of the pack's idles each hero's idle was made from (same as Tools/HeroMotion/author.py).</summary>
@@ -105,6 +105,21 @@ namespace DawnOfPlay.HitMaster.EditorTools
                                 continue;
                             }
                             var start = BodyBase(name, target, pack, freshBake);
+                            if (slot == "Idle01")
+                            {
+                                var pose = ReadyPose(pair.Key);
+                                try
+                                {
+                                    EditorUtility.CopySerialized(pose, target);
+                                    target.name = name;
+                                    target.hideFlags = HideFlags.None;
+                                    StyleBody(model, animator, handler, pose, target, slot, pair.Value);
+                                    SetBreathLength(target, pair.Value.breathLength);
+                                }
+                                finally { UnityEngine.Object.DestroyImmediate(pose); }
+                                done++;
+                                continue;
+                            }
                             Vector2 raised = StyleBody(model, animator, handler, start, target, slot, pair.Value);
                             if (raised.x > 0f || raised.y > 0f) notes.Add($"{name} arms out {raised.x:0}/{raised.y:0}");
                             done++;
@@ -240,7 +255,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                         roll = s.idleRoll * Mathf.Sin(phase);
                         yaw = 0f;
                         sway = -s.idleSway * Mathf.Sin(phase);
-                        lift = s.idleHop * wave;
+                        lift = 0f;
                     }
                     else
                     {
@@ -366,6 +381,24 @@ namespace DawnOfPlay.HitMaster.EditorTools
             }
 
             AnimationUtility.SetEditorCurves(target, bindings.ToArray(), curves.ToArray());
+            // Humanoid retargeting can lower the final foot by a few centimetres.
+            // Apply one constant correction to preserve the step and the loop seam.
+            float lowest = float.MaxValue;
+            for (int f = 0; f < n * 2; f++)
+            {
+                target.SampleAnimation(model, f / (2f * start.frameRate));
+                lowest = Mathf.Min(lowest, Mathf.Min(footY(0), footY(1)));
+            }
+            if (lowest < 0.01f)
+            {
+                var y = EditorCurveBinding.FloatCurve("", typeof(Animator), "RootT.y");
+                var curve = AnimationUtility.GetEditorCurve(target, y);
+                var keys = curve.keys;
+                for (int k = 0; k < keys.Length; k++)
+                    keys[k].value += (0.01f - lowest) / animator.humanScale;
+                curve.keys = keys;
+                AnimationUtility.SetEditorCurve(target, y, curve);
+            }
             EditorUtility.SetDirty(target);
             return new Vector2(raise[0], raise[1]);
         }

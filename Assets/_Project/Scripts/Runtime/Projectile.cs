@@ -218,6 +218,28 @@ namespace DawnOfPlay.HitMaster
             if (_iceTrail) DropPatches(distance);
         }
 
+        // The visible shot leaves the palm and settles onto the authoritative path.
+        // Keep the collider, range, aim guide and network origin on that path throughout.
+        const float ReleaseDuration = .075f;
+        Vector3 _spinRest, _releaseOffset;
+        float _releaseTime;
+
+        public void StartAtHand(Vector3 point)
+        {
+            if (!spinVisual || spinVisual == transform || !spinVisual.parent) return;
+            _spinRest = spinVisual.localPosition;
+            _releaseOffset = spinVisual.parent.InverseTransformPoint(point) - _spinRest;
+            _releaseTime = ReleaseDuration;
+            spinVisual.localPosition = _spinRest + _releaseOffset;
+        }
+
+        void LateUpdate()
+        {
+            if (_releaseTime <= 0f || !spinVisual) return;
+            _releaseTime = Mathf.Max(0, _releaseTime - Time.deltaTime);
+            spinVisual.localPosition = _spinRest + _releaseOffset * Mathf.SmoothStep(0, 1, _releaseTime / ReleaseDuration);
+        }
+
         void Update()
         {
             if (_done || Owner == null) return;

@@ -181,7 +181,7 @@ namespace DawnOfPlay.HitMaster
         static readonly int MoveZId = Animator.StringToHash("MoveZ");
         static readonly int ThrowSpeedId = Animator.StringToHash("ThrowSpeed");
         static readonly HashSet<string> LookGroups = new HashSet<string>
-            { "Bodies", "Bodyparts", "Eyes", "MouthandNoses", "Tails", "Headparts", "head" };
+            { "Bodies", "Bodyparts", "Gloves", "Eyes", "MouthandNoses", "Tails", "Headparts", "head" };
 
         Vector3 _moveVelocity;
         Vector3 _knockVelocity;
@@ -209,6 +209,9 @@ namespace DawnOfPlay.HitMaster
         readonly float[] _bonusLeft = new float[Bonus.Count];
         readonly float[] _bonusTotal = new float[Bonus.Count];
 
+        HeldWeapon _heldWeapon;
+        Vector3 ReleasePoint(Vector3 origin) => _heldWeapon != null ? _heldWeapon.ReleasePoint(origin) : origin;
+
         void Awake()
         {
             Health = maxHealth;
@@ -223,7 +226,7 @@ namespace DawnOfPlay.HitMaster
                         _stockMaterials[r] = r.sharedMaterial;
             }
             CacheRenderers();
-            if (GetComponent<HeldWeapon>() == null) gameObject.AddComponent<HeldWeapon>();
+            if (!TryGetComponent(out _heldWeapon)) _heldWeapon = gameObject.AddComponent<HeldWeapon>();
         }
 
         void OnEnable()
@@ -283,6 +286,11 @@ namespace DawnOfPlay.HitMaster
                 bool on = wanted.Contains(r.name);
                 if (on)
                 {
+                    if (r is SkinnedMeshRenderer skin && (r.name.StartsWith("MainBody") || r.name.StartsWith("Bodypart")))
+                    {
+                        var shape = Resources.Load<Mesh>("HeroDesign/" + r.name);
+                        if (shape != null) skin.sharedMesh = shape;
+                    }
                     if (earAndHornMaterial != null && (r.name.StartsWith("Ear") || r.name.StartsWith("Horn")))
                         r.sharedMaterial = earAndHornMaterial;
                     else if (_stockMaterials.TryGetValue(r, out Material stock)) r.sharedMaterial = stock;
@@ -571,7 +579,7 @@ namespace DawnOfPlay.HitMaster
                 SpawnLocal(MakeSpec(Quaternion.Euler(0f, tripleShotAngle, 0f) * dir, distance, power, false, ulti));
             }
             Punch(-0.1f, 0.2f);
-            if (GameFeel.Instance != null) GameFeel.Instance.PlayThrow(this, first.origin, dir);
+            if (GameFeel.Instance != null) GameFeel.Instance.PlayThrow(this, ReleasePoint(first.origin), dir);
             VolleyFired?.Invoke(this);
         }
 
@@ -628,6 +636,7 @@ namespace DawnOfPlay.HitMaster
             projectile.NetId = netId;
             projectile.Launch(this, spec);
             if (advance > 0f) projectile.Advance(advance);
+            else if (spec.slot == 0 && spec.volleyStart) projectile.StartAtHand(ReleasePoint(spec.origin));
             return projectile;
         }
 
@@ -684,7 +693,7 @@ namespace DawnOfPlay.HitMaster
                     UltiFired?.Invoke(this);
                 }
                 Punch(-0.1f, 0.2f);
-                if (GameFeel.Instance != null) GameFeel.Instance.PlayThrow(this, spec.origin, spec.direction);
+                if (GameFeel.Instance != null) GameFeel.Instance.PlayThrow(this, ReleasePoint(spec.origin), spec.direction);
                 VolleyFired?.Invoke(this);
             }
             return projectile;

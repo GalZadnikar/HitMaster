@@ -315,6 +315,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         static void CheckQuality(Action<string, State, string, string, string, Action> add)
         {
+            // The web build has its own levels: 'Web' (computers, the WebGL default) and 'Web Phone' (WebMobileTuning picks it
+            // in phone and tablet browsers). Android and iOS keep their own level.
             var so = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/QualitySettings.asset")[0]);
             int webLevel = -1, androidLevel = -1;
             var ppd = so.FindProperty("m_PerPlatformDefaultQuality");
@@ -326,25 +328,10 @@ namespace DawnOfPlay.HitMaster.EditorTools
             }
             var levels = so.FindProperty("m_QualitySettings");
             if (webLevel < 0 || webLevel >= levels.arraySize) { add("Performance", State.Warn, "No default quality level for the web", null, null, null); return; }
-            var level = levels.GetArrayElementAtIndex(webLevel);
-            string name = level.FindPropertyRelative("name").stringValue;
-            var rp = level.FindPropertyRelative("customRenderPipeline").objectReferenceValue as UniversalRenderPipelineAsset;
-            if (rp == null) rp = GraphicsSettings.defaultRenderPipeline as UniversalRenderPipelineAsset;
-            if (rp == null) { add("Performance", State.Warn, "Web quality level '" + name + "' has no URP asset", null, null, null); return; }
+            int phoneLevel = -1;
+            for (int i = 0; i < levels.arraySize; i++)
+                if (levels.GetArrayElementAtIndex(i).FindPropertyRelative("name").stringValue == "Web Phone") phoneLevel = i;
 
-            var sb = new StringBuilder();
-            sb.Append("render scale ").Append(rp.renderScale.ToString("0.##")).Append(", MSAA ").Append(rp.msaaSampleCount).Append("x, HDR ").Append(rp.supportsHDR ? "on" : "off")
-              .Append(", shadows ").Append(rp.supportsMainLightShadows ? rp.mainLightShadowmapResolution + " px / " + rp.shadowDistance + " m" + (rp.supportsSoftShadows ? " soft" : "") : "off");
-            var heavy = new List<string>();
-            if (rp.renderScale > 1f) heavy.Add("render scale above 1");
-            if (rp.msaaSampleCount > 2) heavy.Add(rp.msaaSampleCount + "x MSAA");
-            if (rp.supportsCameraOpaqueTexture) heavy.Add("opaque texture");
-            if (rp.mainLightShadowmapResolution > 2048) heavy.Add("4K shadow map");
-            var rendererList = new SerializedObject(rp).FindProperty("m_RendererDataList");
-            for (int i = 0; i < rendererList.arraySize; i++)
-                if (rendererList.GetArrayElementAtIndex(i).objectReferenceValue is ScriptableRendererData rd)
-                    foreach (var f in rd.rendererFeatures)
-                        if (f != null && f.isActive) heavy.Add(f.GetType().Name);
             var post = new List<string>();
             for (int s = 0; s < SceneManager.sceneCount; s++)
                 foreach (var root in SceneManager.GetSceneAt(s).GetRootGameObjects())
@@ -352,10 +339,42 @@ namespace DawnOfPlay.HitMaster.EditorTools
                         if (v.sharedProfile != null)
                             foreach (var comp in v.sharedProfile.components)
                                 if (comp.active && !post.Contains(comp.GetType().Name)) post.Add(comp.GetType().Name);
-            if (post.Count > 0) sb.Append(", post: ").Append(string.Join(", ", post));
-            string shared = webLevel == androidLevel ? " (same level as Android: changing it changes the phone app too)" : "";
-            if (heavy.Count == 0) add("Performance", State.Ok, "Web graphics: quality level '" + name + "'" + shared, sb.ToString() + ". The page caps phones at 2x pixels on top of this.", null, null);
-            else add("Performance", State.Warn, "Web graphics: '" + name + "' has costly parts: " + string.Join(", ", heavy), sb.ToString() + shared, null, null);
+
+            string shared = webLevel == androidLevel ? " Same level as Android: changing it changes the phone app too." : "";
+            string computerText = Describe(levels.GetArrayElementAtIndex(webLevel), out _, out string computerName);
+            if (computerText == null) { add("Performance", State.Warn, "Web quality level '" + computerName + "' has no URP asset", null, null, null); return; }
+            add("Performance", webLevel == androidLevel ? State.Warn : State.Ok, "Web graphics, computers: '" + computerName + "'",
+                computerText + (post.Count > 0 ? ", post: " + string.Join(", ", post) : "") + ". On 1x screens the 3D is drawn at up to 2x." + shared, null, null);
+
+            if (phoneLevel < 0) { add("Performance", State.Warn, "No 'Web Phone' quality level: phone browsers get the computer level", null, null, null); return; }
+            string phoneText = Describe(levels.GetArrayElementAtIndex(phoneLevel), out List<string> heavy, out string phoneName);
+            if (phoneText == null) { add("Performance", State.Warn, "Web quality level '" + phoneName + "' has no URP asset", null, null, null); return; }
+            if (heavy.Count == 0) add("Performance", State.Ok, "Web graphics, phones: '" + phoneName + "'", phoneText + ". Phones render at most 2x pixels; slow phones drop to 1.5x and 2x MSAA.", null, null);
+            else add("Performance", State.Warn, "Web graphics, phones: '" + phoneName + "' has costly parts: " + string.Join(", ", heavy), phoneText, null, null);
+        }
+
+        static string Describe(SerializedProperty level, out List<string> heavy, out string name)
+        {
+            heavy = new List<string>();
+            name = level.FindPropertyRelative("name").stringValue;
+            var rp = level.FindPropertyRelative("customRenderPipeline").objectReferenceValue as UniversalRenderPipelineAsset;
+            if (rp == null) rp = GraphicsSettings.defaultRenderPipeline as UniversalRenderPipelineAsset;
+            if (rp == null) return null;
+            var sb = new StringBuilder();
+            sb.Append("render scale ").Append(rp.renderScale.ToString("0.##")).Append(", MSAA ").Append(rp.msaaSampleCount).Append("x, HDR ").Append(rp.supportsHDR ? "on" : "off")
+              .Append(", shadows ").Append(rp.supportsMainLightShadows ? rp.mainLightShadowmapResolution + " px / " + rp.shadowDistance + " m" + (rp.supportsSoftShadows ? " soft" : "") : "off");
+            if (rp.renderScale > 1f) heavy.Add("render scale above 1");
+            if (rp.msaaSampleCount > 4) heavy.Add(rp.msaaSampleCount + "x MSAA");
+            if (rp.supportsCameraOpaqueTexture) heavy.Add("opaque texture");
+            if (rp.mainLightShadowmapResolution > 2048) heavy.Add("4K shadow map");
+            var features = new List<string>();
+            var rendererList = new SerializedObject(rp).FindProperty("m_RendererDataList");
+            for (int i = 0; i < rendererList.arraySize; i++)
+                if (rendererList.GetArrayElementAtIndex(i).objectReferenceValue is ScriptableRendererData rd)
+                    foreach (var f in rd.rendererFeatures)
+                        if (f != null && f.isActive) { heavy.Add(f.GetType().Name); features.Add(f.GetType().Name); }
+            if (features.Count > 0) sb.Append(", ").Append(string.Join(", ", features));
+            return sb.ToString();
         }
 
         static void CheckFrameRateCode(Action<string, State, string, string, string, Action> add)

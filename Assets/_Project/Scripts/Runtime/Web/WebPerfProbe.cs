@@ -139,6 +139,7 @@ namespace DawnOfPlay.HitMaster
             return " res=" + Screen.width + "x" + Screen.height +
                    " dpr=" + WebMobileTuning.PixelRatio.ToString("0.##", c) + "/" + WebMobileTuning.ScreenPixelRatio.ToString("0.##", c) +
                    (WebMobileTuning.DroppedResolution ? "(dropped)" : "") +
+                   " scale3d=" + WebMobileTuning.RenderScale.ToString("0.##", c) + " q=" + WebMobileTuning.Quality +
                    " heap=" + WebPlatform.HeapMB() + "MB stalls=" + _stalls +
                    " match=" + (_match != null && _match.InMatch ? _match.Mode.ToString() : "menu");
         }
@@ -167,6 +168,8 @@ namespace DawnOfPlay.HitMaster
             var sb = new StringBuilder(_text);
             sb.Append("\n").Append(Screen.width).Append('x').Append(Screen.height)
               .Append("  dpr ").Append(WebMobileTuning.PixelRatio.ToString("0.##", CultureInfo.InvariantCulture))
+              .Append("  3D x").Append(WebMobileTuning.RenderScale.ToString("0.##", CultureInfo.InvariantCulture))
+              .Append("  ").Append(WebMobileTuning.Quality)
               .Append("  heap ").Append(WebPlatform.HeapMB()).Append("MB");
             if (_runDone) sb.Append("\nRESULT logged");
             else if (_measureSeconds > 0f) sb.Append("\nmeasuring ").Append(_runTime.ToString("0")).Append('/').Append(_measureSeconds.ToString("0")).Append(" s");

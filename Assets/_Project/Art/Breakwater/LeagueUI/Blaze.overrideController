@@ -10,6 +10,22 @@ AnimatorOverrideController:
   m_Controller: {fileID: 9100000, guid: ba495f1621e6a41efbeac15d044269fc, type: 2}
   m_Clips:
   - m_OriginalClip: {fileID: 7400000, guid: ab9d0cc2d23f4f4fb8437201a4988054, type: 3}
-    m_OverrideClip: {fileID: 7400000, guid: c0f625d054c544b7b4033de672c03175, type: 3}
+    m_OverrideClip: {fileID: 7400000, guid: 29e92495c0b194145ba593a1b95ded98, type: 2}
   - m_OriginalClip: {fileID: 7400000, guid: f99d03025d6845feb602db46f195f034, type: 3}
-    m_OverrideClip: {fileID: 7400000, guid: 22a5f5cc7d9a4c98b5b91f35dd544eca, type: 3}
+    m_OverrideClip: {fileID: 7400000, guid: 2e0a056350e044b75b76127fc16a15c3, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: db03b96a925b46ad9aa995fb67158a04, type: 3}
+    m_OverrideClip: {fileID: 7400000, guid: 428caa62d75d14eff9ab1ba3e31fdabe, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 94738d9d6ee04da998986ce496000d08, type: 3}
+    m_OverrideClip: {fileID: 7400000, guid: 0a6a27f94bfde47b184b2f7f74f86e21, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 7309f7671ea44d53a52e8ee455509ad4, type: 3}
+    m_OverrideClip: {fileID: 7400000, guid: efb376b0e3732484ea7195ab4d4bbe69, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: ceaba47b255e42e4a68adf5372a7d006, type: 3}
+    m_OverrideClip: {fileID: 7400000, guid: 358e32d9a232a4552801e289356129a4, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 6eb19285aaa94124ac94a33a12d7bb8e, type: 3}
+    m_OverrideClip: {fileID: 7400000, guid: 9b4db7f134b964c0b8a4fe8784c9f761, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 3fd7dd3b568f4c6199edcef76a393b67, type: 3}
+    m_OverrideClip: {fileID: 7400000, guid: 88e7eb39b52d846539b023d59db57c1c, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 9ee6bd129e344d2a9bf35808736f7c7b, type: 3}
+    m_OverrideClip: {fileID: 7400000, guid: 5f03e2e17468a49b399b8f232f51b114, type: 2}
+  - m_OriginalClip: {fileID: 7400000, guid: 4754ae5612e8493bb69868c94fd2d6a1, type: 3}
+    m_OverrideClip: {fileID: 7400000, guid: a50e5e41781844460b55ce3dd27bda06, type: 2}

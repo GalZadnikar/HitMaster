@@ -24184,7 +24184,7 @@ MonoBehaviour:
   - displayName: Chopper
     portrait: {fileID: 0}
     specialIcon: {fileID: 0}
-    animations: {fileID: 0}
+    animations: {fileID: 22100000, guid: 2a02cf1ffb41947049bbb2ad2c649940, type: 2}
     shotHint: 
     specialHint: 
     tagline: Fast cleavers, 3 ammo
@@ -24220,7 +24220,7 @@ MonoBehaviour:
   - displayName: Blaze
     portrait: {fileID: 0}
     specialIcon: {fileID: 0}
-    animations: {fileID: 0}
+    animations: {fileID: 22100000, guid: 4305a10f4e8e14c1c9d30fc3757ecf3a, type: 2}
     shotHint: 
     specialHint: 
     tagline: Fireball that leaves a fire pool
@@ -24256,7 +24256,7 @@ MonoBehaviour:
   - displayName: Boomer
     portrait: {fileID: 0}
     specialIcon: {fileID: 0}
-    animations: {fileID: 0}
+    animations: {fileID: 22100000, guid: 3fb75d109de7d498da9abf8d4e35401e, type: 2}
     shotHint: 
     specialHint: 
     tagline: Boomerang hits out and back
@@ -24292,7 +24292,7 @@ MonoBehaviour:
   - displayName: Prism
     portrait: {fileID: 0}
     specialIcon: {fileID: 0}
-    animations: {fileID: 0}
+    animations: {fileID: 22100000, guid: a8dbe0590d89a478087175e4943ed1a9, type: 2}
     shotHint: 
     specialHint: 
     tagline: Fire again to split the bolt
@@ -24328,7 +24328,7 @@ MonoBehaviour:
   - displayName: Bombo
     portrait: {fileID: 0}
     specialIcon: {fileID: 0}
-    animations: {fileID: 0}
+    animations: {fileID: 22100000, guid: dbbd463fc77ea47adadd457be5887e8b, type: 2}
     shotHint: 
     specialHint: 
     tagline: Bouncing bomb, area blast
@@ -24364,7 +24364,7 @@ MonoBehaviour:
   - displayName: Frost
     portrait: {fileID: 0}
     specialIcon: {fileID: 0}
-    animations: {fileID: 0}
+    animations: {fileID: 22100000, guid: 55a08dae7ebb943a98efbe1d2327bf1f, type: 2}
     shotHint: 
     specialHint: 
     tagline: Ice trail that slows, 3 ammo

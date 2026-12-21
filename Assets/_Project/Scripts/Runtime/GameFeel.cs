@@ -114,12 +114,17 @@ namespace DawnOfPlay.HitMaster
 
         public Color ColorOf(Team team) => team == Team.Player ? playerColor : enemyColor;
 
+        /// <summary>The fighter this phone's player controls (vibration is only for them).</summary>
+        public bool IsLocal(Fighter f) => f != null && (localFighter != null ? f == localFighter : f.team == Team.Player);
+
         // ------------------------------------------------------------------ events
 
         public void PlayHit(Fighter victim, Fighter attacker, Vector3 point, Vector3 direction, float damage, int volley = 0)
         {
             bool lethal = !victim.IsAlive;
             Color color = ColorOf(attacker.team);
+            if (IsLocal(victim)) Haptics.Play(lethal ? HapticKind.Fail : HapticKind.Heavy);
+            else if (IsLocal(attacker)) Haptics.Play(lethal ? HapticKind.Success : HapticKind.Medium);
 
             Spawn(lethal ? koVfx : hitVfx, point, Quaternion.LookRotation(direction), color);
             HitStop(lethal ? koHitStop : hitStop);
@@ -151,6 +156,7 @@ namespace DawnOfPlay.HitMaster
         public void PlayThrow(Fighter thrower, Vector3 origin, Vector3 direction)
         {
             Spawn(throwVfx, origin, Quaternion.LookRotation(direction), ColorOf(thrower.team));
+            if (IsLocal(thrower)) Haptics.Play(HapticKind.Light);
             if (cameraShake != null && thrower.team == Team.Player)
             {
                 cameraShake.AddTrauma(throwShake);
@@ -203,6 +209,7 @@ namespace DawnOfPlay.HitMaster
             if (destroyed) Spawn(burstVfx, box.transform.position + Vector3.up * 0.1f, Quaternion.identity, color);
 
             bool byPlayer = attacker != null && attacker.team == Team.Player;
+            if (IsLocal(attacker)) Haptics.Play(destroyed ? HapticKind.Medium : HapticKind.Light);
             if (byPlayer) HitStop(destroyed ? boxHitStop * 2f : boxHitStop);
             if (cameraShake != null) cameraShake.AddTrauma((destroyed ? boxBreakShake : boxHitShake) * (byPlayer ? 1f : 0.5f));
         }
@@ -230,6 +237,7 @@ namespace DawnOfPlay.HitMaster
         {
             if (victim == localFighter) _streak = 0;
             Popup("-" + Mathf.RoundToInt(amount), victim.transform.position + Vector3.up * 2.1f, burnColor, 0.7f);
+            if (IsLocal(victim)) Haptics.Play(HapticKind.Light);
         }
 
         public void PlayChill(Fighter victim)
@@ -266,6 +274,7 @@ namespace DawnOfPlay.HitMaster
         public void PlayBonus(Fighter fighter, BonusType type)
         {
             Color color = Bonus.Color(type);
+            if (IsLocal(fighter)) Haptics.Play(HapticKind.Success);
             Spawn(burstVfx, fighter.transform.position + Vector3.up * 0.1f, Quaternion.identity, color);
             Popup(Bonus.Announcement(type, fighter.Champion), fighter.transform.position + Vector3.up * 2.4f, color, 0.95f);
         }
@@ -273,6 +282,7 @@ namespace DawnOfPlay.HitMaster
         public void PlayTrap(Fighter victim, Vector3 position)
         {
             Spawn(burstVfx, position + Vector3.up * 0.1f, Quaternion.identity, trapColor);
+            if (IsLocal(victim)) Haptics.Play(HapticKind.Heavy);
             Popup("STUNNED!", victim.transform.position + Vector3.up * 2.4f, trapColor, 1f);
             if (cameraShake != null) cameraShake.AddTrauma(victim.team == Team.Player ? trapShake : trapShake * 0.5f);
             if (victim.team == Team.Player) HitStop(hitStop);

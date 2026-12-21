@@ -120,6 +120,11 @@ mergeInto(LibraryManager.library, {
     return s && s.copied === UTF8ToString(textPtr) ? 1 : 0;
   },
 
+  // Vibration (Haptics.cs): one buzz of 'a' ms, or two (a, pause, b). Browsers without it (iPhone, computers) ignore it.
+  HitMasterWeb_Vibrate: function (a, pause, b) {
+    try { if (navigator.vibrate) navigator.vibrate(b > 0 ? [a, pause, b] : a); } catch (e) {}
+  },
+
   // Size of the game's memory (WebAssembly heap) in MB.
   HitMasterWeb_HeapMB: function () {
     return (HEAP8.length / 1048576) | 0;

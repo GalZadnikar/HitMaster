@@ -100,6 +100,7 @@ namespace DawnOfPlay.HitMaster
                     PlayerPrefs.Save();
                     RefreshControls();
                 });
+                AddVibrationRow();
             }
             botButton.onClick.AddListener(PlayBot);
             if (modeCaption)
@@ -246,6 +247,47 @@ namespace DawnOfPlay.HitMaster
             fingerHint.text = direct
                 ? "Move with the left joystick. Hold anywhere else to aim, then lift to fire. Tap for auto-aim."
                 : "Move on the left half of the screen. Drag on the right to aim, or tap for auto-aim.";
+        }
+
+        // ---- vibration on/off: a copy of the finger-aim row, added under it (phones only)
+        Button _vibrationToggle;
+
+        void AddVibrationRow()
+        {
+            if (_vibrationToggle != null || TwinStickInput.ComputerBrowser) return;
+            var row = fingerToggle.transform.parent as RectTransform;
+            var panel = settingsPanel.transform as RectTransform;
+            if (row == null || panel == null || row == panel) return;
+            const float step = 170f;
+            float rowY = row.anchoredPosition.y;
+            panel.sizeDelta += new Vector2(0f, step);
+            foreach (RectTransform child in panel)
+                child.anchoredPosition += new Vector2(0f, child.anchoredPosition.y >= rowY ? step * 0.5f : -step * 0.5f);
+            var copy = Instantiate(row, panel);
+            copy.name = "Vibration";
+            copy.SetSiblingIndex(row.GetSiblingIndex() + 1);
+            copy.anchoredPosition = row.anchoredPosition - new Vector2(0f, step);
+            foreach (var t in copy.GetComponentsInChildren<Text>(true))
+                if (t.transform.parent == copy) t.text = "VIBRATION";
+            _vibrationToggle = copy.GetComponentInChildren<Button>(true);
+            if (_vibrationToggle == null) return;
+            _vibrationToggle.onClick.RemoveAllListeners();
+            _vibrationToggle.onClick.AddListener(() =>
+            {
+                Haptics.Enabled = !Haptics.Enabled;
+                RefreshVibration();
+                Haptics.Play(HapticKind.Medium);
+            });
+            RefreshVibration();
+        }
+
+        void RefreshVibration()
+        {
+            if (_vibrationToggle == null) return;
+            bool on = Haptics.Enabled;
+            var label = _vibrationToggle.GetComponentInChildren<Text>(true);
+            if (label != null) label.text = on ? "ON" : "OFF";
+            _vibrationToggle.image.color = on ? new Color(.22f,.92f,.65f) : new Color(.52f,.65f,.82f);
         }
 
         void ToggleMode()

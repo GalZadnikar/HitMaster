@@ -122,6 +122,8 @@ namespace DawnOfPlay.HitMaster
         public bool IsStunned => _stunTimer > 0f;
         /// <summary>Just respawned: blinking, can't be hit, stunned or burned.</summary>
         public bool IsInvulnerable => _invulnTimer > 0f;
+        /// <summary>False during the 'off' part of the respawn blink.</summary>
+        public bool RenderersVisible => _renderersVisible;
         public Vector3 Velocity { get; private set; }
         public bool IceReady => Kind == ShotKind.Frost && Ammo >= maxAmmo;
         /// <summary>0..maxAmmo, with the fraction showing how far the next one has reloaded.</summary>
@@ -162,6 +164,8 @@ namespace DawnOfPlay.HitMaster
         public event Action<Fighter> Stunned;
         /// <summary>A throw wind-up started (direction).</summary>
         public event Action<Vector3> ThrowStarted;
+        /// <summary>A throw animation started (seconds until the shot leaves the hand). Also raised for the other phone's fighter.</summary>
+        public event Action<float> ThrowAnimStarted;
         /// <summary>A throw left the hand (counted once per volley).</summary>
         public event Action<Fighter> VolleyFired;
         /// <summary>The ulti just filled up.</summary>
@@ -219,6 +223,7 @@ namespace DawnOfPlay.HitMaster
                         _stockMaterials[r] = r.sharedMaterial;
             }
             CacheRenderers();
+            if (GetComponent<HeldWeapon>() == null) gameObject.AddComponent<HeldWeapon>();
         }
 
         void OnEnable()
@@ -490,7 +495,9 @@ namespace DawnOfPlay.HitMaster
         {
             if (!ultiUnlocked || ultiChargeDamage <= 0f || damageDealt <= 0f || UltiReady) return;
             UltiCharge = Mathf.Clamp01(UltiCharge + damageDealt / ultiChargeDamage);
-            if (UltiReady) UltiCharged?.Invoke(this);
+            if (!UltiReady) return;
+            UltiCharged?.Invoke(this);
+            if (GameFeel.Instance != null && GameFeel.Instance.IsLocal(this)) Haptics.Play(HapticKind.Success);
         }
 
         public void ResetUlti() => UltiCharge = 0f;
@@ -545,6 +552,7 @@ namespace DawnOfPlay.HitMaster
 
         void PlayThrowAnimation(float wait)
         {
+            ThrowAnimStarted?.Invoke(wait);
             if (animator == null) return;
             animator.SetFloat(ThrowSpeedId, Mathf.Clamp(0.25f / Mathf.Max(0.05f, wait), 0.8f, 2.5f));
             animator.CrossFadeInFixedTime("Throw", 0.04f, 1, 0f);

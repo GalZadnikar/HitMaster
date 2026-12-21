@@ -191,6 +191,9 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 },
             };
             var defs = roster.list;
+            foreach (var def in defs)
+                def.animations = AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(
+                    LeaguePath + def.displayName + ".overrideController");
 
             // ---------------------------------------------------------------- fighters: team materials for switched-on parts
             foreach (var f in new[] { player, enemy })

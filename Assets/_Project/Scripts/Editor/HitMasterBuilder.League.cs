@@ -21,8 +21,6 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 "Wider cleavers", "Larger, longer-lasting pool", "Larger boomerang",
                 "Four shards instead of two", "Bigger blast radius", "Wider, longer-lasting ice"
             };
-            string[] poses = {"Victory01","Victory02","Dance01","Dance02","Victory02","Dance01"};
-            string[] idles = {"Idle01","Idle03","Idle02","Idle01","Idle02","Idle03"};
             if(controller is AnimatorOverrideController variant) controller=variant.runtimeAnimatorController;
             foreach(var def in roster.list)
             {
@@ -38,12 +36,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                     AssetDatabase.CreateAsset(ac,path);
                 }
                 ac.runtimeAnimatorController=controller;
-                var idle=Clip("Idle01");
-                var victory=Clip("Victory01");
-                ac[idle]=Clip(idles[i]);
-                ac[victory]=Clip(poses[i]);
-                EditorUtility.SetDirty(ac);
-                AssetDatabase.SaveAssetIfDirty(ac);
+                BindMotion(ac, def.displayName);
                 def.animations=ac;
             }
         }

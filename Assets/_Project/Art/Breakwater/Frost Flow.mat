@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Frost Flow
-  m_Shader: {fileID: 4800000, guid: dfb2caf86fff44d7d841d6eb162719d1, type: 3}
+  m_Shader: {fileID: 4800000, guid: e7eb7dc0600724638933a0b3e37cdd97, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -28,7 +28,8 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
-    m_Floats: []
+    m_Floats:
+    - _Ice: 1
     m_Colors:
     - _Deep: {r: 0.027, g: 0.035, b: 0.255, a: 1}
     - _Shallow: {r: 0.019, g: 0.357, b: 0.88, a: 1}

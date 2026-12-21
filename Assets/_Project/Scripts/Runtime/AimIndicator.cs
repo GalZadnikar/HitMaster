@@ -18,6 +18,8 @@ namespace DawnOfPlay.HitMaster
         public Color notReadyColor = new Color(1f, 1f, 1f, 0.3f);
         [Tooltip("Aim assist has locked the aim onto a target.")]
         public Color lockedColor = new Color(0.45f, 1f, 0.5f, 0.95f);
+        [Tooltip("Colour while the ulti is being aimed.")]
+        public Color ultiColor = new Color(0.82f, 0.5f, 1f, 0.95f);
         [Tooltip("How faint the rings of a bomb's hops are, compared to the landing ring.")]
         [Range(0f, 1f)] public float hopAlpha = 0.4f;
 
@@ -39,7 +41,17 @@ namespace DawnOfPlay.HitMaster
             HideHops(0);
         }
 
-        Color ColorFor(bool ready, bool locked) => !ready ? notReadyColor : locked ? lockedColor : readyColor;
+        bool _ulti;
+        float _widthScale = 1f;
+
+        /// <summary>Aiming the ulti: its own colour, and a strip as wide as the bigger shot.</summary>
+        public void SetUlti(bool on, float widthScale = 1f)
+        {
+            _ulti = on;
+            _widthScale = on ? Mathf.Max(0.1f, widthScale) : 1f;
+        }
+
+        Color ColorFor(bool ready, bool locked) => !ready ? notReadyColor : locked ? lockedColor : _ulti ? ultiColor : readyColor;
 
         public void Show(Vector3 origin, Vector3 direction, float length, bool ready, bool locked = false)
         {
@@ -148,11 +160,12 @@ namespace DawnOfPlay.HitMaster
             origin.y = groundY;
             var t = strip.transform;
             t.SetPositionAndRotation(origin, Quaternion.LookRotation(direction.normalized, Vector3.up));
-            t.localScale = new Vector3(width, 1f, length);
+            float w = width * (_flashTimer > 0f ? 1f : _widthScale);
+            t.localScale = new Vector3(w, 1f, length);
 
             strip.GetPropertyBlock(_mpb);
             _mpb.SetColor(BaseColorId, color);
-            _mpb.SetVector(BaseMapStId, new Vector4(1f, length / (width * 2f), 0f, -_scroll));
+            _mpb.SetVector(BaseMapStId, new Vector4(1f, length / (w * 2f), 0f, -_scroll));
             strip.SetPropertyBlock(_mpb);
             strip.enabled = true;
         }

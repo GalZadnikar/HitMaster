@@ -19,6 +19,8 @@ namespace DawnOfPlay.HitMaster
         public float damage;
         /// <summary>Thrown with the champion's special bonus active.</summary>
         public bool power;
+        /// <summary>Thrown as the ulti (always a power shot; the thrower's ulti charge is used up).</summary>
+        public bool ulti;
         /// <summary>First projectile of a throw (plays the throw feedback once).</summary>
         public bool volleyStart;
         public bool iceTrail;
@@ -77,6 +79,12 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("Shortest time between two throws.")]
         public float fireInterval = 0.3f;
 
+        [Header("Ulti (fills up as this fighter's hits land)")]
+        [Tooltip("Damage this fighter has to deal to fill the ulti.")]
+        public float ultiChargeDamage = 75f;
+        [Tooltip("The ulti is the champion's power shot with this much more damage. It costs no ammo.")]
+        public float ultiDamageMultiplier = 1.5f;
+
         [Header("Health / hit reaction")]
         public float maxHealth = 100f;
         public float knockback = 6f;
@@ -121,6 +129,15 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Reload progress of the next shot when empty: 1 = just emptied, 0 = can throw.</summary>
         public float Cooldown01 => Ammo >= 1f ? 0f : 1f - Mathf.Clamp01(Ammo);
         public bool CanThrow => IsAlive && !controlLocked && !IsWindingUp && !IsStunned && _fireTimer <= 0f && Ammo >= 1f;
+        /// <summary>0..1; at 1 the ulti can be thrown. Kept through a K.O., emptied when a match starts.</summary>
+        public float UltiCharge { get; private set; }
+        public bool UltiReady => ultiUnlocked && UltiCharge >= 1f;
+        public bool CanUlti => IsAlive && !controlLocked && !IsWindingUp && !IsStunned && UltiReady;
+        /// <summary>Hero level for this match (set by the MatchManager before the champion is applied): scales health and damage.</summary>
+        [NonSerialized] public int powerLevel = 1;
+        /// <summary>False while the hero's level is too low for the ulti: nothing charges and the button is hidden.</summary>
+        [NonSerialized] public bool ultiUnlocked = true;
+        float _baseMaxHealth;
         public ChampionDef Champion { get; private set; }
         public int ChampionIndex { get; private set; }
         public ShotKind Kind => Champion != null ? Champion.kind : ShotKind.Straight;
@@ -147,6 +164,10 @@ namespace DawnOfPlay.HitMaster
         public event Action<Vector3> ThrowStarted;
         /// <summary>A throw left the hand (counted once per volley).</summary>
         public event Action<Fighter> VolleyFired;
+        /// <summary>The ulti just filled up.</summary>
+        public event Action<Fighter> UltiCharged;
+        /// <summary>The ulti left the hand.</summary>
+        public event Action<Fighter> UltiFired;
         /// <summary>This fighter created a projectile on this phone.</summary>
         public event Action<Projectile, ShotSpec> ProjectileFired;
         /// <summary>A splitter bolt of this fighter split (the shards were already announced).</summary>
@@ -220,7 +241,10 @@ namespace DawnOfPlay.HitMaster
             if (animator != null && def.animations != null && animator.runtimeAnimatorController != def.animations)
                 animator.runtimeAnimatorController = def.animations;
 
-            damage = def.damage;
+            if (_baseMaxHealth <= 0f) _baseMaxHealth = maxHealth;
+            float power = PlayerProfile.StatScale(powerLevel);
+            damage = def.damage * power;
+            maxHealth = _baseMaxHealth * power;
             projectileSpeed = def.projectileSpeed;
             range = def.range;
             windup = def.windup;
@@ -448,6 +472,29 @@ namespace DawnOfPlay.HitMaster
             return true;
         }
 
+        /// <summary>
+        /// Throws the ulti: the champion's power shot, harder hitting, no ammo needed. Only when the ulti is full;
+        /// the charge is used up when the shot leaves the hand (a stun during the wind-up keeps it).
+        /// </summary>
+        public bool TryUlti(Vector3 direction, float distance = -1f)
+        {
+            if (!CanUlti) return false;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.0001f) direction = Arena.Forward(team);
+            _throwRoutine = StartCoroutine(ThrowRoutine(direction.normalized, distance, true));
+            return true;
+        }
+
+        /// <summary>Damage this fighter dealt with a direct hit: fills the ulti.</summary>
+        public void AddUltiCharge(float damageDealt)
+        {
+            if (!ultiUnlocked || ultiChargeDamage <= 0f || damageDealt <= 0f || UltiReady) return;
+            UltiCharge = Mathf.Clamp01(UltiCharge + damageDealt / ultiChargeDamage);
+            if (UltiReady) UltiCharged?.Invoke(this);
+        }
+
+        public void ResetUlti() => UltiCharge = 0f;
+
         /// <summary>Splits every splitter bolt of this fighter that is far enough out. True when at least one split.</summary>
         public bool TriggerSplit()
         {
@@ -462,10 +509,10 @@ namespace DawnOfPlay.HitMaster
             return any;
         }
 
-        IEnumerator ThrowRoutine(Vector3 dir, float distance)
+        IEnumerator ThrowRoutine(Vector3 dir, float distance, bool ulti = false)
         {
             int id = ++_throwId;
-            bool ice = IceReady;
+            bool ice = IceReady || (ulti && Kind == ShotKind.Frost);
             float wait = windup + extraWindup;
             IsWindingUp = true;
             _throwDir = dir;
@@ -478,11 +525,16 @@ namespace DawnOfPlay.HitMaster
             IsWindingUp = false;
             if (IsAlive)
             {
-                FireVolley(dir, distance, ice);
-                Ammo = Mathf.Max(0f, Ammo - 1f);
+                FireVolley(dir, distance, ice, ulti);
+                if (ulti)
+                {
+                    UltiCharge = 0f;
+                    UltiFired?.Invoke(this);
+                }
+                else Ammo = Mathf.Max(0f, Ammo - 1f);
                 _fireTimer = fireInterval;
 
-                if (HasBonus(BonusType.DoubleThrow))
+                if (!ulti && HasBonus(BonusType.DoubleThrow))
                 {
                     yield return new WaitForSeconds(doubleThrowDelay);
                     if (IsAlive && !IsStunned) FireVolley(dir, distance);
@@ -499,23 +551,23 @@ namespace DawnOfPlay.HitMaster
         }
 
         /// <summary>One throw: a single projectile, or a three-way spread with the triple shot bonus.</summary>
-        void FireVolley(Vector3 dir, float distance, bool ice = false)
+        void FireVolley(Vector3 dir, float distance, bool ice = false, bool ulti = false)
         {
-            bool power = HasBonus(BonusType.Special);
-            var first = MakeSpec(dir, distance, power, true);
+            bool power = ulti || HasBonus(BonusType.Special);
+            var first = MakeSpec(dir, distance, power, true, ulti);
             first.iceTrail = ice;
             SpawnLocal(first);
             if (HasBonus(BonusType.TripleShot))
             {
-                SpawnLocal(MakeSpec(Quaternion.Euler(0f, -tripleShotAngle, 0f) * dir, distance, power, false));
-                SpawnLocal(MakeSpec(Quaternion.Euler(0f, tripleShotAngle, 0f) * dir, distance, power, false));
+                SpawnLocal(MakeSpec(Quaternion.Euler(0f, -tripleShotAngle, 0f) * dir, distance, power, false, ulti));
+                SpawnLocal(MakeSpec(Quaternion.Euler(0f, tripleShotAngle, 0f) * dir, distance, power, false, ulti));
             }
             Punch(-0.1f, 0.2f);
             if (GameFeel.Instance != null) GameFeel.Instance.PlayThrow(this, first.origin, dir);
             VolleyFired?.Invoke(this);
         }
 
-        ShotSpec MakeSpec(Vector3 dir, float distance, bool power, bool volleyStart)
+        ShotSpec MakeSpec(Vector3 dir, float distance, bool power, bool volleyStart, bool ulti = false)
         {
             var spec = new ShotSpec
             {
@@ -524,8 +576,9 @@ namespace DawnOfPlay.HitMaster
                 origin = transform.position + dir * 0.6f + Vector3.up * throwHeight,
                 speed = projectileSpeed,
                 range = range,
-                damage = Mathf.Round(damage * DamageScale),
+                damage = Mathf.Round(damage * DamageScale * (ulti ? ultiDamageMultiplier : 1f)),
                 power = power,
+                ulti = ulti,
                 volleyStart = volleyStart,
                 localVolley = _throwId,
             };
@@ -617,6 +670,11 @@ namespace DawnOfPlay.HitMaster
             var projectile = SpawnShot(spec, netId, advance);
             if (projectile != null && spec.volleyStart)
             {
+                if (spec.ulti)
+                {
+                    UltiCharge = 0f;
+                    UltiFired?.Invoke(this);
+                }
                 Punch(-0.1f, 0.2f);
                 if (GameFeel.Instance != null) GameFeel.Instance.PlayThrow(this, spec.origin, spec.direction);
                 VolleyFired?.Invoke(this);
@@ -663,6 +721,7 @@ namespace DawnOfPlay.HitMaster
             _slowTimer = hitSlowTime;
             Flash();
             Punch(squashAmount, 0.35f);
+            if (attacker != null && attacker != this) attacker.AddUltiCharge(amount);
             Damaged?.Invoke(this, amount, true);
 
             if (Health <= 0f) Die();
@@ -784,7 +843,11 @@ namespace DawnOfPlay.HitMaster
         public void Respawn(Vector3 position, int championIndex, float invulnerableSeconds)
         {
             ResetForRound(position);
-            if (Champions.Count > 0 && (Champion == null || championIndex != ChampionIndex)) SetChampion(championIndex);
+            if (Champions.Count > 0)
+            {
+                SetChampion(championIndex); // also applies the level of the hero that comes back
+                Health = maxHealth;
+            }
             _invulnTimer = invulnerableSeconds;
             Punch(-0.25f, 0.4f);
             if (GameFeel.Instance != null) GameFeel.Instance.PlayRespawn(this);

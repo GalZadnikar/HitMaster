@@ -28,11 +28,21 @@ Shader "HitMaster/Team Court"
                 float2 p=i.p, a=abs(p);
                 float edge=min(7.8-a.x,6-a.y);
                 edge=min(edge,(13.15-a.x-a.y)*.707);
+                if (_Stage > .5)
+                {
+                    float2 corner = a - float2(6.25,4.45);
+                    edge = 1.55-length(max(corner,0))-min(max(corner.x,corner.y),0);
+                }
                 clip(edge);
                 float aa=max(fwidth(p.x),fwidth(p.y));
                 half3 sand=half3(.59,.39,.18);
                 if(_Stage==1) sand=half3(.25,.48,.62);
                 if(_Stage==2) sand=half3(.29,.21,.34);
+                if (_Stage > .5)
+                {
+                    half3 rim = _Stage==1 ? half3(.27,.58,.9) : half3(.43,.29,.49);
+                    sand *= lerp(rim,1,smoothstep(.65,4.3,edge));
+                }
                 float2 tile=floor(p*1.35);
                 float grain=frac(dot(tile,float2(.341,.637)));
                 sand*=.97+.06*grain;

@@ -329,6 +329,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Teams(match,lobby);
             BuildControls(lobby);
             HostLobby(lobby);
+            Meta(match, lobby);
             EditorUtility.SetDirty(match.victory);
             EditorUtility.SetDirty(match.respawnPicker);
             EditorUtility.SetDirty(lobby.championSelect);

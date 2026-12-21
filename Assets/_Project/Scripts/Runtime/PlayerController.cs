@@ -7,8 +7,9 @@ namespace DawnOfPlay.HitMaster
     /// <summary>
     /// Feeds the player's Fighter from the twin sticks (touch) and from keyboard + mouse.
     ///   Touch : left stick move. Right stick: tap = auto-aim, drag = aim, release = fire.
+    ///           Ulti button (once full): the same, but throws the ulti.
     ///   PC    : WASD / arrows move. Left click = auto-aim, hold = aim at the cursor, release = fire.
-    ///           Right click cancels an aim, Space = auto-aim shot.
+    ///           Right click cancels an aim, Space = auto-aim shot, Q = ulti at the cursor.
     /// Lobbed shots land further away the further the stick is pulled (or where the cursor is).
     /// A splitter champion with a bolt in the air splits it with the next fire press.
     ///
@@ -65,7 +66,8 @@ namespace DawnOfPlay.HitMaster
         Vector3 _bufferedDir;
         float _bufferedDistance;
         float _bufferUntil;
-        bool _hasBuffered;
+        bool _hasBuffered, _bufferedUlti;
+        bool _ultiAiming;
 
         // aim assist
         Vector2 _smoothStick;
@@ -84,6 +86,8 @@ namespace DawnOfPlay.HitMaster
             sticks.PointReleased += OnPointReleased;
             sticks.AimReleased += OnStickReleased;
             sticks.AimTapped += FireAuto;
+            sticks.UltiReleased += OnUltiReleased;
+            sticks.UltiTapped += FireAutoUlti;
         }
 
         void OnDisable()
@@ -93,7 +97,12 @@ namespace DawnOfPlay.HitMaster
                 sticks.PointReleased -= OnPointReleased;
                 sticks.AimReleased -= OnStickReleased;
                 sticks.AimTapped -= FireAuto;
+                sticks.UltiReleased -= OnUltiReleased;
+                sticks.UltiTapped -= FireAutoUlti;
+                sticks.SetUlti(0f);
             }
+            _ultiAiming = false;
+            if (indicator != null) indicator.SetUlti(false);
             _hasBuffered = false;
             _trackingTouch = false;
             _mouseDown = _mouseManual = false;
@@ -123,6 +132,7 @@ namespace DawnOfPlay.HitMaster
                 if (kb.sKey.isPressed || kb.downArrowKey.isPressed) move.y -= 1f;
                 if (kb.wKey.isPressed || kb.upArrowKey.isPressed) move.y += 1f;
                 if (kb.spaceKey.wasPressedThisFrame) FireAuto();
+                if (kb.qKey.wasPressedThisFrame) FireUltiFromKeyboard();
             }
             fighter.MoveInput = Vector2.ClampMagnitude(move, 1f);
 
@@ -130,9 +140,10 @@ namespace DawnOfPlay.HitMaster
             Vector3? aimDir = null;
             float aimDistance = -1f;
             bool fromStick = false;
-            if (sticks != null && sticks.AimManual)
+            bool ultiStick = sticks != null && sticks.UltiManual;
+            if (sticks != null && (ultiStick || sticks.AimManual))
             {
-                Vector2 raw = sticks.Aim;
+                Vector2 raw = ultiStick ? sticks.Ulti : sticks.Aim; // the ulti stick wins while both are dragged
                 if (!_stickAiming || aimSmoothing <= 0f) _smoothStick = raw;
                 else _smoothStick = Vector2.Lerp(_smoothStick, raw, 1f - Mathf.Exp(-Time.unscaledDeltaTime / aimSmoothing));
                 if (_smoothStick.sqrMagnitude < 0.0004f) _smoothStick = raw;
@@ -145,7 +156,7 @@ namespace DawnOfPlay.HitMaster
             {
                 _stickAiming = false;
                 // the history survives a thumb that slips into the dead zone, but not the end of the touch
-                if (sticks == null || !sticks.aim.Held) _histCount = 0;
+                if (sticks == null || (!sticks.aim.Held && !sticks.ulti.Held)) _histCount = 0;
             }
             if (sticks && sticks.Pointing)
             {
@@ -164,6 +175,7 @@ namespace DawnOfPlay.HitMaster
             }
             else _trackingTouch = false;
             if (UpdateMouse(ref aimDir, ref aimDistance)) fromStick = false;
+            _ultiAiming = ultiStick && fromStick;
 
             bool canAct = fighter.IsAlive && !fighter.controlLocked && !fighter.IsStunned;
             bool locked = false;
@@ -179,9 +191,10 @@ namespace DawnOfPlay.HitMaster
             fighter.AimOverride = canAct ? aimDir : null;
             if (indicator != null)
             {
+                indicator.SetUlti(_ultiAiming, UltiWidthScale());
                 if (aimDir.HasValue && canAct)
                 {
-                    bool ready = fighter.Ammo >= 1f;
+                    bool ready = _ultiAiming ? fighter.UltiReady : fighter.Ammo >= 1f;
                     if (fighter.Kind == ShotKind.Lob)
                     {
                         var prefab = LobPrefab();
@@ -205,11 +218,24 @@ namespace DawnOfPlay.HitMaster
             // ---- buffered shot
             if (_hasBuffered)
             {
-                if (fighter.TryThrow(_bufferedDir, _bufferedDistance)) _hasBuffered = false;
+                if (_bufferedUlti ? fighter.TryUlti(_bufferedDir, _bufferedDistance) : fighter.TryThrow(_bufferedDir, _bufferedDistance)) _hasBuffered = false;
                 else if (Time.unscaledTime > _bufferUntil || !canAct) _hasBuffered = false;
             }
 
-            if (sticks != null) sticks.SetCooldown(fighter.Cooldown01);
+            if (sticks != null)
+            {
+                sticks.SetCooldown(fighter.Cooldown01);
+                sticks.SetUltiAvailable(fighter.ultiUnlocked);
+                sticks.SetUlti(fighter.IsAlive ? fighter.UltiCharge : Mathf.Min(fighter.UltiCharge, 0.999f));
+            }
+        }
+
+        /// <summary>The ulti of a straight or boomerang champion is a bigger shot: the aim strip shows that width.</summary>
+        float UltiWidthScale()
+        {
+            if (fighter.Kind != ShotKind.Straight && fighter.Kind != ShotKind.Boomerang) return 1f;
+            var prefab = LobPrefab();
+            return prefab != null ? prefab.powerScale : 1f;
         }
 
         /// <summary>How far a lobbed shot lands for a stick pulled this far (0..1).</summary>
@@ -238,7 +264,7 @@ namespace DawnOfPlay.HitMaster
         {
             var prefab = LobPrefab();
             if (prefab == null) return 1.7f;
-            return prefab.blastRadius * (fighter.HasBonus(BonusType.Special) ? prefab.powerBlastScale : 1f);
+            return prefab.blastRadius * (_ultiAiming || fighter.HasBonus(BonusType.Special) ? prefab.powerBlastScale : 1f);
         }
 
         // ------------------------------------------------------------------ aim assist
@@ -479,7 +505,10 @@ namespace DawnOfPlay.HitMaster
             else FireAuto();
         }
 
-        void OnStickReleased(Vector2 stick)
+        void OnStickReleased(Vector2 stick) => ReleaseShot(stick, false);
+        void OnUltiReleased(Vector2 stick) => ReleaseShot(stick, true);
+
+        void ReleaseShot(Vector2 stick, bool ulti)
         {
             if (fighter == null) return;
             Vector3 dir;
@@ -509,34 +538,54 @@ namespace DawnOfPlay.HitMaster
             _histCount = 0;
             _stickAiming = false;
             ClearLock();
-            Fire(dir, distance);
+            Fire(dir, distance, ulti);
         }
 
         /// <summary>A manually aimed shot from the cursor or a finger on the arena.</summary>
-        void FireManual(Vector3 dir, float distance)
+        void FireManual(Vector3 dir, float distance, bool ulti = false)
         {
             Assist(ref dir, ref distance, false);
             ClearLock();
-            Fire(dir, distance);
+            Fire(dir, distance, ulti);
         }
 
-        void FireAuto()
+        /// <summary>Q: the ulti goes where the mouse points (auto-aimed when there is no mouse).</summary>
+        void FireUltiFromKeyboard()
+        {
+            if (fighter == null || !fighter.UltiReady) return;
+            var mouse = Mouse.current;
+            if (mouse == null || (sticks != null && sticks.TouchActive))
+            {
+                FireAuto(true);
+                return;
+            }
+            Vector3 dir = DirectionToCursor(mouse.position.ReadValue(), out float distance);
+            FireManual(dir, distance, true);
+        }
+
+        void FireAuto() => FireAuto(false);
+        void FireAutoUlti() => FireAuto(true);
+
+        void FireAuto(bool ulti)
         {
             if (fighter == null) return;
+            if (ulti && !fighter.UltiReady) return;
             Vector3 dir = fighter.opponent != null && fighter.opponent.IsAlive
                 ? fighter.opponent.transform.position - fighter.transform.position
                 : Arena.Forward(fighter.team);
             dir.y = 0f;
-            bool splitting = fighter.Kind == ShotKind.Splitter && fighter.ActiveBolts.Count > 0;
+            bool splitting = !ulti && fighter.Kind == ShotKind.Splitter && fighter.ActiveBolts.Count > 0;
             // lobbed shots land on the opponent (distance -1 = the fighter works it out)
-            if (Fire(dir, fighter.opponent != null && fighter.opponent.IsAlive ? dir.magnitude : -1f)
+            if (Fire(dir, fighter.opponent != null && fighter.opponent.IsAlive ? dir.magnitude : -1f, ulti)
                 && indicator != null && !splitting && fighter.Kind != ShotKind.Lob)
                 indicator.Flash(fighter.transform, dir, fighter.range, autoAimFlash);
         }
 
-        bool Fire(Vector3 dir, float distance)
+        bool Fire(Vector3 dir, float distance, bool ulti = false)
         {
-            if (fighter.TryThrow(dir, distance)) return true;
+            if (ulti ? fighter.TryUlti(dir, distance) : fighter.TryThrow(dir, distance)) return true;
+            if (ulti && !fighter.UltiReady) return false;
+            _bufferedUlti = ulti;
             _bufferedDir = dir;
             _bufferedDistance = distance;
             _bufferUntil = Time.unscaledTime + inputBuffer;

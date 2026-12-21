@@ -24,6 +24,11 @@ namespace DawnOfPlay.HitMaster
         public Text[] enemyValues = new Text[0];
         public Button playAgain;
         public Button menu;
+        [Tooltip("Optional: the player's rank, counting from before the match to after it.")]
+        public RankBadge rank;
+        [Tooltip("Optional: what the match paid out. Hidden for matches that pay nothing.")]
+        public GameObject rewards;
+        public Text rewardCoins, rewardXp, rewardPack;
         public Color winColor = new Color(1f, 0.85f, 0.2f);
         public Color loseColor = new Color(1f, 0.38f, 0.32f);
         public Color betterColor = new Color(1f, 0.9f, 0.35f);
@@ -43,10 +48,26 @@ namespace DawnOfPlay.HitMaster
             if (root != null) root.SetActive(false);
         }
 
-        public void Show(bool playerWon, int playerScore, int enemyScore, MatchStats stats, ChampionDef playerChampion, ChampionDef enemyChampion, TeamCourt teams = null)
+        public void Show(bool playerWon, int playerScore, int enemyScore, MatchStats stats, ChampionDef playerChampion, ChampionDef enemyChampion, TeamCourt teams = null,
+                         bool ranked = false, int rankBefore = 0, int rankDelta = 0, MatchReward reward = default)
         {
             if (root == null) return;
             root.SetActive(true);
+            if (rank != null)
+            {
+                if (ranked) rank.Animate(rankBefore, rankBefore + rankDelta);
+                else rank.ShowFriendly(PlayerRank.Trophies);
+            }
+            if (rewards != null)
+            {
+                rewards.SetActive(reward.granted);
+                if (rewardCoins != null) rewardCoins.text = "+" + reward.coins;
+                if (rewardXp != null) rewardXp.text = "+" + reward.xp + " XP";
+                if (rewardPack != null)
+                    rewardPack.text = reward.packsEarned > 0 || (reward.goals ?? "").Contains("pack")
+                        ? "PACK READY!"
+                        : "PACK " + reward.packProgress + " / " + PlayerProfile.PackEvery;
+            }
             if (crest != null) crest.sprite = playerWon ? winCrest : loseCrest;
             SetPortrait(playerPortrait, playerChampion);
             SetPortrait(enemyPortrait, enemyChampion);

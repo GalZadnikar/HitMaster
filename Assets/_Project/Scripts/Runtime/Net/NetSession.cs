@@ -904,6 +904,7 @@ namespace DawnOfPlay.HitMaster
             w.WriteValueSafe(spec.power);
             w.WriteValueSafe(spec.volleyStart);
             w.WriteValueSafe(spec.iceTrail);
+            w.WriteValueSafe(spec.ulti);
             SendAll(w);
         }
 
@@ -1316,6 +1317,7 @@ namespace DawnOfPlay.HitMaster
                     r.ReadValueSafe(out spec.power);
                     r.ReadValueSafe(out spec.volleyStart);
                     r.ReadValueSafe(out spec.iceTrail);
+                    r.ReadValueSafe(out spec.ulti);
                     var f = FighterOf(seat);
                     if (!InMatch || f == null || !f.isRemote) return;
                     spec.origin = Swap(spec.origin);
@@ -1350,6 +1352,7 @@ namespace DawnOfPlay.HitMaster
                     var attacker = FighterOf(attackerSeat);
                     Vector3 d = Swap(dir);
                     victim.ApplyNetworkHit(damage, d, healthAfter, light);
+                    if (!light && attacker != null) attacker.AddUltiCharge(damage); // our hit landed: it fills our ulti
                     if (light)
                     {
                         if (GameFeel.Instance != null) GameFeel.Instance.PlayBurn(victim, damage);

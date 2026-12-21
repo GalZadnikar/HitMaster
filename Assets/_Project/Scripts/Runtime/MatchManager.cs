@@ -82,6 +82,15 @@ namespace DawnOfPlay.HitMaster
         public int MatchId { get; private set; }
         public int PlayerScore => _playerScore;
         public int EnemyScore => _enemyScore;
+        /// <summary>This match changes the player's trophies (see PlayerRank).</summary>
+        public bool Ranked { get; private set; }
+        /// <summary>Trophies before this match's result was booked, and what it changed.</summary>
+        public int RankBefore { get; private set; }
+        public int RankDelta { get; private set; }
+        bool _rankBooked;
+        /// <summary>What the last finished match paid out (coins, XP, pack progress, goals).</summary>
+        public MatchReward LastReward { get; private set; }
+        int _botLevel = 1;
 
         /// <summary>A fighter this phone controls came back (fighter, position).</summary>
         public event Action<Fighter, Vector3> FighterRespawned;
@@ -138,6 +147,11 @@ namespace DawnOfPlay.HitMaster
         public void StartMatch(MatchMode mode, int enemyChampion = -1, bool teams = false)
         {
             if (mode == MatchMode.None) { StopMatch(); return; }
+            BookRank(false); // a ranked match that was still running was abandoned
+            Ranked = PlayerRank.Counts(mode);
+            _rankBooked = false;
+            RankBefore = PlayerRank.Trophies;
+            RankDelta = 0;
             StopAllCoroutines();
             _banner = null;
             Mode = mode;
@@ -162,13 +176,32 @@ namespace DawnOfPlay.HitMaster
             if (GameFeel.Instance != null) GameFeel.Instance.ResetTime();
 
             ClearArena();
+            LastReward = default;
+            // hero levels: the player's own hero, and bots at the same level so the fight stays even
+            _botLevel = PlayerProfile.Level(Champions.Selected);
+            SetPower(player, Champions.Selected);
+            SetPower(enemy, 0);
+            if (court)
+            {
+                SetPower(court.ally, 0);
+                SetPower(court.rival, 0);
+            }
             if (Champions.Count > 0)
             {
                 player.SetChampion(Champions.Selected);
                 enemy.SetChampion(enemyChampion >= 0 ? enemyChampion : Random.Range(0, Champions.Count));
             }
             ResetFighters();
+            ResetUltis();
             if (Teams) court.Open(this, online);
+            if (bots)
+            {
+                // the opposing bots play as well as the player's rank asks for
+                float skill = PlayerRank.BotSkill;
+                foreach (var f in Fighter.All)
+                    if (f.team == Team.Enemy && f.TryGetComponent<EnemyAI>(out var bot)) bot.SetDifficulty(skill);
+                if (enemyAI != null) enemyAI.SetDifficulty(skill);
+            }
             UpdateScore();
             if (GameFeel.Instance) GameFeel.Instance.ClearStreak();
             if (stats != null) stats.ResetAll();
@@ -182,6 +215,8 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Back to the menu: nothing moves, nothing spawns, no HUD.</summary>
         public void StopMatch()
         {
+            BookRank(false); // leaving a ranked match before it is decided counts as a loss
+            Ranked = false;
             StopAllCoroutines();
             _banner = null;
             if (court) court.Close(this);
@@ -195,6 +230,7 @@ namespace DawnOfPlay.HitMaster
             if (enemyAI != null) enemyAI.enabled = false;
             if (playerController != null) playerController.enabled = false;
             ResetFighters();
+            ResetUltis();
             player.controlLocked = enemy.controlLocked = true;
             if (bannerText != null) bannerText.gameObject.SetActive(false);
             if (victory != null) victory.Hide();
@@ -223,6 +259,37 @@ namespace DawnOfPlay.HitMaster
         {
             player.ResetForRound(playerSpawn != null ? playerSpawn.position : Arena.Instance.ZoneCenter(Team.Player));
             enemy.ResetForRound(enemySpawn != null ? enemySpawn.position : Arena.Instance.ZoneCenter(Team.Enemy));
+        }
+
+        /// <summary>
+        /// Level and ulti for a fighter about to take a champion. Matches that count (against bots for now) use
+        /// the player's hero levels, with the bots at the level the player started with. Matches with friends
+        /// are even: everyone at level 1 with the ulti available.
+        /// </summary>
+        void SetPower(Fighter f, int champion)
+        {
+            if (f == null) return;
+            int level = 1;
+            bool ulti = true;
+            if (Ranked)
+            {
+                level = f == player ? PlayerProfile.Level(champion) : _botLevel;
+                ulti = level >= PlayerProfile.UltiLevel;
+            }
+            f.powerLevel = level;
+            f.ultiUnlocked = ulti;
+        }
+
+        /// <summary>Every fighter starts a match with an empty ulti (it is kept through K.O.s).</summary>
+        void ResetUltis()
+        {
+            player.ResetUlti();
+            enemy.ResetUlti();
+            if (court)
+            {
+                court.ally.ResetUlti();
+                court.rival.ResetUlti();
+            }
         }
 
         // ------------------------------------------------------------------ K.O.s
@@ -272,6 +339,7 @@ namespace DawnOfPlay.HitMaster
             if (f == player) Champions.Selected = champion;
 
             Vector3 position = FindRespawnSpot(f.team);
+            SetPower(f, champion);
             f.Respawn(position, champion, respawnInvulnerability);
             FighterRespawned?.Invoke(f, position);
             if (f.TryGetComponent<EnemyAI>(out var ai) && ai.enabled) ai.ResetTimers();
@@ -333,8 +401,20 @@ namespace DawnOfPlay.HitMaster
 
         // ------------------------------------------------------------------ end of the match
 
+        /// <summary>Books a ranked match's result once (only while the match is still undecided).</summary>
+        bool BookRank(bool playerWon)
+        {
+            if (!Ranked || _rankBooked || !MatchLive) return false;
+            _rankBooked = true;
+            RankBefore = PlayerRank.Trophies;
+            RankDelta = PlayerRank.Apply(playerWon);
+            return true;
+        }
+
         void EndMatch(bool playerWon)
         {
+            // a finished match that counts also pays coins, XP and pack progress, win or lose (leaving early pays nothing)
+            if (BookRank(playerWon)) LastReward = PlayerProfile.GrantMatch(playerWon, stats != null ? stats.player.hits : 0);
             MatchLive = false;
             _resultPlayerWon = playerWon;
             if (director != null) director.StopRound();
@@ -367,7 +447,7 @@ namespace DawnOfPlay.HitMaster
             if (enemyAI != null) enemyAI.enabled = false;
             player.controlLocked = enemy.controlLocked = true;
             for (int i = Projectile.Active.Count - 1; i >= 0; i--) Projectile.Active[i].Despawn();
-            if (victory != null) victory.Show(_resultPlayerWon, _playerScore, _enemyScore, stats, player.Champion, enemy.Champion, Teams ? court : null);
+            if (victory != null) victory.Show(_resultPlayerWon, _playerScore, _enemyScore, stats, player.Champion, enemy.Champion, Teams ? court : null, Ranked, RankBefore, RankDelta, LastReward);
         }
 
         // ------------------------------------------------------------------ presentation

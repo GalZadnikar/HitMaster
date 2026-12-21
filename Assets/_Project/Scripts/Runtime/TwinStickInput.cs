@@ -60,6 +60,9 @@ namespace DawnOfPlay.HitMaster
     /// <summary>
     /// Brawl Stars style twin sticks. Left half of the screen = move, right half = aim.
     /// Aim stick: tap = auto-aim shot, drag = manual aim, release = fire, drag back to the centre = cancel.
+    /// It floats: it appears where the thumb lands in the right half.
+    /// Ulti stick: a smaller button with its own colour that fills up as hits land. It only reacts when it is full,
+    /// and then works like the aim stick (tap = auto-aim, drag = aim, release = fire, back to the centre = cancel).
     /// Touches are polled directly (no EventSystem needed). The mouse can grab a stick by pressing on it,
     /// which is handy for testing the touch controls in the Game view.
     /// In a web browser on a computer the sticks are hidden and a WASD + mouse hint shows instead (ComputerBrowser).
@@ -102,6 +105,16 @@ namespace DawnOfPlay.HitMaster
         public VirtualStick aim = new VirtualStick();
         public Image cooldownRing;
 
+        [Header("Ulti button (optional)")]
+        public VirtualStick ulti = new VirtualStick();
+        [Tooltip("Radial fill that shows how far the ulti has charged.")]
+        public Image ultiFill;
+        [Tooltip("Shown only while the ulti is full (glow, 'ULTI' label...).")]
+        public GameObject ultiReadyMark;
+        public float ultiChargingAlpha = 0.55f;
+        [Tooltip("How much the full ulti button pulses.")]
+        public float ultiPulse = 0.07f;
+
         [Header("Behaviour")]
         [Tooltip("The stick base jumps to where the thumb lands.")]
         public bool floating = true;
@@ -126,20 +139,31 @@ namespace DawnOfPlay.HitMaster
         public Vector2 Move => move.value;
         public Vector2 Aim => aim.value;
         public bool AimManual => aim.Held && aim.draggedPastDeadzone && aim.value.magnitude > aimDeadzone;
+        public Vector2 Ulti => ulti.value;
+        /// <summary>The ulti stick is being dragged to aim.</summary>
+        public bool UltiManual => ulti.Held && ulti.draggedPastDeadzone && ulti.value.magnitude > aimDeadzone;
+        /// <summary>The ulti is full (set by the PlayerController every frame).</summary>
+        public bool UltiReady { get; private set; }
+        bool HasUlti => ulti.baseRect != null;
         public bool TouchActive { get; private set; }
         /// <summary>True while the mouse is holding one of the on-screen sticks.</summary>
-        public bool MouseOnStick => move.finger == MouseFinger || aim.finger == MouseFinger;
+        public bool MouseOnStick => move.finger == MouseFinger || aim.finger == MouseFinger || ulti.finger == MouseFinger;
 
         /// <summary>Aim stick released after a drag. Argument = the stick value on screen (x right, y up, length up to 1).</summary>
         public event Action<Vector2> AimReleased;
         /// <summary>Aim stick tapped without dragging: auto-aim.</summary>
         public event Action AimTapped;
+        /// <summary>Ulti stick released after a drag (same meaning as AimReleased).</summary>
+        public event Action<Vector2> UltiReleased;
+        /// <summary>Ulti stick tapped without dragging: auto-aimed ulti.</summary>
+        public event Action UltiTapped;
 
         void Awake()
         {
             if (canvas == null) canvas = GetComponentInParent<Canvas>();
             move.homeAnchored = move.baseRect.anchoredPosition;
             aim.homeAnchored = aim.baseRect.anchoredPosition;
+            if (HasUlti) ulti.homeAnchored = ulti.baseRect.anchoredPosition;
             ApplyInputMode();
         }
 
@@ -157,6 +181,7 @@ namespace DawnOfPlay.HitMaster
             _blocked.Clear();
             Release(move, false);
             Release(aim, false);
+            Release(ulti, false);
             EnhancedTouchSupport.Disable();
         }
 
@@ -175,7 +200,7 @@ namespace DawnOfPlay.HitMaster
                 var t = touches[i];
                 bool ended = t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled;
                 int id = t.touchId;
-                if (move.finger != id && aim.finger != id && _pointer != id)
+                if (move.finger != id && aim.finger != id && ulti.finger != id && _pointer != id)
                 {
                     // not on a stick (yet): touches that belong to other UI stay away from the sticks for good
                     bool blocked = _blocked.Contains(id) || Time.unscaledTime < _ignoreNewUntil || OverBlocker(t.startScreenPosition);
@@ -186,6 +211,7 @@ namespace DawnOfPlay.HitMaster
                         continue;
                     }
                 }
+                if (HandleUlti(id, t.screenPosition, t.startScreenPosition, ended)) continue;
                 if (FingerAim) HandleDirect(t.touchId, t.screenPosition, t.phase);
                 else HandlePointer(t.touchId, t.screenPosition, ended);
             }
@@ -198,6 +224,7 @@ namespace DawnOfPlay.HitMaster
             }
             ReleaseIfFingerGone(move, touches);
             ReleaseIfFingerGone(aim, touches);
+            ReleaseIfFingerGone(ulti, touches);
 
             var mouse = Mouse.current;
             if (mouse != null && !TouchActive && !_sticksHidden)
@@ -206,9 +233,13 @@ namespace DawnOfPlay.HitMaster
                 if (mouse.leftButton.wasPressedThisFrame && !OverBlocker(pos) && Time.unscaledTime >= _ignoreNewUntil)
                 {
                     var s = StickUnder(pos);
-                    if (s != null && !s.Held) Begin(s, MouseFinger, pos, false);
+                    if (s != null && !s.Held)
+                    {
+                        Begin(s, MouseFinger, pos, false);
+                        if (s == ulti) s.centerScreen = pos;
+                    }
                 }
-                var held = move.finger == MouseFinger ? move : aim.finger == MouseFinger ? aim : null;
+                var held = move.finger == MouseFinger ? move : aim.finger == MouseFinger ? aim : ulti.finger == MouseFinger ? ulti : null;
                 if (held != null)
                 {
                     if (mouse.leftButton.isPressed) Drag(held, pos);
@@ -218,6 +249,78 @@ namespace DawnOfPlay.HitMaster
 
             Fade(move);
             Fade(aim);
+            ShowUlti();
+        }
+
+        // ------------------------------------------------------------------ ulti button
+
+        /// <summary>How full the ulti is (0..1). Called by the PlayerController every frame.</summary>
+        public void SetUlti(float charge01)
+        {
+            _ultiCharge = Mathf.Clamp01(charge01);
+            bool ready = _ultiCharge >= 1f;
+            if (UltiReady && !ready && ulti.Held) Release(ulti, false); // used up or lost while the thumb was on it
+            UltiReady = ready;
+        }
+
+        float _ultiCharge;
+        bool _ultiAvailable = true;
+
+        /// <summary>Hides the ulti button for a hero that has not unlocked its ulti yet.</summary>
+        public void SetUltiAvailable(bool on)
+        {
+            if (_ultiAvailable == on) return;
+            _ultiAvailable = on;
+            if (!on) Release(ulti, false);
+            if (HasUlti) ulti.baseRect.gameObject.SetActive(on);
+        }
+
+        bool InsideUlti(Vector2 screenPos)
+        {
+            if (!HasUlti || !ulti.baseRect.gameObject.activeInHierarchy) return false;
+            float scale = canvas != null ? canvas.scaleFactor : 1f;
+            Vector2 c = RectTransformUtility.WorldToScreenPoint(null, ulti.baseRect.position);
+            float r = ulti.baseRect.rect.width * 0.5f * scale * 1.15f;
+            return (screenPos - c).sqrMagnitude <= r * r;
+        }
+
+        /// <summary>True when this touch belongs to the ulti button (it then never reaches the other sticks).</summary>
+        bool HandleUlti(int id, Vector2 pos, Vector2 start, bool ended)
+        {
+            if (!HasUlti) return false;
+            if (ulti.finger == id)
+            {
+                if (ended) Release(ulti, true);
+                else Drag(ulti, pos);
+                return true;
+            }
+            if (move.finger == id || aim.finger == id || _pointer == id) return false;
+            if (!InsideUlti(start)) return false;
+            if (!UltiReady || ulti.Held)
+            {
+                if (!ended) _blocked.Add(id); // not charged yet: the tap does nothing (and does not start an aim)
+                return true;
+            }
+            if (ended)
+            {
+                UltiTapped?.Invoke(); // began and ended before we ever saw it
+                return true;
+            }
+            Begin(ulti, id, pos, false);
+            ulti.centerScreen = pos; // the button stays put; the drag is measured from where the thumb landed
+            Drag(ulti, pos);
+            return true;
+        }
+
+        void ShowUlti()
+        {
+            if (!HasUlti) return;
+            if (ultiFill != null) ultiFill.fillAmount = _ultiCharge;
+            if (ultiReadyMark != null && ultiReadyMark.activeSelf != UltiReady) ultiReadyMark.SetActive(UltiReady);
+            if (ulti.group != null)
+                ulti.group.alpha = Mathf.MoveTowards(ulti.group.alpha, UltiReady ? activeAlpha : ultiChargingAlpha, Time.unscaledDeltaTime * 6f);
+            float pulse = UltiReady && !ulti.Held ? 1f + ultiPulse * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7f)) : 1f;
+            ulti.baseRect.localScale = Vector3.one * pulse;
         }
 
         public void SetCooldown(float remaining01)
@@ -327,17 +430,19 @@ namespace DawnOfPlay.HitMaster
             s.knob.anchoredPosition = Vector2.zero;
             s.baseRect.anchoredPosition = s.homeAnchored;
 
-            if (!notify || s != aim) return;
-            if (!dragged) AimTapped?.Invoke();
-            else if (value.magnitude > aimDeadzone) AimReleased?.Invoke(value);
+            if (!notify || s == move) return;
+            bool isUlti = s == ulti;
+            if (!dragged) (isUlti ? UltiTapped : AimTapped)?.Invoke();
+            else if (value.magnitude > aimDeadzone) (isUlti ? UltiReleased : AimReleased)?.Invoke(value);
             else if (cancelGrace > 0f && s.ValueAt(Time.unscaledTime - cancelGrace, out Vector2 past) && past.magnitude > aimDeadzone)
-                AimReleased?.Invoke(past); // the thumb slipped into the centre while lifting
+                (isUlti ? UltiReleased : AimReleased)?.Invoke(past); // the thumb slipped into the centre while lifting
             // dragged out and back to the centre (and held there a moment) = cancelled, nothing fires
         }
 
         VirtualStick StickUnder(Vector2 screenPos)
         {
             float scale = canvas != null ? canvas.scaleFactor : 1f;
+            if (UltiReady && InsideUlti(screenPos)) return ulti;
             if (FingerAim) return InsideMove(screenPos) ? move : null;
             foreach (var s in new[] { aim, move })
             {
@@ -361,7 +466,7 @@ namespace DawnOfPlay.HitMaster
 
         public const string KeyHintText =
             "<color=#FFD23F><b>WASD</b></color>  move        <color=#FFD23F><b>MOUSE</b></color>  aim\n" +
-            "<size=30>Click: quick shot   \u00b7   Hold + release: aimed shot\nRight click: cancel   \u00b7   Space: auto shot</size>";
+            "<size=30>Click: quick shot   \u00b7   Hold + release: aimed shot\nRight click: cancel   \u00b7   Space: auto shot   \u00b7   <color=#C98BFF><b>Q</b></color>: ulti</size>";
 
         bool _sticksHidden, _touchSeen;
         GameObject _keyHint;
@@ -377,6 +482,12 @@ namespace DawnOfPlay.HitMaster
             {
                 Release(move, false);
                 Release(aim, false);
+                Release(ulti, false);
+            }
+            if (HasUlti)
+            {
+                // keyboard + mouse: the button stays as a charge display (Q throws it), moved clear of the key hint
+                ulti.baseRect.anchoredPosition = _sticksHidden ? new Vector2(-130f, keyHintBottom + 310f) : ulti.homeAnchored;
             }
             if (move.baseRect != null) move.baseRect.gameObject.SetActive(!_sticksHidden);
             if (aim.baseRect != null) aim.baseRect.gameObject.SetActive(!_sticksHidden && !FingerAim);

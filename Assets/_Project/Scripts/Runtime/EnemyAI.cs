@@ -46,6 +46,33 @@ namespace DawnOfPlay.HitMaster
 
         void OnEnable() => ResetTimers();
 
+        bool _tuned;
+        float _tunedDodge, _tunedReaction, _tunedAimError;
+        Vector2 _tunedInterval;
+
+        /// <summary>
+        /// How well this bot plays, 0 (beginner) .. 1 (full strength), from the player's rank.
+        /// The values set in the Inspector are what it plays like at about 0.6; lower dodges less, reacts later,
+        /// aims worse and throws less often, higher the opposite.
+        /// </summary>
+        public void SetDifficulty(float skill01)
+        {
+            if (!_tuned)
+            {
+                _tuned = true;
+                _tunedDodge = dodgeChance;
+                _tunedReaction = reactionTime;
+                _tunedAimError = aimErrorDegrees;
+                _tunedInterval = throwInterval;
+            }
+            float t = Mathf.Clamp01(skill01);
+            dodgeChance = Mathf.Clamp01(_tunedDodge * Mathf.Lerp(0.5f, 1.35f, t));
+            reactionTime = _tunedReaction * Mathf.Lerp(1.6f, 0.7f, t);
+            aimErrorDegrees = _tunedAimError * Mathf.Lerp(1.9f, 0.4f, t);
+            throwInterval = _tunedInterval * Mathf.Lerp(1.3f, 0.85f, t);
+            leadRange = new Vector2(Mathf.Lerp(0f, 0.45f, t), Mathf.Lerp(0.55f, 1f, t));
+        }
+
         public void ResetTimers()
         {
             _nextThrow = Time.time + firstThrowDelay;
@@ -132,7 +159,7 @@ namespace DawnOfPlay.HitMaster
                 TrySplit(target);
                 return;
             }
-            if (Time.time >= _nextThrow && fighter.CanThrow) Throw(pos, target);
+            if (Time.time >= _nextThrow && (fighter.CanThrow || fighter.CanUlti)) Throw(pos, target);
         }
 
         // ------------------------------------------------------------------ moving
@@ -269,7 +296,9 @@ namespace DawnOfPlay.HitMaster
                 distance = dir.magnitude;
             }
 
-            if (!fighter.TryThrow(dir, distance)) return;
+            // a full ulti goes at the player, never at a box
+            bool thrown = box == null && fighter.CanUlti && fighter.TryUlti(dir, distance);
+            if (!thrown && !fighter.TryThrow(dir, distance)) return;
             _nextThrow = Time.time + Random.Range(throwInterval.x, throwInterval.y);
             if (telegraph != null && fighter.Kind != ShotKind.Lob)
                 telegraph.Flash(fighter.transform, dir, fighter.range, fighter.windup + fighter.extraWindup + 0.08f);

@@ -34,7 +34,9 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Calm: 0.55
     - _Floor: 1
+    - _Hall: 0
     - _Pattern: 0.06
     m_Colors:
     - _Hero: {r: 0, g: 0, b: -5.9, a: 0}

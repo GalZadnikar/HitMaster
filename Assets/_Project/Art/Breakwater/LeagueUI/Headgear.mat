@@ -31,7 +31,7 @@ Material:
     m_Floats:
     - _Accent: 0
     - _Cull: 2
-    - _SmoothHull: 0
+    - _SmoothHull: 1
     - _Width: 0.014
     m_Colors:
     - _Ink: {r: 0.09411765, g: 0.078431375, b: 0.2509804, a: 1}

@@ -117,7 +117,7 @@ namespace DawnOfPlay.HitMaster
 
             if (_rematch && match.InMatch)
             {
-                if (match.MatchLive) _endedAt = -1f;
+                if (match.MatchLive || match.Starting) _endedAt = -1f;
                 else if (_endedAt < 0f) _endedAt = now;
                 else if (now - _endedAt > 5f)
                 {

@@ -1,0 +1,65 @@
+using UnityEngine;
+
+namespace DawnOfPlay.HitMaster
+{
+    /// <summary>
+    /// The clean stage behind the hero in the main menu (it covers the arena while the menu is open).
+    /// Its spot light takes the colour of the selected hero. Made by HitMaster > Build Main Menu.
+    /// </summary>
+    public class MenuStage : MonoBehaviour
+    {
+        public Renderer wall, floor;
+        [Tooltip("Seconds the spot light takes to change colour.")]
+        public float fade = 0.25f;
+
+        static readonly int TintId = Shader.PropertyToID("_Tint");
+        MaterialPropertyBlock _block;
+        Color _now, _target;
+
+        void OnEnable()
+        {
+            _now = _target;
+            Apply();
+        }
+
+        static StageSelector Arenas => Arena.Instance != null && Arena.Instance.TryGetComponent<StageSelector>(out var s) ? s : null;
+
+        // the arena's palms and rocks would stick out in front of the wall
+        void LateUpdate()
+        {
+            var arenas = Arenas;
+            if (arenas == null || arenas.stages == null || arenas.stages.Length == 0) return;
+            foreach (var part in arenas.stages[arenas.Current].scenery)
+                if (part != null && part.activeSelf) part.SetActive(false);
+        }
+
+        void OnDisable()
+        {
+            var arenas = Arenas;
+            if (arenas == null || arenas.stages == null || arenas.stages.Length == 0) return;
+            foreach (var part in arenas.stages[arenas.Current].scenery)
+                if (part != null) part.SetActive(true);
+        }
+
+        public void SetHero(int hero)
+        {
+            _target = HeroBackdrop.ColorOf(hero);
+            if (_now.a <= 0f) { _now = _target; Apply(); }
+        }
+
+        void Update()
+        {
+            if (_now == _target) return;
+            _now = Vector4.MoveTowards(_now, _target, Time.unscaledDeltaTime / Mathf.Max(0.01f, fade));
+            Apply();
+        }
+
+        void Apply()
+        {
+            if (_block == null) _block = new MaterialPropertyBlock();
+            _block.SetColor(TintId, _now);
+            if (wall != null) wall.SetPropertyBlock(_block);
+            if (floor != null) floor.SetPropertyBlock(_block);
+        }
+    }
+}

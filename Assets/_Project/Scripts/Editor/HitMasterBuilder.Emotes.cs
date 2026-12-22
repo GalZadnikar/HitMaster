@@ -263,6 +263,13 @@ namespace DawnOfPlay.HitMaster.EditorTools
             ChatIcon(view.openButton.transform, 0, 0, .5f);
         }
 
+        /// <summary>The round-cornered dark button with the chat bubble, as it always was on the match screen.</summary>
+        internal static void ChatOpenButton(Image button)
+        {
+            SetArt(button, "PanelDark", Color.white);
+            ChatIcon(button.transform, 0, 0, .5f);
+        }
+
         static void ChatButton(Button button, string art, Color tint, Font font, int size)
         {
             SetArt(button.image, art, tint);

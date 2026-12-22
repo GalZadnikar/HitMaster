@@ -14,6 +14,8 @@ namespace DawnOfPlay.HitMaster
             public CourtShape shape;
             public Material surface;
             public GameObject[] scenery;
+            [Tooltip("Picture for the loading screen (HitMaster > Art > Photograph stages).")]
+            public Sprite preview;
         }
 
         public Stage[] stages;

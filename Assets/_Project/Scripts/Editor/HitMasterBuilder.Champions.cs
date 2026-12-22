@@ -657,6 +657,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         static Projectile SaveProjectile(GameObject root, string name)
         {
+            DressShot(root, name);
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, ChampDir + "/" + name + ".prefab");
             Object.DestroyImmediate(root);
             return prefab.GetComponent<Projectile>();

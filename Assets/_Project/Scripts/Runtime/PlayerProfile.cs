@@ -14,7 +14,22 @@ namespace DawnOfPlay.HitMaster
         public string goals;
     }
 
-    public enum PassRewardKind { Coins, Gems, Pack, Cards }
+    public enum PassRewardKind
+    {
+        Coins, Gems, Pack, Cards,
+        /// <summary>A hero skin. Counted for now, handed out once there are skins.</summary>
+        Skin,
+    }
+
+    /// <summary>What a hero gains on the way up. Each one is switched on at a hero level (shown as POWER).</summary>
+    public enum BoostKind { Ulti, QuickHands, LightFeet, Supercharge }
+
+    public struct Boost
+    {
+        public BoostKind kind;
+        public int level;
+        public string name, text;
+    }
 
     /// <summary>
     /// Everything the player owns and has done outside a match: coins, gems, hero cards and levels, packs,
@@ -33,9 +48,10 @@ namespace DawnOfPlay.HitMaster
             public int[] chests = new int[4];
             public int[] heroLevel = new int[0], heroCards = new int[0];
             public string day = "", week = "";
-            public int dayFinishes, dayHits, weekFinishes, bundlesBought;
+            public int dayFinishes, dayHits, weekFinishes, bundlesBought, dayWins;
             public bool dayFinishPaid, dayHitsPaid, weekPaid, giftTaken;
-            public int passXp, passClaimed;
+            public int passXp, passClaimed, passFree, passPaid, passSkins, roadTaken;
+            public bool premium;
         }
 
         // ---- tuning
@@ -107,7 +123,7 @@ namespace DawnOfPlay.HitMaster
             if (_d.day != Today)
             {
                 _d.day = Today;
-                _d.dayFinishes = _d.dayHits = _d.bundlesBought = 0;
+                _d.dayFinishes = _d.dayHits = _d.bundlesBought = _d.dayWins = 0;
                 _d.dayFinishPaid = _d.dayHitsPaid = _d.giftTaken = false;
             }
             if (_d.week != ThisWeek)
@@ -138,6 +154,25 @@ namespace DawnOfPlay.HitMaster
         public static int CoinCost(int level) => CardCost(level) * CoinsPerCard;
         public static float StatScale(int level) => 1f + StatPerLevel * (Mathf.Clamp(level, 1, MaxLevel) - 1);
         public static bool HasUlti(int hero) => Level(hero) >= UltiLevel;
+
+        // ---- power: one number for how strong a hero is. All heroes start at 100; boosts unlock at a power.
+        public const int BasePower = 100, PowerPerLevel = 25;
+        public static int PowerAt(int level) => BasePower + PowerPerLevel * (Mathf.Clamp(level, 1, MaxLevel) - 1);
+        public static int Power(int hero) => PowerAt(Level(hero));
+
+        public const float QuickHandsReload = 0.9f, LightFeetSpeed = 1.06f, SuperchargeNeed = 0.8f;
+        public static readonly Boost[] Boosts =
+        {
+            new Boost { kind = BoostKind.Ulti, level = UltiLevel, name = "ULTI", text = "Land hits to charge it, then throw one huge shot." },
+            new Boost { kind = BoostKind.QuickHands, level = 4, name = "QUICK HANDS", text = "Ammo reloads 10% faster." },
+            new Boost { kind = BoostKind.LightFeet, level = 6, name = "LIGHT FEET", text = "Runs 6% faster." },
+            new Boost { kind = BoostKind.Supercharge, level = 8, name = "SUPERCHARGE", text = "The ulti needs 20% less damage to charge." },
+        };
+        public static bool HasBoost(int level, BoostKind kind)
+        {
+            foreach (var b in Boosts) if (b.kind == kind) return level >= b.level;
+            return false;
+        }
         public static bool EnoughCards(int hero) => Level(hero) < MaxLevel && Cards(hero) >= CardCost(Level(hero));
         public static bool CanUpgrade(int hero) => EnoughCards(hero) && Coins >= CoinCost(Level(hero));
         public static bool AnyUpgrade()
@@ -243,6 +278,41 @@ namespace DawnOfPlay.HitMaster
         public static bool DayHitsPaid => D.dayHitsPaid;
         public static bool WeekPaid => D.weekPaid;
 
+        // ---- daily wins: the first wins of a day each pay something
+        public const int DailyWinSteps = 5;
+        /// <summary>Wins today that paid (0..DailyWinSteps).</summary>
+        public static int DayWins => D.dayWins;
+        public static void DailyWinReward(int step, out PassRewardKind kind, out int amount)
+        {
+            switch (step)
+            {
+                case 0: kind = PassRewardKind.Coins; amount = 20; break;
+                case 1: kind = PassRewardKind.Cards; amount = 2; break;
+                case 2: kind = PassRewardKind.Gems; amount = 3; break;
+                case 3: kind = PassRewardKind.Coins; amount = 40; break;
+                default: kind = PassRewardKind.Pack; amount = 1; break;
+            }
+        }
+
+        static void Give(PassRewardKind kind, int amount)
+        {
+            switch (kind)
+            {
+                case PassRewardKind.Coins: _d.coins += amount; break;
+                case PassRewardKind.Gems: _d.gems += amount; break;
+                case PassRewardKind.Pack: _d.packs += amount; break;
+                case PassRewardKind.Skin: _d.passSkins += amount; break;
+                default:
+                    int spare = 0;
+                    AddCards(FocusHero, amount, ref spare);
+                    _d.coins += spare;
+                    break;
+            }
+        }
+
+        public static string RewardName(PassRewardKind kind, int amount) => "+" + amount + " " + (kind == PassRewardKind.Coins ? "coins"
+            : kind == PassRewardKind.Gems ? "gems" : kind == PassRewardKind.Pack ? (amount == 1 ? "pack" : "packs") : kind == PassRewardKind.Skin ? "hero skin" : "cards");
+
         /// <summary>Books a finished match that counts (win or lose): coins, XP, pack progress, goals and pass XP.</summary>
         public static MatchReward GrantMatch(bool won, int hits)
         {
@@ -282,6 +352,13 @@ namespace DawnOfPlay.HitMaster
                 d.weekPaid = true;
                 d.packs += WeeklyPacks;
                 goals += "Weekly goal: +" + WeeklyPacks + " packs\n";
+            }
+            if (won && d.dayWins < DailyWinSteps)
+            {
+                DailyWinReward(d.dayWins, out var kind, out int amount);
+                Give(kind, amount);
+                d.dayWins++;
+                goals += "Daily win " + d.dayWins + ": " + RewardName(kind, amount) + "\n";
             }
             r.goals = goals.TrimEnd('\n');
             Save();
@@ -337,39 +414,147 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Tiers reached so far (0..PassTiers).</summary>
         public static int PassTier => Mathf.Min(PassTiers, D.passXp / PassXpPerTier);
         public static float PassProgress01 => PassTier >= PassTiers ? 1f : D.passXp % PassXpPerTier / (float)PassXpPerTier;
-        /// <summary>Tiers whose free reward was collected (they are claimed in order).</summary>
-        public static int PassClaimed => D.passClaimed;
-        public static int PassToClaim => Mathf.Max(0, PassTier - D.passClaimed);
 
-        /// <summary>The free reward of a tier (1..PassTiers).</summary>
-        public static void PassReward(int tier, out PassRewardKind kind, out int amount)
+        // Two columns: everyone gets the free rewards, the premium ones need the pass. Each tier is claimed on its own.
+        /// <summary>The player owns this season's premium pass.</summary>
+        public static bool PremiumPass => D.premium;
+
+        /// <summary>
+        /// Call this once the store has confirmed the purchase of the premium pass. Rewards of tiers already reached
+        /// can be claimed right away.
+        /// </summary>
+        public static void UnlockPremium(bool owned = true)
         {
+            D.premium = owned;
+            Save();
+        }
+
+        static int FreeTaken
+        {
+            get
+            {
+                // older saves only counted how many were claimed, in order
+                if (D.passClaimed > 0)
+                {
+                    _d.passFree |= (1 << _d.passClaimed) - 1;
+                    _d.passClaimed = 0;
+                }
+                return _d.passFree;
+            }
+        }
+
+        public static bool PassTaken(int tier, bool premium) => ((premium ? D.passPaid : FreeTaken) >> (tier - 1) & 1) == 1;
+        public static bool PassReady(int tier, bool premium) => tier >= 1 && tier <= PassTier && (!premium || PremiumPass) && !PassTaken(tier, premium);
+
+        /// <summary>Rewards waiting to be claimed.</summary>
+        public static int PassToClaim
+        {
+            get
+            {
+                int n = 0;
+                for (int t = 1; t <= PassTier; t++) n += (PassReady(t, false) ? 1 : 0) + (PassReady(t, true) ? 1 : 0);
+                return n;
+            }
+        }
+
+        /// <summary>The reward of a tier (1..PassTiers) in the free or the premium column.</summary>
+        public static void PassReward(int tier, bool premium, out PassRewardKind kind, out int amount)
+        {
+            if (premium)
+            {
+                if (tier % 6 == 0) { kind = PassRewardKind.Skin; amount = 1; }
+                else if (tier % 6 == 1) { kind = PassRewardKind.Gems; amount = 20 + tier; }
+                else if (tier % 6 == 2) { kind = PassRewardKind.Coins; amount = 200 + 25 * tier; }
+                else if (tier % 6 == 3) { kind = PassRewardKind.Cards; amount = 15; }
+                else if (tier % 6 == 4) { kind = PassRewardKind.Pack; amount = 2; }
+                else { kind = PassRewardKind.Coins; amount = 300 + 25 * tier; }
+                return;
+            }
             if (tier % 4 == 0) { kind = PassRewardKind.Pack; amount = 1; }
             else if (tier % 4 == 2) { kind = PassRewardKind.Gems; amount = 10; }
             else if (tier % 4 == 3) { kind = PassRewardKind.Cards; amount = 5; }
             else { kind = PassRewardKind.Coins; amount = 60 + 10 * tier; }
         }
 
-        /// <summary>Collects the next unclaimed tier. Cards go to the focus hero. False when there is nothing to collect.</summary>
-        public static bool ClaimPass(out PassRewardKind kind, out int amount)
+        /// <summary>Collects one reward. Cards go to the focus hero. False when it is not ready.</summary>
+        public static bool ClaimPass(int tier, bool premium, out PassRewardKind kind, out int amount)
         {
-            kind = PassRewardKind.Coins;
-            amount = 0;
-            if (PassToClaim <= 0) return false;
-            int tier = _d.passClaimed + 1;
-            PassReward(tier, out kind, out amount);
-            switch (kind)
+            PassReward(tier, premium, out kind, out amount);
+            if (!PassReady(tier, premium)) return false;
+            Give(kind, amount);
+            if (premium) _d.passPaid |= 1 << (tier - 1);
+            else _d.passFree |= 1 << (tier - 1);
+            Save();
+            return true;
+        }
+
+        // ---- rank rewards: one at every milestone, counted by the most trophies ever, so losing never takes one away
+        public struct Milestone
+        {
+            public int trophies;
+            public PassRewardKind kind;
+            public int amount;
+            public Milestone(int trophies, PassRewardKind kind, int amount)
             {
-                case PassRewardKind.Coins: _d.coins += amount; break;
-                case PassRewardKind.Gems: _d.gems += amount; break;
-                case PassRewardKind.Pack: _d.packs += amount; break;
-                default:
-                    int spare = 0;
-                    AddCards(FocusHero, amount, ref spare);
-                    _d.coins += spare;
-                    break;
+                this.trophies = trophies;
+                this.kind = kind;
+                this.amount = amount;
             }
-            _d.passClaimed = tier;
+        }
+
+        /// <summary>In order. The start of every league (150, 400, 800, 1300, 2000) has a big one.</summary>
+        public static readonly Milestone[] Road =
+        {
+            new Milestone(50, PassRewardKind.Coins, 50),
+            new Milestone(100, PassRewardKind.Cards, 5),
+            new Milestone(150, PassRewardKind.Pack, 1),
+            new Milestone(200, PassRewardKind.Coins, 75),
+            new Milestone(260, PassRewardKind.Gems, 5),
+            new Milestone(330, PassRewardKind.Cards, 8),
+            new Milestone(400, PassRewardKind.Pack, 2),
+            new Milestone(500, PassRewardKind.Coins, 150),
+            new Milestone(600, PassRewardKind.Gems, 10),
+            new Milestone(700, PassRewardKind.Cards, 12),
+            new Milestone(800, PassRewardKind.Pack, 3),
+            new Milestone(950, PassRewardKind.Coins, 250),
+            new Milestone(1100, PassRewardKind.Gems, 15),
+            new Milestone(1300, PassRewardKind.Pack, 4),
+            new Milestone(1500, PassRewardKind.Cards, 20),
+            new Milestone(1750, PassRewardKind.Gems, 25),
+            new Milestone(2000, PassRewardKind.Pack, 5),
+        };
+
+        /// <summary>The next milestone for this many trophies (-1 when all are reached), and the range its bar covers.</summary>
+        public static int RoadStep(int trophies, out int from, out int to)
+        {
+            from = 0;
+            for (int i = 0; i < Road.Length; i++)
+            {
+                to = Road[i].trophies;
+                if (trophies < to) return i;
+                from = to;
+            }
+            to = from;
+            return -1;
+        }
+
+        public static bool RoadTaken(int index) => (D.roadTaken >> index & 1) == 1;
+        public static bool RoadReady(int index) => index >= 0 && index < Road.Length && PlayerRank.Best >= Road[index].trophies && !RoadTaken(index);
+        public static int RoadToClaim
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < Road.Length; i++) if (RoadReady(i)) n++;
+                return n;
+            }
+        }
+
+        public static bool ClaimRoad(int index)
+        {
+            if (!RoadReady(index)) return false;
+            Give(Road[index].kind, Road[index].amount);
+            _d.roadTaken |= 1 << index;
             Save();
             return true;
         }

@@ -28,6 +28,8 @@ namespace DawnOfPlay.HitMaster
         public Button phraseButtonTemplate;
         public Button muteButton;
         public Text muteLabel;
+        [Tooltip("Speaker pictures on the mute button (instead of a label).")]
+        public GameObject soundOn, soundOff;
         public Button closeButton;
 
         [Header("Bubbles")]
@@ -95,7 +97,7 @@ namespace DawnOfPlay.HitMaster
                     int index = i;
                     var def = chat.emotes[i];
                     var button = Clone(emoteButtonTemplate, emoteGrid, "Emote_" + def.id, def.label);
-                    var label = button.GetComponentInChildren<Text>(true);
+                    var label = Label(button);
                     var player = button.GetComponentInChildren<EmoteSheetPlayer>(true);
                     bool moving = player != null && def.Animated;
                     if (player != null) player.Play(moving ? def : null);
@@ -120,12 +122,19 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
+        static Graphic Label(Button button)
+        {
+            var tmp = button.GetComponentInChildren<TMPro.TMP_Text>(true);
+            return tmp != null ? tmp : (Graphic)button.GetComponentInChildren<Text>(true);
+        }
+
         static Button Clone(Button template, RectTransform parent, string name, string label)
         {
             var button = Instantiate(template, parent);
             button.name = name;
-            var text = button.GetComponentInChildren<Text>(true);
-            if (text != null) text.text = label;
+            var text = Label(button);
+            if (text is Text old) old.text = label;
+            else if (text is TMPro.TMP_Text tmp) tmp.text = label;
             button.gameObject.SetActive(true);
             return button;
         }
@@ -191,6 +200,8 @@ namespace DawnOfPlay.HitMaster
 
         void RefreshMute()
         {
+            if (chat != null && soundOn != null) soundOn.SetActive(!chat.Muted);
+            if (chat != null && soundOff != null) soundOff.SetActive(chat.Muted);
             if (muteLabel == null || chat == null) return;
             muteLabel.text = chat.Muted ? "MUTED" : "MUTE";
             muteLabel.color = chat.Muted ? new Color32(255, 207, 51, 255) : Color.white;

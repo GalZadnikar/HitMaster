@@ -26,9 +26,21 @@ Shader "HitMaster/League" {
             HLSLPROGRAM
             #pragma vertex InkVert
             #pragma fragment InkFrag
+            float _InkScale; // global, 0 = normal: thicker lines for pictures that are shown small (hero cards)
             float4 InkVert(float3 p:POSITION,float3 normal:NORMAL,float4 tangent:TANGENT):SV_POSITION {
                 float3 n = TransformObjectToWorldNormal(lerp(normal,tangent.xyz,_SmoothHull));
-                return TransformWorldToHClip(TransformObjectToWorld(p) + n * _Width);
+                float3 view = TransformWorldToView(TransformObjectToWorld(p));
+                // Even line on screen: _Width in metres, but never thinner or thicker than a share of the
+                // picture's height. So a hero up close and one across the water have the same clean line.
+                float height = 2 * max(.05, -view.z) / max(.01, abs(UNITY_MATRIX_P._m11));
+                float k = _InkScale > 0 ? _InkScale : 1;
+                float width = clamp(_Width * k, height * .0021 * k, height * .0046 * k);
+                float2 side = mul((float3x3)UNITY_MATRIX_V, n).xy;
+                float len = max(length(side), .0001);
+                view.xy += side / len * saturate(len * 3) * width;
+                // a little further away than the surface: no stray lines across the body, only the silhouette
+                view.z -= width * .9;
+                return TransformWViewToHClip(view);
             }
             half4 InkFrag():SV_Target {return _Ink;}
             ENDHLSL

@@ -257,9 +257,9 @@ namespace DawnOfPlay.HitMaster
             range = def.range;
             windup = def.windup;
             maxAmmo = Mathf.Max(1, def.maxAmmo);
-            reloadTime = def.reloadTime;
+            reloadTime = def.reloadTime * (PlayerProfile.HasBoost(powerLevel, BoostKind.QuickHands) ? PlayerProfile.QuickHandsReload : 1f);
             fireInterval = def.fireInterval;
-            moveSpeed = def.moveSpeed;
+            moveSpeed = def.moveSpeed * (PlayerProfile.HasBoost(powerLevel, BoostKind.LightFeet) ? PlayerProfile.LightFeetSpeed : 1f);
 
             Ammo = maxAmmo;
             for (int i = 0; i < Bonus.Count; i++) _bonusLeft[i] = 0f;
@@ -286,7 +286,7 @@ namespace DawnOfPlay.HitMaster
                 bool on = wanted.Contains(r.name);
                 if (on)
                 {
-                    if (r is SkinnedMeshRenderer skin && (r.name.StartsWith("MainBody") || r.name.StartsWith("Bodypart")))
+                    if (r is SkinnedMeshRenderer skin)
                     {
                         var shape = Resources.Load<Mesh>("HeroDesign/" + r.name);
                         if (shape != null) skin.sharedMesh = shape;
@@ -502,7 +502,8 @@ namespace DawnOfPlay.HitMaster
         public void AddUltiCharge(float damageDealt)
         {
             if (!ultiUnlocked || ultiChargeDamage <= 0f || damageDealt <= 0f || UltiReady) return;
-            UltiCharge = Mathf.Clamp01(UltiCharge + damageDealt / ultiChargeDamage);
+            float need = ultiChargeDamage * (PlayerProfile.HasBoost(powerLevel, BoostKind.Supercharge) ? PlayerProfile.SuperchargeNeed : 1f);
+            UltiCharge = Mathf.Clamp01(UltiCharge + damageDealt / need);
             if (!UltiReady) return;
             UltiCharged?.Invoke(this);
             if (GameFeel.Instance != null && GameFeel.Instance.IsLocal(this)) Haptics.Play(HapticKind.Success);

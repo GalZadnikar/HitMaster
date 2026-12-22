@@ -15,9 +15,20 @@ namespace DawnOfPlay.HitMaster.EditorTools
         const string Folder = "Assets/_Project/Art/Breakwater/HeroCards/";
         const int Size = 512, Photo = 31;
 
+        static double _busyUntil;
+
+        /// <summary>A second start while the pictures are being taken would mix up the heroes.</summary>
+        internal static bool Busy(float seconds)
+        {
+            if (EditorApplication.timeSinceStartup < _busyUntil) return true;
+            _busyUntil = EditorApplication.timeSinceStartup + seconds;
+            return false;
+        }
+
         [MenuItem("HitMaster/Art/Photograph heroes for the cards (Play mode)")]
         public static void Shoot()
         {
+            if (Busy(9f)) return;
             var match = Object.FindFirstObjectByType<MatchManager>();
             if (!Application.isPlaying || match == null || match.InMatch)
             {
@@ -54,7 +65,15 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         static byte[] Take(Fighter fighter, bool leftHanded)
         {
-            var renderers = fighter.GetComponentsInChildren<Renderer>(false);
+            // chest up, from the side of the weapon and slightly below the eyes
+            float side = leftHanded ? 1f : -1f;
+            Vector3 look = fighter.transform.position + new Vector3(side * 0.2f, 1.08f, 0f);
+            return Snap(fighter.GetComponentsInChildren<Renderer>(false), look + new Vector3(side * 1.5f, 0.35f, -4.7f), look, 20f, Size, 2.4f);
+        }
+
+        /// <summary>A picture of these renderers alone, on a transparent background. 'ink' = outline thickness.</summary>
+        static byte[] Snap(Renderer[] renderers, Vector3 from, Vector3 look, float view, int Size, float ink)
+        {
             var layers = new int[renderers.Length];
             for (int i = 0; i < renderers.Length; i++)
             {
@@ -67,17 +86,16 @@ namespace DawnOfPlay.HitMaster.EditorTools
             cam.backgroundColor = Color.clear;
             cam.cullingMask = 1 << Photo;
             cam.allowHDR = false;
-            cam.fieldOfView = 20f;
+            cam.fieldOfView = view;
             cam.enabled = false;
             go.AddComponent<UniversalAdditionalCameraData>().renderPostProcessing = false;
-            // chest up, from the side of the weapon and slightly below the eyes
-            float side = leftHanded ? 1f : -1f;
-            Vector3 look = fighter.transform.position + new Vector3(side * 0.2f, 1.08f, 0f);
-            cam.transform.position = look + new Vector3(side * 1.5f, 0.35f, -4.7f);
+            cam.transform.position = from;
             cam.transform.LookAt(look);
             var target = new RenderTexture(Size * 2, Size * 2, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
             cam.targetTexture = target;
+            Shader.SetGlobalFloat("_InkScale", ink);    // the heroes fill the picture, so their outlines have to grow with them
             cam.Render();
+            Shader.SetGlobalFloat("_InkScale", 0f);
             var small = RenderTexture.GetTemporary(Size, Size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             Graphics.Blit(target, small);
             RenderTexture.active = small;

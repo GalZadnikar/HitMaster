@@ -11,6 +11,8 @@ namespace DawnOfPlay.HitMaster
     public class VictoryScreen : MonoBehaviour
     {
         public GameObject root;
+        [Tooltip("The screen in the menu's style (HitMaster > Build Match Screens). Everything below is the old one.")]
+        public ResultView view;
         public Text title;
         public Text score;
         public Image playerPortrait, enemyPortrait;
@@ -53,6 +55,11 @@ namespace DawnOfPlay.HitMaster
         {
             if (root == null) return;
             root.SetActive(true);
+            if (view != null)
+            {
+                view.Show(playerWon, playerScore, enemyScore, stats, playerChampion, enemyChampion, teams, ranked, rankBefore, rankDelta, reward);
+                return;
+            }
             if (rank != null)
             {
                 if (ranked) rank.Animate(rankBefore, rankBefore + rankDelta);

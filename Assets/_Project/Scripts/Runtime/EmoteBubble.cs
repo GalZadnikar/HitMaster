@@ -7,6 +7,9 @@ namespace DawnOfPlay.HitMaster
     public class EmoteBubble : MonoBehaviour
     {
         public Text label;
+        public TMPro.TMP_Text text;
+        [Tooltip("The little arrow under the bubble.")]
+        public Graphic arrow;
         public Image icon;
         [Tooltip("Optional: plays animated emotes (they are shown without the bubble background).")]
         public EmoteSheetPlayer animated;
@@ -43,10 +46,20 @@ namespace DawnOfPlay.HitMaster
                 label.text = message.text;
                 label.enabled = !picture && !moving;
             }
+            if (text != null)
+            {
+                text.text = message.text;
+                text.enabled = !picture && !moving;
+            }
             if (background != null)
             {
-                background.color = message.mine ? mineColor : othersColor;
+                background.color = message.mine || message.from.team == Team.Player ? mineColor : othersColor;
                 background.enabled = !moving;
+                if (arrow != null)
+                {
+                    arrow.color = background.color;
+                    arrow.enabled = !moving;
+                }
             }
             gameObject.SetActive(true);
             if (animated != null)

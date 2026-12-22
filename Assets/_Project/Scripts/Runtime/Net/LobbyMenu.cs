@@ -122,8 +122,8 @@ namespace DawnOfPlay.HitMaster
                 hostStart.gameObject.SetActive(false);
             }
             joinButton.onClick.AddListener(OpenJoin);
-            hostCancel.onClick.AddListener(BackToMenu);
-            joinBack.onClick.AddListener(BackToMenu);
+            hostCancel.onClick.AddListener(() => ShowMenu(null));
+            joinBack.onClick.AddListener(() => ShowMenu(null));
             joinAddressButton.onClick.AddListener(JoinTypedAddress);
             SetUpOnlineUi();
             if (leaveButton != null) leaveButton.onClick.AddListener(BackToMenu);
@@ -145,6 +145,7 @@ namespace DawnOfPlay.HitMaster
                 net.Failed += OnFailed;
                 net.Ended += OnEnded;
                 net.LobbyChanged += OnLobbyChanged;
+                net.PartyReturned += ShowPartyMenu;
             }
             if (addressInput != null) addressInput.text = NetSession.LastHost;
             ShowMenu(null);
@@ -157,6 +158,7 @@ namespace DawnOfPlay.HitMaster
             net.Failed -= OnFailed;
             net.Ended -= OnEnded;
             net.LobbyChanged -= OnLobbyChanged;
+            net.PartyReturned -= ShowPartyMenu;
         }
 
         /// <summary>Adds the Wi-Fi / online switch to the host screen and lets the join box take online codes.</summary>
@@ -229,7 +231,24 @@ namespace DawnOfPlay.HitMaster
             Toast(message);
         }
 
-        public void BackToMenu() => ShowMenu(null);
+        /// <summary>Back to the main screen. A party stays together, unless the player walks out of a running match.</summary>
+        public void BackToMenu()
+        {
+            if (net != null && net.InLobby) ShowPartyMenu();
+            else if (net != null && net.FromParty && !match.MatchLive && !match.Starting) net.ReturnToParty();
+            else ShowMenu(null);
+        }
+
+        /// <summary>The main screen, without leaving the room or party.</summary>
+        void ShowPartyMenu()
+        {
+            if (victory != null) victory.Hide();
+            root.SetActive(true);
+            ShowPanel(menuPanel);
+            if (Arena.Instance != null && Arena.Instance.TryGetComponent<StageSelector>(out var stages)) stages.ShowPreview();
+            if (leaveButton != null) leaveButton.gameObject.SetActive(false);
+            Toast(null);
+        }
 
         bool FingerEnabled => PlayerPrefs.GetInt(TwinStickInput.FingerAimKey,0) == 1;
 
@@ -426,12 +445,8 @@ namespace DawnOfPlay.HitMaster
 
         void OnLobbyChanged()
         {
-            // a joined phone got into a 2v2 waiting room: show it on the host panel
-            if (net != null && !net.IsHost && net.InLobby && root.activeSelf && !hostPanel.activeSelf && !InviteOpen)
-            {
-                ShowPanel(hostPanel);
-                Toast(null);
-            }
+            // a joined phone got into a party: it waits on the main screen, next to its friends
+            if (net != null && !net.IsHost && net.InLobby && root.activeSelf && joinPanel.activeSelf) ShowPartyMenu();
             if (hostPanel.activeSelf) RefreshHostPanel();
         }
 

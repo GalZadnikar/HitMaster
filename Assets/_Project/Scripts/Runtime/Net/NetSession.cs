@@ -74,6 +74,28 @@ namespace DawnOfPlay.HitMaster
             SeatToBot,
             /// <summary>Quick chat: a fighter shows an emote or a phrase (catalogue index, see EmoteChat).</summary>
             Chat,
+            /// <summary>Party: a friend picked another hero (friend to host).</summary>
+            Hero,
+            /// <summary>Party: the host went back to the main screen after a match and everyone comes along.</summary>
+            ToParty,
+        }
+
+        /// <summary>One player of the party on the main screen.</summary>
+        public struct PartyMember
+        {
+            public string name;
+            public int champion;
+            public bool host, you;
+        }
+
+        /// <summary>One fighter of the running match, for the screens before and after it.</summary>
+        public struct SeatInfo
+        {
+            public string name;
+            public int champion;
+            public bool bot, you, myTeam;
+            /// <summary>This phone's fighter for the seat.</summary>
+            public Fighter fighter;
         }
 
         /// <summary>One fighter of the match: who plays it, on which team, as which champion.</summary>
@@ -145,6 +167,8 @@ namespace DawnOfPlay.HitMaster
         public event Action<string> Failed;
         /// <summary>A running session ended (reason for the player).</summary>
         public event Action<string> Ended;
+        /// <summary>Back from a match with the party still together: show the main screen.</summary>
+        public event Action PartyReturned;
         /// <summary>The 2v2 waiting room changed (someone joined or left; for a joined phone also: we got in).</summary>
         public event Action LobbyChanged;
 
@@ -161,6 +185,93 @@ namespace DawnOfPlay.HitMaster
         readonly List<Peer> _peers = new List<Peer>();
         readonly List<ulong> _targets = new List<ulong>();
         readonly List<string> _lobbyNames = new List<string>();
+        readonly List<PartyMember> _party = new List<PartyMember>();
+        static readonly List<PartyMember> NoParty = new List<PartyMember>();
+        bool _fromParty;
+
+        /// <summary>Everyone in the party, the host first. Empty when alone.</summary>
+        public IReadOnlyList<PartyMember> Party
+        {
+            get
+            {
+                if (IsHost && InLobby) FillHostParty();
+                return InLobby ? _party : NoParty;
+            }
+        }
+        /// <summary>At least two players are together on the main screen.</summary>
+        public bool InParty => InLobby && LobbyCount >= 2;
+        /// <summary>What the host wants to play: 2v2 (always with three or more), or a duel against each other.</summary>
+        public bool PartyCrew { get; private set; }
+        /// <summary>The running match was started by a party, which stays together afterwards.</summary>
+        public bool FromParty => _fromParty && InMatch;
+
+        void FillHostParty()
+        {
+            _party.Clear();
+            _party.Add(new PartyMember { name = DeviceName(), champion = Champions.Selected, host = true, you = true });
+            foreach (var p in _peers)
+                if (p.ready) _party.Add(new PartyMember { name = p.name, champion = p.champion });
+        }
+
+        /// <summary>Host: duel or crew battle, shown to everyone in the party.</summary>
+        public void SetPartyMode(bool crew)
+        {
+            PartyCrew = crew;
+            if (IsHost && InLobby) BroadcastLobby();
+        }
+
+        /// <summary>This player picked another hero while in a party.</summary>
+        public void SendMyHero()
+        {
+            if (!InLobby) return;
+            if (IsHost) { BroadcastLobby(); return; }
+            var w = Begin(Op.Hero);
+            w.WriteValueSafe((byte)Champions.Selected);
+            SendAll(w);
+        }
+
+        /// <summary>Host: starts what the party chose. Two players can duel; more always play 2v2.</summary>
+        public void HostStartParty()
+        {
+            if (!CanStart) return;
+            Teams = PartyCrew || LobbyCount > 2;
+            StartWithEveryone();
+        }
+
+        /// <summary>
+        /// After a match: back to the main screen with the party still together. The host takes everyone along;
+        /// a friend goes back alone and is picked up again by the next match.
+        /// </summary>
+        public void ReturnToParty()
+        {
+            if (!FromParty) return;
+            if (IsHost) SendAll(Begin(Op.ToParty));
+            BackToParty();
+        }
+
+        void BackToParty()
+        {
+            UnhookGame();
+            InMatch = false;
+            Teams = true;
+            _seats = new Seat[0];
+            _seatOf.Clear();
+            _shots.Clear();
+            _lobbyOpen = IsHost;
+            if (match != null) match.StopMatch();
+            PartyReturned?.Invoke();
+            if (IsHost) BroadcastLobby();
+            else SendMyHero();
+        }
+
+        /// <summary>Who plays in this match, blue team first (empty offline).</summary>
+        public List<SeatInfo> Seats()
+        {
+            var list = new List<SeatInfo>();
+            for (int i = 0; i < _seats.Length; i++)
+                list.Add(new SeatInfo { name = _seats[i].name, champion = _seats[i].champion, bot = _seats[i].bot, you = i == _mySeat, myTeam = _seats[i].color == MyColor, fighter = _seats[i].fighter });
+            return list;
+        }
         readonly Dictionary<Fighter, int> _seatOf = new Dictionary<Fighter, int>();
         readonly Dictionary<long, Projectile> _shots = new Dictionary<long, Projectile>();
         readonly List<Action> _unhook = new List<Action>();
@@ -237,8 +348,13 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Host, 2v2 waiting room: start the match with everyone who is connected (bots fill the rest).</summary>
         public void HostStartTeams()
         {
-            if (!CanStart) return;
+            if (CanStart) StartWithEveryone();
+        }
+
+        void StartWithEveryone()
+        {
             _lobbyOpen = false;
+            _fromParty = true;
             if (discovery != null) discovery.StopAll();
             // phones that connected but never said hello can't play: let them go
             for (int i = _peers.Count - 1; i >= 0; i--)
@@ -254,7 +370,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>After a match: play again with the same people. Anyone can ask; the host starts it.</summary>
         public void RequestRematch()
         {
-            if (!InMatch || match.MatchLive) return;
+            if (!InMatch || match.MatchLive || match.Starting) return;
             if (IsHost)
             {
                 HostStartMatch();
@@ -384,7 +500,8 @@ namespace DawnOfPlay.HitMaster
             Teams = false;
             IsOnline = GoingOnline = false;
             JoinCode = null;
-            _hosting = _connected = _joining = _helloSent = _lobbyOpen = false;
+            _hosting = _connected = _joining = _helloSent = _lobbyOpen = _fromParty = false;
+            _party.Clear();
             _peers.Clear();
             _lobbyNames.Clear();
             _seats = new Seat[0];
@@ -642,11 +759,23 @@ namespace DawnOfPlay.HitMaster
         void BroadcastLobby()
         {
             if (!IsHost || !Teams) return;
-            var names = HostLobbyNames();
-            var w = Begin(Op.Lobby);
-            w.WriteValueSafe((byte)names.Count);
-            foreach (var n in names) w.WriteValueSafe(n);
-            SendAll(w);
+            FillHostParty();
+            int place = 0;
+            foreach (var p in _peers)
+            {
+                if (!p.ready) continue;
+                place++;
+                var w = Begin(Op.Lobby);
+                w.WriteValueSafe((byte)_party.Count);
+                foreach (var m in _party)
+                {
+                    w.WriteValueSafe(m.name);
+                    w.WriteValueSafe((byte)m.champion);
+                }
+                w.WriteValueSafe((byte)place);
+                w.WriteValueSafe(PartyCrew || _party.Count > 2);
+                SendTo(w, p.id);
+            }
             LobbyChanged?.Invoke();
         }
 
@@ -1231,14 +1360,41 @@ namespace DawnOfPlay.HitMaster
                 {
                     r.ReadValueSafe(out byte count);
                     _lobbyNames.Clear();
+                    _party.Clear();
                     for (int i = 0; i < count; i++)
                     {
                         r.ReadValueSafe(out string name);
+                        r.ReadValueSafe(out byte champion);
                         _lobbyNames.Add(name);
+                        _party.Add(new PartyMember { name = name, champion = champion, host = i == 0 });
                     }
-                    if (IsHost) return;
+                    r.ReadValueSafe(out byte place);
+                    r.ReadValueSafe(out bool crew);
+                    if (place < _party.Count)
+                    {
+                        var me = _party[place];
+                        me.you = true;
+                        _party[place] = me;
+                    }
+                    if (IsHost || InMatch) return;
+                    PartyCrew = crew;
                     Teams = true;
+                    _fromParty = true;
                     LobbyChanged?.Invoke();
+                    return;
+                }
+                case Op.Hero:
+                {
+                    r.ReadValueSafe(out byte champion);
+                    var peer = IsHost ? _peers.Find(p => p.id == sender) : null;
+                    if (peer == null) return;
+                    peer.champion = champion;
+                    if (InLobby) BroadcastLobby();
+                    return;
+                }
+                case Op.ToParty:
+                {
+                    if (!IsHost && InMatch) BackToParty();
                     return;
                 }
                 case Op.MatchStart:
@@ -1286,7 +1442,7 @@ namespace DawnOfPlay.HitMaster
                     if (!IsHost) return;
                     var peer = _peers.Find(p => p.id == sender);
                     if (peer != null) peer.champion = champion;
-                    if (InMatch && !match.MatchLive) HostStartMatch();
+                    if (InMatch && !match.MatchLive && !match.Starting) HostStartMatch();
                     return;
                 }
                 case Op.ThrowStart:

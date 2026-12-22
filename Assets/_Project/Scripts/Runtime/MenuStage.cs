@@ -12,13 +12,17 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("Seconds the spot light takes to change colour.")]
         public float fade = 0.25f;
 
-        static readonly int TintId = Shader.PropertyToID("_Tint");
+        static readonly int TintId = Shader.PropertyToID("_Tint"), HallId = Shader.PropertyToID("_Hall");
+        /// <summary>The hero page has its own look: a sunburst in the hero's colour instead of the blue home stage.</summary>
+        public bool HeroPage { get; set; }
+        float _hall;
         MaterialPropertyBlock _block;
         Color _now, _target;
 
         void OnEnable()
         {
             _now = _target;
+            _hall = HeroPage ? 1f : 0f;
             Apply();
         }
 
@@ -49,7 +53,9 @@ namespace DawnOfPlay.HitMaster
 
         void Update()
         {
-            if (_now == _target) return;
+            float hall = HeroPage ? 1f : 0f;
+            if (_now == _target && _hall == hall) return;
+            _hall = Mathf.MoveTowards(_hall, hall, Time.unscaledDeltaTime / 0.16f);
             _now = Vector4.MoveTowards(_now, _target, Time.unscaledDeltaTime / Mathf.Max(0.01f, fade));
             Apply();
         }
@@ -58,6 +64,7 @@ namespace DawnOfPlay.HitMaster
         {
             if (_block == null) _block = new MaterialPropertyBlock();
             _block.SetColor(TintId, _now);
+            _block.SetFloat(HallId, _hall);
             if (wall != null) wall.SetPropertyBlock(_block);
             if (floor != null) floor.SetPropertyBlock(_block);
         }

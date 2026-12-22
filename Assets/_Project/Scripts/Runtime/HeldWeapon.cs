@@ -250,10 +250,25 @@ namespace DawnOfPlay.HitMaster
                 _model.transform.localScale = Vector3.one;
                 _model.transform.localRotation = Quaternion.identity;
                 _model.transform.localPosition = new Vector3(.38f, 0, .08f);
+                // the blade is painted on one side only; a mirrored copy paints the back, which the opponent's side shows
+                foreach (var mesh in _model.GetComponentsInChildren<MeshFilter>())
+                {
+                    var back = new GameObject("Back", typeof(MeshFilter), typeof(MeshRenderer));
+                    back.hideFlags = gameObject.hideFlags;
+                    back.transform.SetParent(mesh.transform, false);
+                    back.transform.localScale = new Vector3(1f, -1f, 1f);
+                    back.GetComponent<MeshFilter>().sharedMesh = mesh.sharedMesh;
+                    var from = mesh.GetComponent<MeshRenderer>();
+                    var to = back.GetComponent<MeshRenderer>();
+                    to.sharedMaterials = from.sharedMaterials;
+                    to.shadowCastingMode = from.shadowCastingMode;
+                }
             }
             else if (_kind == ShotKind.Lob || _kind == ShotKind.Boomerang)
             {
                 _model = Part(_kind == ShotKind.Lob ? "Bombo" : "Boomer", _holder, Resources.Load<Material>("HeroDesign/Matte"));
+                var fuse = _kind == ShotKind.Lob ? Resources.Load<GameObject>("HeroDesign/Fuse") : null;
+                if (fuse != null) Instantiate(fuse, _model.transform, false).transform.localPosition = new Vector3(.125f, .4f, 0f);
             }
             else
             {

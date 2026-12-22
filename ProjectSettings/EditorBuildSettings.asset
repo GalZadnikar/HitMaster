@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/_Project/Scenes/Opening.unity
+    guid: b10db24641d804a36b0a59365be8da5d
+  - enabled: 1
     path: Assets/_Project/Scenes/Breakwater.unity
     guid: da6e1c4d7f72d4c9e9fae86c7409f442
   m_configObjects:

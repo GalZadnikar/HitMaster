@@ -122,6 +122,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 EditorUtility.SetDirty(mesh);
                 AssetDatabase.SaveAssetIfDirty(mesh);
             }
+            InkEveryPart();
             foreach (var r in Originals().Where(x => x.name.StartsWith("MainBody")))
             {
                 var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(Root + r.name + ".asset");
@@ -131,6 +132,39 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 AddGrip(mesh, r.bones, CupShape);
                 EditorUtility.SetDirty(mesh);
                 AssetDatabase.SaveAssetIfDirty(mesh);
+            }
+        }
+
+        /// <summary>
+        /// Smooth outline directions for every part of the roster (hats, eyes, tails...), kept in our own copies of the
+        /// meshes, and the outline switched to them on the character materials.
+        /// </summary>
+        static void InkEveryPart()
+        {
+            var roster = Object.FindFirstObjectByType<Champions>(FindObjectsInactive.Include);
+            if (!roster) return;
+            var worn = new System.Collections.Generic.HashSet<string>(roster.list.SelectMany(d => d.lookParts));
+            foreach (var r in Originals().Where(x => worn.Contains(x.name)))
+            {
+                var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(Root + r.name + ".asset");
+                if (!mesh)
+                {
+                    mesh = Object.Instantiate(r.sharedMesh);
+                    mesh.name = r.name;
+                    AssetDatabase.CreateAsset(mesh, Root + r.name + ".asset");
+                }
+                WeldNormals(mesh);
+                EditorUtility.SetDirty(mesh);
+                AssetDatabase.SaveAssetIfDirty(mesh);
+            }
+            const string art = "Assets/_Project/Art/Breakwater/";
+            foreach (string name in new[] { "Azure Body", "Azure Details", "Flare Body", "Flare Details", "LeagueUI/Headgear" })
+            {
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(art + name + ".mat");
+                if (!mat) continue;
+                mat.SetFloat("_SmoothHull", 1);
+                EditorUtility.SetDirty(mat);
+                AssetDatabase.SaveAssetIfDirty(mat);
             }
         }
 

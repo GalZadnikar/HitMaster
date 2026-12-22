@@ -142,7 +142,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 using(var scope=new PrefabUtility.EditPrefabContentsScope(ChampDir+"/"+name+".prefab"))
                 {
                     if(name.EndsWith("Patch")) StylePatch(scope.prefabContentsRoot,name.Contains("Frost"));
-                    else StyleShot(scope.prefabContentsRoot,name.Contains("Frost"));
+                    else DressShot(scope.prefabContentsRoot,name);
                 }
             }
             foreach(string id in AssetDatabase.FindAssets("t:Material",new[]{LeaguePath.TrimEnd('/')}))

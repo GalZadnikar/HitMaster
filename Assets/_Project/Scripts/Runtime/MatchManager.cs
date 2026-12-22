@@ -33,6 +33,8 @@ namespace DawnOfPlay.HitMaster
         public Transform playerSpawn;
         public Transform enemySpawn;
         public Text bannerText;
+        [Tooltip("FIGHT!, K.O.!... in the menu's lettering. Used instead of the text above when set.")]
+        public TMPro.TMP_Text banner;
         [Tooltip("Spawns traps and bonus boxes; optional.")]
         public ArenaDirector director;
         [Tooltip("Old setting, no longer used.")]
@@ -72,6 +74,8 @@ namespace DawnOfPlay.HitMaster
         public MatchStats stats;
         public VictoryScreen victory;
         public RespawnPicker respawnPicker;
+        [Tooltip("Loading and countdown before the fight. Without it a match starts at once.")]
+        public MatchIntro intro;
 
         public MatchMode Mode { get; private set; } = MatchMode.None;
         public bool InMatch => Mode != MatchMode.None;
@@ -79,6 +83,8 @@ namespace DawnOfPlay.HitMaster
         public bool Teams { get; private set; }
         /// <summary>True from FIGHT! until the deciding K.O.</summary>
         public bool MatchLive { get; private set; }
+        /// <summary>The players are loading or the countdown runs: everyone stands still.</summary>
+        public bool Starting { get; private set; }
         public int MatchId { get; private set; }
         public int PlayerScore => _playerScore;
         public int EnemyScore => _enemyScore;
@@ -122,7 +128,7 @@ namespace DawnOfPlay.HitMaster
         {
             player.opponent = enemy;
             enemy.opponent = player;
-            if (bannerText != null) bannerText.gameObject.SetActive(false);
+            if (Banner != null) Banner.gameObject.SetActive(false);
             if (Champions.Count > 0)
             {
                 player.SetChampion(Champions.Selected);
@@ -206,8 +212,35 @@ namespace DawnOfPlay.HitMaster
             if (GameFeel.Instance) GameFeel.Instance.ClearStreak();
             if (stats != null) stats.ResetAll();
             if (enemyAI != null && bots) enemyAI.ResetTimers();
-            if (director != null && mode != MatchMode.Client) director.BeginRound();
+            MatchLive = false;
+            Starting = intro != null && intro.isActiveAndEnabled;
+            if (Starting) StartCoroutine(OpeningRoutine());
+            else BeginFight();
+        }
 
+        /// <summary>Holds everyone while the intro runs. It takes the same time on every phone, so they all start together.</summary>
+        IEnumerator OpeningRoutine()
+        {
+            bool done = false;
+            SetGameUi(false);
+            StartCoroutine(intro.Play(() => SetGameUi(true), () => done = true));
+            while (!done)
+            {
+                foreach (var f in Fighter.All) f.controlLocked = true;
+                yield return null;
+            }
+            foreach (var f in Fighter.All)
+            {
+                f.controlLocked = false;
+                if (f.TryGetComponent<EnemyAI>(out var ai) && ai.enabled) ai.ResetTimers();
+            }
+            Starting = false;
+            BeginFight();
+        }
+
+        void BeginFight()
+        {
+            if (director != null && Mode != MatchMode.Client) director.BeginRound();
             MatchLive = true;
             ShowBanner("FIGHT!", Color.white, 0.9f);
         }
@@ -219,6 +252,8 @@ namespace DawnOfPlay.HitMaster
             Ranked = false;
             StopAllCoroutines();
             _banner = null;
+            Starting = false;
+            if (intro != null) intro.Hide();
             if (court) court.Close(this);
             Mode = MatchMode.None;
             Teams = false;
@@ -232,7 +267,7 @@ namespace DawnOfPlay.HitMaster
             ResetFighters();
             ResetUltis();
             player.controlLocked = enemy.controlLocked = true;
-            if (bannerText != null) bannerText.gameObject.SetActive(false);
+            if (Banner != null) Banner.gameObject.SetActive(false);
             if (victory != null) victory.Hide();
             if (respawnPicker != null) respawnPicker.Hide();
             SetGameUi(false);
@@ -362,7 +397,7 @@ namespace DawnOfPlay.HitMaster
             f.extraWindup = botExtraWindup;
             if (f.TryGetComponent<EnemyAI>(out var ai))
             {
-                ai.enabled = MatchLive;
+                ai.enabled = MatchLive || Starting;
                 ai.ResetTimers();
             }
             if (MatchLive && !f.IsAlive) StartCoroutine(RespawnRoutine(f));
@@ -469,18 +504,22 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
+        Graphic Banner => banner != null ? banner : (Graphic)bannerText;
+
         void ShowBanner(string text, Color color, float duration)
         {
-            if (bannerText == null) return;
+            if (Banner == null) return;
             if (_banner != null) StopCoroutine(_banner);
             _banner = StartCoroutine(BannerRoutine(text, color, duration));
         }
 
         IEnumerator BannerRoutine(string text, Color color, float duration)
         {
-            bannerText.text = text;
-            bannerText.gameObject.SetActive(true);
-            var rt = bannerText.rectTransform;
+            var shown = Banner;
+            if (banner != null) banner.text = text;
+            else bannerText.text = text;
+            shown.gameObject.SetActive(true);
+            var rt = shown.rectTransform;
             float t = 0f;
             while (t < duration)
             {
@@ -490,10 +529,10 @@ namespace DawnOfPlay.HitMaster
                 float pop = n < 0.12f ? Mathf.Lerp(2.2f, 0.9f, n / 0.12f) : n < 0.2f ? Mathf.Lerp(0.9f, 1f, (n - 0.12f) / 0.08f) : 1f;
                 rt.localScale = Vector3.one * pop;
                 color.a = n < 0.75f ? 1f : 1f - (n - 0.75f) / 0.25f;
-                bannerText.color = color;
+                shown.color = color;
                 yield return null;
             }
-            bannerText.gameObject.SetActive(false);
+            shown.gameObject.SetActive(false);
             _banner = null;
         }
     }

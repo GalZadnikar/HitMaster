@@ -26,6 +26,8 @@ namespace DawnOfPlay.HitMaster
     {
         public string displayName = "Champion";
         public Sprite portrait;
+        [Tooltip("Bigger picture with the weapon in hand, for the roster and the screens around a match.")]
+        public Sprite cardArt;
         public Sprite specialIcon;
         public AnimatorOverrideController animations;
         public string shotHint;

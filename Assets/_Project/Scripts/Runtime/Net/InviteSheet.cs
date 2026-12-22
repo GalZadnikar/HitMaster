@@ -5,46 +5,45 @@ using UnityEngine.UI;
 namespace DawnOfPlay.HitMaster
 {
     /// <summary>
-    /// "Play with a friend" on the main menu. Opening it makes an online room and shows its code to copy or share;
-    /// a 1v1 starts by itself when the friend joins, a 2v2 when the host presses START. A code from a friend can be
-    /// typed in below. Built by HitMaster > Build Main Menu; its parts are found by name.
+    /// "Play with friends" on the main menu. Opening it makes an online room and shows its code to copy or share.
+    /// The room stays open after the sheet is closed; friends who join appear next to the player's hero on the main
+    /// screen, and the host starts from there with PLAY. A friend's code can be typed in below, and on the same Wi-Fi
+    /// games are found without a code. Built by HitMaster > Build Main Menu; its parts are found by name.
     /// </summary>
     public class InviteSheet : MonoBehaviour
     {
         public LobbyMenu lobby;
-        public Color on = Color.white, off = new Color(0.55f, 0.62f, 0.8f, 1f);
 
-        const int Letters = 6;
+        const int Letters = 6, Found = 2;
         /// <summary>Unity Relay closes a room whose host is alone and silent for 60 seconds (another app is open).</summary>
         const float AwayLimit = 50f;
 
-        bool _teams, _joining, _joinFailed;
+        bool _wifi, _joining, _joinFailed;
         string _error, _note, _copied;
         float _paint;
         System.DateTime _pausedAt;
+        TMP_InputField _input;
 
         NetSession Net => lobby != null ? lobby.net : null;
-        bool Hosting => Net != null && Net.IsHost && (Net.IsOnline || Net.GoingOnline);
+        bool Hosting => Net != null && Net.IsHost && (Net.GoingOnline || Net.InLobby);
         bool Joined => Net != null && !Net.IsHost && Net.InLobby;
-        bool CodeReady => Hosting && !Net.GoingOnline && !string.IsNullOrEmpty(Net.JoinCode);
+        bool CodeReady => Hosting && Net.IsOnline && !Net.GoingOnline && !string.IsNullOrEmpty(Net.JoinCode);
 
         Transform T(string path) => transform.Find("Panel/" + path);
         void Txt(string path, string value) { var t = T(path); if (t && t.TryGetComponent<TMP_Text>(out var text) && text.text != value) text.text = value; }
         void Show(string path, bool show) { var t = T(path); if (t && t.gameObject.activeSelf != show) t.gameObject.SetActive(show); }
         void Click(string path, UnityEngine.Events.UnityAction action) { var t = T(path); if (t && t.TryGetComponent<Button>(out var b)) b.onClick.AddListener(action); }
 
-        TMP_InputField _input;
-
         void Awake()
         {
-            Click("F0", () => SetTeams(false));
-            Click("F1", () => SetTeams(true));
+            Click("F0", () => SetWifi(false));
+            Click("F1", () => SetWifi(true));
             Click("Room/Copy", Copy);
             Click("Room/Share", Share);
-            Click("Room/Start", () => lobby.StartTeamMatch());
             Click("Room/Again", CreateRoom);
+            Click("Join/Leave", LeaveParty);
             Click("Join/Go", Join);
-            Click("Nearby", () => { Close(); lobby.OpenJoin(); });
+            for (int i = 0; i < Found; i++) { int index = i; Click("Join/G" + i, () => JoinFound(index)); }
             Click("Close", Close);
             var dim = transform.Find("Dim");
             if (dim && dim.TryGetComponent<Button>(out var outside)) outside.onClick.AddListener(Close);
@@ -57,16 +56,19 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
-        public void Open(bool teams)
+        public void Open()
         {
-            _teams = teams;
             gameObject.SetActive(true);
-            CreateRoom();
+            if (Net != null && (Net.InLobby || Net.GoingOnline)) _wifi = !Net.IsOnline;
+            else if (_wifi) Net?.StartBrowsing();
+            else CreateRoom();
+            Paint();
         }
 
+        /// <summary>Closes the sheet. An open room stays open, so friends can still use its code.</summary>
         public void Close()
         {
-            if (Net != null && !Net.InMatch) Net.Leave();
+            if (Net != null && !Net.InLobby && !Net.GoingOnline && !Net.InMatch) Net.Leave();
             gameObject.SetActive(false);
         }
 
@@ -77,7 +79,7 @@ namespace DawnOfPlay.HitMaster
             if (Net == null) return;
             Net.Failed += OnProblem;
             Net.Ended += OnProblem;
-            Net.LobbyChanged += Paint;
+            Net.LobbyChanged += OnLobby;
         }
 
         void OnDisable()
@@ -85,7 +87,14 @@ namespace DawnOfPlay.HitMaster
             if (Net == null) return;
             Net.Failed -= OnProblem;
             Net.Ended -= OnProblem;
-            Net.LobbyChanged -= Paint;
+            Net.LobbyChanged -= OnLobby;
+        }
+
+        /// <summary>Somebody came in, here or at the friend's: show everyone together on the main screen.</summary>
+        void OnLobby()
+        {
+            if (Net.InParty) gameObject.SetActive(false);
+            else Paint();
         }
 
         void CreateRoom()
@@ -93,16 +102,28 @@ namespace DawnOfPlay.HitMaster
             if (Net == null) return;
             _error = _note = _copied = null;
             _joining = _joinFailed = false;
-            lobby.SetTeams(_teams);
-            Net.HostOnline(_teams);
+            if (_wifi) Net.Host(true);
+            else Net.HostOnline(true);
             Paint();
         }
 
-        void SetTeams(bool teams)
+        void SetWifi(bool wifi)
         {
-            if (_teams == teams && Hosting) return;
-            _teams = teams;
-            CreateRoom();
+            if (_wifi == wifi || Net == null || Net.InParty) return;
+            _wifi = wifi;
+            _error = null;
+            _joinFailed = false;
+            Net.Leave();
+            if (wifi) Net.StartBrowsing();
+            else CreateRoom();
+            Paint();
+        }
+
+        void LeaveParty()
+        {
+            Net?.Leave();
+            gameObject.SetActive(false);
+            lobby.BackToMenu();
         }
 
         void Join()
@@ -116,10 +137,21 @@ namespace DawnOfPlay.HitMaster
                 Paint();
                 return;
             }
+            StartJoining(code);
+        }
+
+        void JoinFound(int index)
+        {
+            var list = Net != null && Net.discovery != null ? Net.discovery.Found : null;
+            if (list != null && index < list.Count) StartJoining(list[index].address);
+        }
+
+        void StartJoining(string address)
+        {
             _error = _note = null;
             _joining = true;
             _joinFailed = false;
-            Net.Join(code);
+            Net.Join(address);
             Paint();
         }
 
@@ -133,6 +165,7 @@ namespace DawnOfPlay.HitMaster
             reason = reason.Replace("\n", " ");
             int tag = reason.IndexOf('<');
             _error = tag > 0 ? reason.Substring(0, tag).Trim() : reason;
+            if (_wifi && Net != null) Net.StartBrowsing();
             Paint();
         }
 
@@ -169,43 +202,75 @@ namespace DawnOfPlay.HitMaster
         void Paint()
         {
             if (!isActiveAndEnabled || Net == null) return;
-            bool ready = CodeReady, joined = Joined, closed = !Hosting && !_joining && !joined, failed = closed && _error != null && !_joinFailed;
-            Tint("F0", !_teams);
-            Tint("F1", _teams);
-            Show("F0/On", !_teams);
-            Show("F1/On", _teams);
+            bool party = Net.InParty, joined = Joined, ready = CodeReady;
+            bool closed = !Hosting && !_joining && !joined, failed = closed && _error != null && !_joinFailed;
+            Show("F1", WebPlatform.LanAvailable);
+            Show("F0/On", !_wifi);
+            Show("F1/On", _wifi);
 
+            // ---- who is in
+            var members = Net.Party;
+            for (int i = 0; i < NetSession.MaxTeamPlayers; i++)
+            {
+                bool on = i < members.Count || i == 0;
+                int hero = i < members.Count ? members[i].champion : Champions.Selected;
+                Show("Party/P" + i + "/Face", on);
+                Show("Party/P" + i + "/Plus", !on);
+                var face = T("Party/P" + i + "/Face");
+                if (on && face && face.TryGetComponent<Image>(out var image)) image.sprite = Champions.Get(hero)?.portrait;
+                Txt("Party/P" + i + "/Name", i < members.Count ? (members[i].you ? "YOU" : Short(members[i].name)) : i == 0 ? "YOU" : "");
+            }
+
+            // ---- the room
             string code = ready ? Net.JoinCode : "";
             int dots = 1 + (int)(Time.unscaledTime * 3f) % 3;
             for (int i = 0; i < Letters; i++)
+            {
+                Show("Room/L" + i, !_wifi);
                 Txt("Room/L" + i + "/Letter", i < code.Length ? code[i].ToString() : closed || joined ? "-" : i < dots * 2 ? "." : "");
-
-            bool teamRoom = joined || (ready && _teams);
-            int count = teamRoom ? Mathf.Max(1, Net.LobbyCount) : 1;
-            Txt("Room/Title", joined ? "YOU'RE IN" : "SEND THIS CODE TO A FRIEND");
+            }
+            var addresses = _wifi && Hosting ? LanDiscovery.LocalAddresses() : null;
+            Show("Room/Address", _wifi);
+            Txt("Room/Address", addresses == null ? "ROOM CLOSED" : addresses.Count > 0 ? addresses[0] : "NO WI-FI FOUND");
+            Txt("Room/Title", joined ? "YOU'RE IN" : _wifi ? "YOUR ROOM ON THIS WI-FI" : "SEND THIS CODE TO FRIENDS");
             Txt("Room/Status", failed ? "<color=#FF9C8A>" + _error + "</color>"
-                : closed ? "Make a new room to invite someone"
+                : closed ? (_wifi ? "Open a room and it shows up on your friends' phones" : "Make a new room to invite someone")
                 : _joining && !joined ? "Joining your friend's game..."
-                : joined ? "PLAYERS " + count + " / " + NetSession.MaxTeamPlayers + "   Waiting for the host to start..."
+                : joined ? "Waiting for the host to start..."
+                : _wifi ? "Friends on this Wi-Fi see your room in this same window"
                 : !ready ? "Making a room..."
                 : _note != null ? "<color=#FFD63A>" + _note + "</color>"
-                : teamRoom ? "PLAYERS " + count + " / " + NetSession.MaxTeamPlayers + (count < 2 ? "   Waiting for friends..." : "   Bots fill the empty seats")
-                : "Waiting for your friend... The duel starts when they join");
-            bool share = ShareSheet.Available && ready;
-            Show("Room/Share", share);
+                : "You can close this window, the room stays open");
+            Show("Room/Share", ShareSheet.Available && ready);
             Show("Room/Copy", ready);
             Show("Room/Again", closed);
-            Txt("Room/Again/Label", failed ? "TRY AGAIN" : "NEW ROOM");
-            Show("Room/Start", ready && _teams && Net.CanStart);
+            Txt("Room/Again/Label", failed ? "TRY AGAIN" : _wifi ? "OPEN ROOM" : "NEW ROOM");
+            var copy = T("Room/Copy") as RectTransform;
+            if (copy) copy.anchoredPosition = new Vector2(ShareSheet.Available ? -222f : 0f, copy.anchoredPosition.y);
             Txt("Room/Copy/Label", _copied != null && _copied == code ? "COPIED!" : "COPY CODE");
-            Txt("Join/Error", _joinFailed && _error != null ? _error : "");
-            Show("Nearby", WebPlatform.LanAvailable);
+
+            // ---- a friend's room
+            var found = _wifi && Net.discovery != null ? Net.discovery.Found : null;
+            int games = found != null ? found.Count : 0;
+            bool together = party || joined;
+            Show("Join/Leave", together);
+            Show("Join/Field", !_wifi && !together);
+            Show("Join/Go", !_wifi && !together);
+            Show("Keep", !_wifi);
+            for (int i = 0; i < Found; i++)
+            {
+                Show("Join/G" + i, _wifi && !together && i < games);
+                if (_wifi && i < games) Txt("Join/G" + i + "/Label", "JOIN  " + Short(found[i].name));
+            }
+            Txt("Join/Title", together ? "YOU ARE TOGETHER" : _wifi ? "ROOMS NEARBY" : "GOT A CODE?");
+            Txt("Join/Error", together ? "<color=#C9DCFF>" + (joined ? "The host starts the match" : "Close this window and press PLAY") + "</color>" : _joinFailed && _error != null ? _error
+                : _wifi && games == 0 ? "<color=#C9DCFF>" + (Hosting ? "Your own room is open" : "Looking for rooms on this Wi-Fi...") + "</color>" : "");
         }
 
-        void Tint(string path, bool selected)
+        static string Short(string name)
         {
-            var t = T(path);
-            if (t && t.TryGetComponent<Graphic>(out var g)) g.color = selected ? on : off;
+            name = (name ?? "").ToUpperInvariant();
+            return name.Length > 11 ? name.Substring(0, 10).TrimEnd() + "." : name;
         }
     }
 }

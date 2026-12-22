@@ -21,6 +21,8 @@ namespace DawnOfPlay.HitMaster
         public ParticleSystem sparkles;
         [Tooltip("Optional: renderers that take the thrower's team colour.")]
         public Renderer[] tintRenderers;
+        [Tooltip("Effect in this shot's own colours, shown where it hits, breaks or splits (on top of the common hit effect).")]
+        public GameObject impactVfx;
         [Tooltip("The trail takes the thrower's team colour.")]
         public bool tintTrail;
 
@@ -128,6 +130,13 @@ namespace DawnOfPlay.HitMaster
                 {
                     radius *= powerScale;
                     if (spinVisual != null) spinVisual.localScale *= powerScale;
+                    foreach (var ribbon in GetComponentsInChildren<TrailRenderer>()) ribbon.widthMultiplier *= powerScale;
+                }
+                else
+                {
+                    // a stronger fireball, snowball or bolt looks the part (its reach is the same)
+                    if (spinVisual != null) spinVisual.localScale *= 1.3f;
+                    if (trail != null) trail.widthMultiplier *= 1.4f;
                 }
             }
 
@@ -367,8 +376,16 @@ namespace DawnOfPlay.HitMaster
 
         // ------------------------------------------------------------------ hits
 
+        void Impact(Vector3 point)
+        {
+            if (impactVfx == null || GameFeel.Instance == null) return;
+            var fx = GameFeel.Instance.Spawn(impactVfx, point, Quaternion.identity, Color.white);
+            if (Power && fx != null) fx.transform.localScale *= 1.35f;
+        }
+
         void HitFighter(Fighter victim, Vector3 point, Vector3 direction)
         {
+            Impact(point);
             // tell the thrower's phone first, so the hit arrives before anything it causes
             if (NetGame.Online)
                 NetGame.Session.OnLocalHit(Owner, NetId, victim, Damage, direction, Mathf.Max(0f, victim.Health - Damage), false);
@@ -378,6 +395,7 @@ namespace DawnOfPlay.HitMaster
 
         void DamageBox(BonusBox box, Vector3 point)
         {
+            Impact(point);
             if (NetGame.Online)
             {
                 // both phones show the impact; only the thrower's phone reports the damage (to the host)
@@ -394,6 +412,7 @@ namespace DawnOfPlay.HitMaster
         public void ConfirmHit(Fighter victim)
         {
             if (_done) return;
+            Impact(kind == ShotKind.Boomerang || kind == ShotKind.Lob ? victim.transform.position + Vector3.up : transform.position);
             bool keepsFlying = kind == ShotKind.Boomerang;
             bool lob = kind == ShotKind.Lob;
             if (GameFeel.Instance != null)
@@ -475,6 +494,7 @@ namespace DawnOfPlay.HitMaster
         {
             if (_done) return;
             transform.position = point;
+            Impact(point);
             if (GameFeel.Instance != null) GameFeel.Instance.PlaySplit(point, Owner.team);
             Owner.SpawnSplitChildren(this, point, Power);
             Despawn();
@@ -485,6 +505,7 @@ namespace DawnOfPlay.HitMaster
         {
             if (_done) return;
             transform.position = position;
+            Impact(position);
             if (GameFeel.Instance != null && Owner != null) GameFeel.Instance.PlaySplit(position, Owner.team);
             Despawn();
         }
@@ -579,6 +600,7 @@ namespace DawnOfPlay.HitMaster
             {
                 bool water = Arena.Instance != null && Arena.Instance.IsOverWater(transform.position);
                 GameFeel.Instance.PlayMiss(transform.position, water);
+                if (!water) Impact(transform.position);
             }
             ImpactPatch(transform.position);
             Despawn();
@@ -591,17 +613,17 @@ namespace DawnOfPlay.HitMaster
             if (Owner != null) Owner.OnShotGone(this);
             if (groundMarker != null) Destroy(groundMarker.gameObject);
 
-            // let the trail and sparkles fade out on their own instead of popping
-            if (trail != null)
+            // let the trails and sparkles fade out on their own instead of popping
+            foreach (var ribbon in GetComponentsInChildren<TrailRenderer>())
             {
-                trail.transform.SetParent(transform.parent, true);
-                trail.autodestruct = true;
+                ribbon.transform.SetParent(transform.parent, true);
+                ribbon.autodestruct = true;
             }
-            if (sparkles != null)
+            foreach (var bits in GetComponentsInChildren<ParticleSystem>())
             {
-                sparkles.transform.SetParent(transform.parent, true);
-                sparkles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-                Destroy(sparkles.gameObject, 1f);
+                bits.transform.SetParent(transform.parent, true);
+                bits.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                Destroy(bits.gameObject, 1f);
             }
             Destroy(gameObject);
         }

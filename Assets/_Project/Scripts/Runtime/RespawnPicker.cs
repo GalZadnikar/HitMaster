@@ -10,6 +10,8 @@ namespace DawnOfPlay.HitMaster
     public class RespawnPicker : MonoBehaviour
     {
         public GameObject root;
+        [Tooltip("The picker in the menu's style (HitMaster > Build Match Screens). The fields below are the old one's.")]
+        public KnockoutView view;
         public Text countdown;
         public Text description;
         [Tooltip("One per champion, in roster order.")]
@@ -40,6 +42,7 @@ namespace DawnOfPlay.HitMaster
             _duration = Mathf.Max(.01f, seconds);
             _until = Time.unscaledTime + seconds;
             if (root != null) root.SetActive(true);
+            if (view != null) view.Show(seconds, current, Pick);
             Refresh();
         }
 

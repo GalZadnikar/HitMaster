@@ -29,9 +29,11 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Align: 0
     - _EmblemSize: 0.86
     - _Glow: 0.4
     - _Kind: 1
+    - _Long: 1
     - _Speed: 1
     m_Colors:
     - _Bright: {r: 0.65882355, g: 0.91764706, b: 1, a: 1}

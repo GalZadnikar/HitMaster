@@ -13,6 +13,8 @@ Shader "HitMaster/Hand Spell" {
         _Hot ("Hottest", Color) = (1,.98,.8,1)
         _Glow ("Glow around it", Range(0,1)) = .4
         _Speed ("Speed", Range(0,3)) = 1
+        [Toggle] _Align ("In flight: flames point away from the object's forward", Float) = 0
+        _Long ("In flight: length of the flames", Range(1,3)) = 1
     }
     SubShader {
         Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent" "RenderType"="Transparent" "DisableBatching"="True" }
@@ -29,7 +31,7 @@ Shader "HitMaster/Hand Spell" {
             SAMPLER(sampler_Emblem);
             CBUFFER_START(UnityPerMaterial)
                 half4 _Ink, _Deep, _Main, _Bright, _Hot;
-                float _Kind, _EmblemSize, _Glow, _Speed;
+                float _Kind, _EmblemSize, _Glow, _Speed, _Align, _Long;
             CBUFFER_END
 
             struct Varyings { float4 positionCS:SV_POSITION; float2 q:TEXCOORD0; };
@@ -38,9 +40,17 @@ Shader "HitMaster/Hand Spell" {
                 Varyings o;
                 float size = length(float3(UNITY_MATRIX_M._m00, UNITY_MATRIX_M._m10, UNITY_MATRIX_M._m20));
                 float3 view = TransformWorldToView(TransformObjectToWorld(float3(0,0,0)));
-                view.xy += p.xy * size;
-                o.positionCS = TransformWViewToHClip(view);
                 o.q = p.xy * 2;
+                if (_Align > .5) {
+                    // the ball stays on the object; "up" of the picture points back along the path
+                    o.q.y = (p.y + .5) * 2 * _Long - 1;
+                    float2 back = -mul((float3x3)UNITY_MATRIX_V, float3(UNITY_MATRIX_M._m02, UNITY_MATRIX_M._m12, UNITY_MATRIX_M._m22)).xy;
+                    back = dot(back, back) > 1e-6 ? normalize(back) : float2(0, 1);
+                    float2 c = o.q - (_Kind < .5 ? float2(0, -.42) : float2(0, 0));
+                    view.xy += (float2(back.y, -back.x) * c.x + back * c.y) * size * .5;
+                }
+                else view.xy += p.xy * size;
+                o.positionCS = TransformWViewToHClip(view);
                 return o;
             }
 
@@ -58,11 +68,12 @@ Shader "HitMaster/Hand Spell" {
                 const float2 c = float2(0, -.42);
                 const float R = .43;
                 float2 p = q - c;
-                float h = saturate(p.y / 1.3);
+                float L = _Align > .5 ? _Long : 1;
+                float h = saturate(p.y / (1.3 * L));
                 // the flames: wider than the ball, licking up in separate tongues
                 float2 s = p;
                 s.x += (Fbm(float2(p.x * 2.1 + 9, p.y * 1.6 - t * 2.1)) - .5) * 1.05 * h;
-                float top = .6 + .74 * Fbm(float2(s.x * 4.2 + 3, p.y * .7 - t * 1.35));
+                float top = (.6 + .74 * Fbm(float2(s.x * 4.2 + 3, p.y * .7 - t * 1.35))) * L;
                 float wide = R * 1.3 * pow(saturate(1 - h * .8), .8);
                 float f = 1 - length(float2(s.x / wide, p.y > 0 ? p.y / top : p.y / (R * 1.24)));
                 half4 col = half4(_Ink.rgb, 1) * Cut(0, f);

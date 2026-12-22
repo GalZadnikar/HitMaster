@@ -12,6 +12,8 @@ Shader "HitMaster/Menu Stage" {
         _Tint ("Spot light (hero colour)", Color) = (1,.6,.2,1)
         _Hero ("Hero position", Vector) = (0,0,-5.9,0)
         _Pattern ("Pattern strength", Range(0,.3)) = .07
+        _Calm ("Hero page: how muted the colour is", Range(0,1)) = .55
+        _Hall ("Hero page look (0 = home, 1 = sunburst in the hero's colour)", Range(0,1)) = 0
     }
     SubShader {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry" }
@@ -21,7 +23,6 @@ Shader "HitMaster/Menu Stage" {
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             TEXTURE2D(_IconA); SAMPLER(sampler_IconA);
@@ -29,7 +30,7 @@ Shader "HitMaster/Menu Stage" {
             CBUFFER_START(UnityPerMaterial)
                 half4 _Top, _Mid, _Low, _Near, _Tint;
                 float4 _Hero;
-                float _Floor, _Pattern;
+                float _Floor, _Pattern, _Hall, _Calm;
             CBUFFER_END
             struct Varyings { float4 positionCS:SV_POSITION; float3 world:TEXCOORD0; };
 
@@ -38,6 +39,19 @@ Shader "HitMaster/Menu Stage" {
                 o.world = TransformObjectToWorld(p);
                 o.positionCS = TransformWorldToHClip(o.world);
                 return o;
+            }
+
+            // the hero page: bright behind the hero, dark at the edges, all in the hero's own colour like its roster card
+            // muted towards slate blue, so the hero and the buttons keep the strongest colours on the screen
+            half3 HallTint() {
+                half3 tint = lerp(_Tint.rgb, dot(_Tint.rgb, half3(.3, .5, .2)), _Calm * .45);
+                return lerp(tint, half3(.085, .13, .33), _Calm * .62) * (1 - _Calm * .22);
+            }
+            half3 Hall(float2 d) {
+                half3 tint = HallTint(), dark = lerp(tint * .35, half3(.012, .012, .06), .45), light = lerp(tint, 1, .2);
+                float r = length(d);
+                half3 col = lerp(light, tint, smoothstep(.2, 2.6, r));
+                return lerp(col, dark, smoothstep(1.5, 6.4, r));
             }
 
             half4 Frag(Varyings i):SV_Target {
@@ -66,17 +80,38 @@ Shader "HitMaster/Menu Stage" {
                         : SAMPLE_TEXTURE2D_LOD(_IconB, sampler_IconB, saturate(f), 0).a;
                     a *= all(f > 0) && all(f < 1);
                     col += a * _Pattern * smoothstep(1.0, 2.6, r);
+                    if (_Hall > 0) {
+                        half3 hall = Hall(d);
+                        float turning = sin(atan2(d.y, d.x) * 11 - t * .16), edge = max(fwidth(turning), .001);
+                        hall *= 1 + (smoothstep(-edge, edge, turning) * .17 - .06) * smoothstep(.3, 1.8, r);
+                        // comic dots that grow towards the edges
+                        float2 g = mul(float2x2(.7071, .7071, -.7071, .7071), p) * 5.2;
+                        float dots = length(frac(g) - .5), size = .42 * smoothstep(2.6, 7.5, r), soft = max(fwidth(g.x), .001);
+                        hall *= 1 - .14 * smoothstep(size + soft, size - soft, dots) * step(.02, size);
+                        col = lerp(col, hall, _Hall);
+                    }
                 } else {
                     float2 p = i.world.xz - _Hero.xz;
                     float r = length(p);
                     col = lerp(_Near.rgb, _Low.rgb, smoothstep(-3.4, 3.2, p.y));
                     col = lerp(col, _Tint.rgb, .3 * exp(-r * r * .5));
+                    col = lerp(col, Hall(float2(p.x, -.9 - max(0, 3.3 - p.y) * .8)), _Hall);
                     float w = fwidth(r) * 1.2;
                     float rings = smoothstep(1.62 - w, 1.62, r) * (1 - smoothstep(1.7, 1.7 + w, r))
                                 + smoothstep(2.35 - w, 2.35, r) * (1 - smoothstep(2.39, 2.39 + w, r)) * .6;
                     col += rings * .16 + (1 - smoothstep(1.62 - w, 1.62, r)) * .05;
-                    half shadow = MainLightRealtimeShadow(TransformWorldToShadowCoord(i.world));
-                    col *= lerp(half3(.42,.46,.66), 1, shadow);
+                    // on the hero page the inner ring is a lit podium
+                    col = lerp(col, lerp(HallTint(), 1, .16), _Hall * .7 * (1 - smoothstep(1.62 - w, 1.62, r)));
+                    // soft shadow: many taps in a disc, wider further from the feet, turned per pixel
+                    float spread = .035 + .06 * saturate(r - .35);
+                    float turn = frac(52.9829189 * frac(dot(i.positionCS.xy, float2(.06711056, .00583715)))) * 6.2831853;
+                    half lit = 0;
+                    for (int k = 0; k < 16; k++) {
+                        float a = k * 2.3999632 + turn, d = sqrt((k + .5) / 16.0) * spread;
+                        lit += MainLightRealtimeShadow(TransformWorldToShadowCoord(i.world + float3(cos(a) * d, 0, sin(a) * d)));
+                    }
+                    lit /= 16;
+                    col *= lerp(half3(.5,.52,.74), 1, lit);
                 }
                 return half4(col, 1);
             }

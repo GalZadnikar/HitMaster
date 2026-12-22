@@ -37,6 +37,12 @@ namespace DawnOfPlay.HitMaster
 
         const string Key = "hm.trophies";
         const string BestKey = "hm.trophiesBest";
+        const string StreakKey = "hm.streak";
+
+        /// <summary>The menu shows the streak from this many wins in a row.</summary>
+        public const int StreakShown = 3;
+        /// <summary>Ranked wins in a row. A loss, or leaving a match, sets it back to 0.</summary>
+        public static int Streak => Mathf.Max(0, PlayerPrefs.GetInt(StreakKey, 0));
 
         /// <summary>Raised after the trophies changed.</summary>
         public static event Action Changed;
@@ -52,6 +58,18 @@ namespace DawnOfPlay.HitMaster
             for (int i = 0; i < Leagues.Length; i++)
                 if (trophies >= Leagues[i].from) index = i;
             return index;
+        }
+
+        static Sprite[] _icons;
+        /// <summary>The league's badge (Art/Resources/Ranks, one picture per league name).</summary>
+        public static Sprite Icon(int league)
+        {
+            if (_icons == null || _icons.Length != Leagues.Length || _icons[0] == null)
+            {
+                _icons = new Sprite[Leagues.Length];
+                for (int i = 0; i < _icons.Length; i++) _icons[i] = Resources.Load<Sprite>("Ranks/" + Leagues[i].name);
+            }
+            return _icons[Mathf.Clamp(league, 0, _icons.Length - 1)];
         }
 
         public static League LeagueOf(int trophies) => Leagues[LeagueIndex(trophies)];
@@ -92,6 +110,7 @@ namespace DawnOfPlay.HitMaster
         {
             int before = Trophies;
             int delta = Preview(won, before);
+            PlayerPrefs.SetInt(StreakKey, won ? Streak + 1 : 0);
             Set(before + delta);
             return delta;
         }

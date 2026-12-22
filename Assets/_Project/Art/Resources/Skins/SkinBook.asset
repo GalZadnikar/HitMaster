@@ -22,7 +22,7 @@ MonoBehaviour:
     color: {r: 0.13333334, g: 0.72156864, b: 0.6509804, a: 1}
     portrait: {fileID: 21300000, guid: 10b94c81170bb39468cef511ae11a7c1, type: 3}
     cardArt: {fileID: 21300000, guid: cc60d5f3074d9dd4b8800eb16233fe8d, type: 3}
-    cardHead: 0.8730469
+    cardHead: 0.8144531
     lookParts:
     - MainBody02
     - Mouth08
@@ -48,7 +48,7 @@ MonoBehaviour:
     color: {r: 1, g: 0.5411765, b: 0.23921569, a: 1}
     portrait: {fileID: 21300000, guid: 6556bbd613d91b74cb6e739e4e0b7975, type: 3}
     cardArt: {fileID: 21300000, guid: ff513487b8c58a54b97ed3dfc0abbf79, type: 3}
-    cardHead: 1
+    cardHead: 0.95703125
     lookParts:
     - MainBody02
     - Mouth01
@@ -74,7 +74,7 @@ MonoBehaviour:
     color: {r: 0.8784314, g: 0.14901961, b: 0.23529412, a: 1}
     portrait: {fileID: 21300000, guid: 7e33f8b91b64d5b4d8c0b47e08385bf0, type: 3}
     cardArt: {fileID: 21300000, guid: 97b03b4130488764eb19503e129194b2, type: 3}
-    cardHead: 0.83203125
+    cardHead: 0.7753906
     lookParts: []
     body: {fileID: 2100000, guid: d2bfa63fbe5633e4a86286625252ed28, type: 2}
     detail: {fileID: 2100000, guid: a4945555b3f17504080c8fe046cf166b, type: 2}
@@ -87,6 +87,31 @@ MonoBehaviour:
     shot: {fileID: 3383542047660179368, guid: 541cebcf24067dc42a576d4340976366, type: 3}
     shotEnemy: {fileID: 6527240882084179710, guid: 9e0be13629a3c0e458157e2321a350e6, type: 3}
     shards: {fileID: 0}
+  - id: chopper_boss
+    hero: Chopper
+    displayName: Boss
+    tier: 2
+    gems: 0
+    note: 100% human. Pays in cash, right in the face.
+    color: {r: 0.20784314, g: 0.7019608, b: 0.2901961, a: 1}
+    portrait: {fileID: 21300000, guid: b22788e2482cc1544ae7eef6e2c3a054, type: 3}
+    cardArt: {fileID: 21300000, guid: 9d6db479eba5edf4f89669890d845383, type: 3}
+    cardHead: 0.8769531
+    lookParts:
+    - MainBody02
+    - Ear02
+    - Tail03
+    body: {fileID: 0}
+    detail: {fileID: 0}
+    horns: {fileID: 0}
+    meshes: []
+    extras: {fileID: 1706601705654872159, guid: 0178221b3f3e6b34c80238841651fc2d, type: 3}
+    animations: {fileID: 0}
+    held: {fileID: 7363449428993859099, guid: 601f5c946f992a7478f34fa06f7241dd, type: 3}
+    hold: 3
+    shot: {fileID: 1400856463432813290, guid: 8906f90edb548244cb10cfa92124ca0b, type: 3}
+    shotEnemy: {fileID: 7333247460223936574, guid: 153c8c8b4f0b07b4ebd15c654f4070ea, type: 3}
+    shards: {fileID: 0}
   - id: boomer_punk
     hero: Boomer
     displayName: Punk
@@ -96,7 +121,7 @@ MonoBehaviour:
     color: {r: 0.54509807, g: 0.84705883, b: 0.12156863, a: 1}
     portrait: {fileID: 21300000, guid: fed58575dc5d82040a292ba0582a0f7a, type: 3}
     cardArt: {fileID: 21300000, guid: 58b13fb98b8e567449ae729224bd4520, type: 3}
-    cardHead: 0.9433594
+    cardHead: 0.9394531
     lookParts:
     - MainBody03
     - Bodypart07
@@ -150,7 +175,7 @@ MonoBehaviour:
     color: {r: 0.12156863, g: 0.61960787, b: 0.3882353, a: 1}
     portrait: {fileID: 21300000, guid: 6b52097cbe4f98549a308a7374360568, type: 3}
     cardArt: {fileID: 21300000, guid: 8f0a0decdc8788545a285d88c5bedc62, type: 3}
-    cardHead: 0.95703125
+    cardHead: 0.9550781
     lookParts:
     - MainBody05
     - Eye12

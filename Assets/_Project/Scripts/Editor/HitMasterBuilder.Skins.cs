@@ -58,7 +58,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
         static HeroSkin[] SkinList() => new[]
         {
             // ---- Chopper: one of each kind
-            CoolChopper(), GrannyChopper(), InkChopper(),
+            CoolChopper(), GrannyChopper(), InkChopper(), BossChopper(),
             // ---- Boomer
             PunkBoomer(), BananaBoomer(),
             // ---- Bombo, Frost

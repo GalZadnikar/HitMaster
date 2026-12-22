@@ -1,0 +1,5 @@
+C:/Users/gal/OneDrive/Desktop/AiProjects/HitMaster/.utmp/Debug/5a4f6w6y/arm64-v8a/CMakeFiles/edit_cache.dir
+C:/Users/gal/OneDrive/Desktop/AiProjects/HitMaster/.utmp/Debug/5a4f6w6y/arm64-v8a/CMakeFiles/rebuild_cache.dir
+C:/Users/gal/OneDrive/Desktop/AiProjects/HitMaster/.utmp/Debug/5a4f6w6y/arm64-v8a/GameActivity/CMakeFiles/game.dir
+C:/Users/gal/OneDrive/Desktop/AiProjects/HitMaster/.utmp/Debug/5a4f6w6y/arm64-v8a/GameActivity/CMakeFiles/edit_cache.dir
+C:/Users/gal/OneDrive/Desktop/AiProjects/HitMaster/.utmp/Debug/5a4f6w6y/arm64-v8a/GameActivity/CMakeFiles/rebuild_cache.dir

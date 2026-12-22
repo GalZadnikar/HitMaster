@@ -44,11 +44,11 @@ namespace DawnOfPlay.HitMaster
         bool _ulti;
         float _widthScale = 1f;
 
-        /// <summary>Aiming the ulti: its own colour, and a strip as wide as the bigger shot.</summary>
-        public void SetUlti(bool on, float widthScale = 1f)
+        /// <summary>How the next shot is drawn: the ulti has its own colour, and the strip is as wide as the shot.</summary>
+        public void SetShot(bool ulti, float widthScale = 1f)
         {
-            _ulti = on;
-            _widthScale = on ? Mathf.Max(0.1f, widthScale) : 1f;
+            _ulti = ulti;
+            _widthScale = Mathf.Max(0.1f, widthScale);
         }
 
         Color ColorFor(bool ready, bool locked) => !ready ? notReadyColor : locked ? lockedColor : _ulti ? ultiColor : readyColor;

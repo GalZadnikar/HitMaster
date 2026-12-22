@@ -82,6 +82,7 @@ namespace DawnOfPlay.HitMaster
             BoxCrush,
         }
 
+        // Every "champion" in the messages, seats and party is a look: the hero and its skin in one number (see Skins).
         /// <summary>One player of the party on the main screen.</summary>
         public struct PartyMember
         {
@@ -110,9 +111,10 @@ namespace DawnOfPlay.HitMaster
             public ulong owner;
             public int champion;
             public string name = "", flag = "";
-            /// <summary>Rank points and the hero's level, to show on the loading screen (friendly matches are even anyway).</summary>
+            /// <summary>Rank points, to show on the loading screen.</summary>
             public int trophies;
-            public byte level = 1;
+            /// <summary>The hero's level, only to show (friendly matches are even), and the boosts that were picked. See Loadout.Packed.</summary>
+            public ushort level = 1;
             /// <summary>A pretend friend from the debug panel: shown like a friend, played by a bot here.</summary>
             public bool pretend;
             /// <summary>This phone's fighter for the seat.</summary>
@@ -125,7 +127,7 @@ namespace DawnOfPlay.HitMaster
             public ulong id;
             public bool ready;
             public int champion, trophies;
-            public byte level = 1;
+            public ushort level = 1;
             public string name = "", flag = "";
             /// <summary>No phone behind it: a pretend friend from the debug panel. Nothing is ever sent to it.</summary>
             public bool pretend;
@@ -218,7 +220,7 @@ namespace DawnOfPlay.HitMaster
         void FillHostParty()
         {
             _party.Clear();
-            _party.Add(new PartyMember { name = MyName(), flag = PlayerProfile.Flag, champion = Champions.Selected, host = true, you = true });
+            _party.Add(new PartyMember { name = MyName(), flag = PlayerProfile.Flag, champion = Skins.Mine, host = true, you = true });
             foreach (var p in _peers)
                 if (p.ready) _party.Add(new PartyMember { name = p.name, flag = p.flag, champion = p.champion });
         }
@@ -236,8 +238,8 @@ namespace DawnOfPlay.HitMaster
             if (!InLobby) return;
             if (IsHost) { BroadcastLobby(); return; }
             var w = Begin(Op.Hero);
-            w.WriteValueSafe((byte)Champions.Selected);
-            w.WriteValueSafe((byte)PlayerProfile.Level(Champions.Selected));
+            w.WriteValueSafe((byte)Skins.Mine);
+            w.WriteValueSafe(PlayerProfile.LoadoutOf(Champions.Selected).Packed);
             SendAll(w);
         }
 
@@ -280,7 +282,7 @@ namespace DawnOfPlay.HitMaster
         {
             var list = new List<SeatInfo>();
             for (int i = 0; i < _seats.Length; i++)
-                list.Add(new SeatInfo { name = _seats[i].name, flag = _seats[i].flag, trophies = _seats[i].trophies, level = _seats[i].level, champion = _seats[i].champion, bot = _seats[i].bot && !_seats[i].pretend, you = i == _mySeat, myTeam = _seats[i].color == MyColor, fighter = _seats[i].fighter });
+                list.Add(new SeatInfo { name = _seats[i].name, flag = _seats[i].flag, trophies = _seats[i].trophies, level = Loadout.LevelIn(_seats[i].level), champion = _seats[i].champion, bot = _seats[i].bot && !_seats[i].pretend, you = i == _mySeat, myTeam = _seats[i].color == MyColor, fighter = _seats[i].fighter });
             return list;
         }
         readonly Dictionary<Fighter, int> _seatOf = new Dictionary<Fighter, int>();
@@ -389,8 +391,8 @@ namespace DawnOfPlay.HitMaster
             }
             if (!_connected) return;
             var w = Begin(Op.Rematch);
-            w.WriteValueSafe((byte)Champions.Selected);
-            w.WriteValueSafe((byte)PlayerProfile.Level(Champions.Selected));
+            w.WriteValueSafe((byte)Skins.Mine);
+            w.WriteValueSafe(PlayerProfile.LoadoutOf(Champions.Selected).Packed);
             SendAll(w);
         }
 
@@ -708,11 +710,11 @@ namespace DawnOfPlay.HitMaster
             if (_helloSent) return;
             _helloSent = true;
             var w = Begin(Op.Hello);
-            w.WriteValueSafe((byte)Champions.Selected);
+            w.WriteValueSafe((byte)Skins.Mine);
             w.WriteValueSafe(MyName());
             w.WriteValueSafe(PlayerProfile.Flag);
             w.WriteValueSafe(PlayerRank.Trophies);
-            w.WriteValueSafe((byte)PlayerProfile.Level(Champions.Selected));
+            w.WriteValueSafe(PlayerProfile.LoadoutOf(Champions.Selected).Packed);
             SendAll(w);
         }
 
@@ -834,15 +836,15 @@ namespace DawnOfPlay.HitMaster
             int n = 0;
             while (_peers.Exists(p => p.id == PretendId + (ulong)n)) n++;
             var taken = new List<int> { Champions.Selected };
-            foreach (var p in _peers) taken.Add(p.champion);
+            foreach (var p in _peers) taken.Add(Skins.HeroIn(p.champion));
             var free = new List<int>();
             for (int i = 0; i < Champions.Count; i++) if (!taken.Contains(i)) free.Add(i);
             _peers.Add(new Peer
             {
                 id = PretendId + (ulong)n, pretend = true, ready = true,
                 name = PretendNames[n % PretendNames.Length], flag = PretendFlags[n % PretendFlags.Length],
-                champion = free.Count > 0 ? free[Random.Range(0, free.Count)] : 0,
-                trophies = Mathf.Max(0, PlayerRank.Trophies + Random.Range(-40, 80)), level = (byte)Random.Range(1, 5),
+                champion = Skins.ForBot(free.Count > 0 ? free[Random.Range(0, free.Count)] : 0),
+                trophies = Mathf.Max(0, PlayerRank.Trophies + Random.Range(-40, 80)), level = Loadout.Pack(Random.Range(1, 5), Random.Range(0, 16), BoxBonuses.RandomCode()),
             });
             if (_peers.Count >= MaxTeamPlayers - 1 && discovery != null) discovery.StopAll();
             Debug.Log("[NetSession] Pretend friend joined (" + _peers.Count + "/" + (MaxTeamPlayers - 1) + ")");
@@ -881,7 +883,7 @@ namespace DawnOfPlay.HitMaster
         {
             var humans = new List<Seat>
             {
-                new Seat { owner = _nm.LocalClientId, champion = Champions.Selected, name = MyName(), flag = PlayerProfile.Flag, trophies = PlayerRank.Trophies, level = (byte)PlayerProfile.Level(Champions.Selected) }
+                new Seat { owner = _nm.LocalClientId, champion = Skins.Mine, name = MyName(), flag = PlayerProfile.Flag, trophies = PlayerRank.Trophies, level = PlayerProfile.LoadoutOf(Champions.Selected).Packed }
             };
             foreach (var p in _peers)
                 if (p.ready) humans.Add(new Seat { owner = p.pretend ? _nm.LocalClientId : p.id, bot = p.pretend, pretend = p.pretend, champion = p.champion, name = p.name, flag = p.flag, trophies = p.trophies, level = p.level });
@@ -918,7 +920,11 @@ namespace DawnOfPlay.HitMaster
         void PickBotChampions()
         {
             for (int i = 0; i < _seats.Length; i++)
-                if (_seats[i].bot && !_seats[i].pretend) _seats[i].champion = Champions.RandomForBot((i ^ 1) < _seats.Length ? _seats[i ^ 1].champion : -1); // not the same as the mate
+                if (_seats[i].bot && !_seats[i].pretend)
+                {
+                    _seats[i].level = Loadout.Pack(1, Random.Range(0, 16), BoxBonuses.RandomCode());
+                    _seats[i].champion = Skins.ForBot(Champions.RandomForBot((i ^ 1) < _seats.Length ? Skins.HeroIn(_seats[i ^ 1].champion) : -1)); // not the same as the mate
+                }
         }
 
         /// <summary>Which of this phone's fighters plays each seat: you, your teammate, the two opponents.</summary>
@@ -951,9 +957,10 @@ namespace DawnOfPlay.HitMaster
                 // every phone uses the host's list, so all of them agree on every champion (yours included)
                 if (Champions.Count > 0)
                 {
-                    int champion = Mathf.Clamp(s.champion, 0, Champions.Count - 1);
-                    f.SetChampion(champion);
-                    if (f == player) Champions.Selected = champion;
+                    int look = Skins.HeroIn(s.champion) < Champions.Count ? s.champion : 0;
+                    f.loadout = Loadout.Friendly(Loadout.SecondsIn(s.level), Loadout.BoxesIn(s.level));
+                    f.SetChampion(look);
+                    if (f == player) Champions.Selected = Skins.HeroIn(look);
                 }
                 if (f != player)
                 {
@@ -961,9 +968,13 @@ namespace DawnOfPlay.HitMaster
                     if (f.TryGetComponent<EnemyAI>(out var ai))
                     {
                         ai.enabled = bot;
-                        if (bot) ai.ResetTimers();
+                        if (bot)
+                        {
+                            ai.Become(PlayerRank.BotSkill, EnemyAI.RandomStyle());
+                            ai.ResetTimers();
+                        }
                     }
-                    f.extraWindup = bot ? match.botExtraWindup : 0f;
+                    f.extraWindup = 0f;
                 }
                 if (Teams) f.ResetForRound(Swap(SharedSpawn(i)));
             }
@@ -993,8 +1004,8 @@ namespace DawnOfPlay.HitMaster
                     if (s.bot) continue;
                     if (s.owner == _nm.LocalClientId)
                     {
-                        s.champion = Champions.Selected;
-                        s.level = (byte)PlayerProfile.Level(Champions.Selected);
+                        s.champion = Skins.Mine;
+                        s.level = PlayerProfile.LoadoutOf(Champions.Selected).Packed;
                     }
                     else foreach (var p in _peers) if (p.id == s.owner) { s.champion = p.champion; s.level = p.level; }
                 }
@@ -1153,11 +1164,13 @@ namespace DawnOfPlay.HitMaster
         {
             byte seat = SeatOf(f);
             if (f.isRemote || seat == NoSeat) return;
-            _seats[seat].champion = f.ChampionIndex;
+            _seats[seat].champion = f.Look;
             var w = Begin(Op.Respawn);
             w.WriteValueSafe(seat);
             w.WriteValueSafe(Swap(position));
-            w.WriteValueSafe((byte)f.ChampionIndex);
+            w.WriteValueSafe((byte)f.Look);
+            w.WriteValueSafe((byte)f.loadout.Seconds);
+            w.WriteValueSafe((byte)f.loadout.boxes);
             SendAll(w);
         }
 
@@ -1194,6 +1207,9 @@ namespace DawnOfPlay.HitMaster
             w.WriteValueSafe(SeatOf(attacker));
             SendAll(w);
         }
+
+        /// <summary>The number of a trap that a fighter threw with this shot (below 0, so it never meets one of the arena's).</summary>
+        public int ThrownTrapId(Fighter owner, int shot) => -((SeatOf(owner) + 1) * 100000 + shot);
 
         /// <summary>A fighter this phone plays stepped on a trap.</summary>
         public void OnLocalTrapTriggered(Trap trap, Fighter victim)
@@ -1454,7 +1470,7 @@ namespace DawnOfPlay.HitMaster
                     if (r.Position < r.Length) r.ReadValueSafe(out name);
                     string flag = "";
                     int trophies = 0;
-                    byte level = 1;
+                    ushort level = 1;
                     if (r.Position < r.Length)
                     {
                         r.ReadValueSafe(out flag);
@@ -1513,7 +1529,7 @@ namespace DawnOfPlay.HitMaster
                 case Op.Hero:
                 {
                     r.ReadValueSafe(out byte champion);
-                    r.ReadValueSafe(out byte level);
+                    r.ReadValueSafe(out ushort level);
                     var peer = IsHost ? _peers.Find(p => p.id == sender) : null;
                     if (peer == null) return;
                     peer.champion = champion;
@@ -1592,7 +1608,7 @@ namespace DawnOfPlay.HitMaster
                     Vector3 d = Swap(dir);
                     f.PlayRemoteThrowStart(d);
                     var telegraph = f.team == Team.Enemy ? TelegraphOf(f) : null;
-                    if (telegraph != null && f.Kind != ShotKind.Lob)
+                    if (telegraph != null && !f.Lobs(false))
                         telegraph.Flash(f.transform, d, f.range, Mathf.Max(0.15f, f.windup + 0.08f));
                     return;
                 }
@@ -1647,13 +1663,13 @@ namespace DawnOfPlay.HitMaster
                     Vector3 d = Swap(dir);
                     victim.HurtByGround = light && attacker == null;
                     victim.ApplyNetworkHit(damage, d, healthAfter, light);
-                    if (!light && attacker != null) attacker.AddUltiCharge(damage); // our hit landed: it fills our ulti
+                    if (!light && attacker != null) attacker.LandedHit(damage); // our hit landed: it fills our ulti
                     if (light)
                     {
                         if (GameFeel.Instance != null) GameFeel.Instance.PlayBurn(victim, damage);
                         return;
                     }
-                    if (_shots.TryGetValue(ShotKey(attackerSeat, id), out Projectile shot) && shot != null) shot.ConfirmHit(victim);
+                    if (_shots.TryGetValue(ShotKey(attackerSeat, id), out Projectile shot) && shot != null) shot.ConfirmHit(victim, damage);
                     else if (GameFeel.Instance != null) GameFeel.Instance.PlayHit(victim, attacker, victim.transform.position + Vector3.up, d, damage);
                     return;
                 }
@@ -1662,6 +1678,9 @@ namespace DawnOfPlay.HitMaster
                     r.ReadValueSafe(out byte seat);
                     r.ReadValueSafe(out Vector3 position);
                     r.ReadValueSafe(out byte champion);
+                    byte picks = 0, boxes = 0;
+                    if (r.Position < r.Length) r.ReadValueSafe(out picks);
+                    if (r.Position < r.Length) r.ReadValueSafe(out boxes);
                     var f = FighterOf(seat);
                     if (!InMatch || f == null || !f.isRemote) return;
                     _seats[seat].champion = champion;
@@ -1670,7 +1689,7 @@ namespace DawnOfPlay.HitMaster
                         var peer = _peers.Find(p => p.id == sender);
                         if (peer != null) peer.champion = champion;
                     }
-                    match.ApplyRemoteRespawn(f, Swap(position), champion);
+                    match.ApplyRemoteRespawn(f, Swap(position), champion, picks, boxes);
                     return;
                 }
                 case Op.TrapSpawn:

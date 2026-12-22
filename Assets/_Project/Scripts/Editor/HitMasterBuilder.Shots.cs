@@ -36,6 +36,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 using (var scope = new PrefabUtility.EditPrefabContentsScope(path))
                     DressShot(scope.prefabContentsRoot, System.IO.Path.GetFileNameWithoutExtension(path));
             BuildFuse();
+            if (AssetDatabase.LoadAssetAtPath<SkinBook>(BookPath)) BuildSkins();    // their shots are variants of these
         }
 
         static Color Rgb(string hex) { ColorUtility.TryParseHtmlString("#" + hex, out var c); return c; }

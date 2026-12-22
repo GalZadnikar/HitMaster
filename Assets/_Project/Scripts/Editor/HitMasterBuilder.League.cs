@@ -10,9 +10,9 @@ namespace DawnOfPlay.HitMaster.EditorTools
         internal static void StyleRoster(Champions roster, RuntimeAnimatorController controller)
         {
             string[] shots = {
-                "Chain <color=#FFDF69>three quick</color> cleaver throws.",
+                "One <color=#FFDF69>heavy cleaver</color> at a time. Make it count.",
                 "Leave a <color=#FFDF69>burning pool</color> where the fireball lands.",
-                "Hit on the <color=#FFDF69>way out</color> and on the <color=#FFDF69>way back</color>.",
+                "Hits <color=#FFDF69>out and back</color>. Catch it to throw again.",
                 "<color=#FFDF69>Tap fire again</color> to split the shot sideways.",
                 "Lob a bomb over cover. <color=#FFDF69>Misses bounce</color>.",
                 "<color=#69DFFF>Blue ammo</color> leaves a slowing ice trail.",

@@ -73,6 +73,8 @@ MonoBehaviour:
     green: {fileID: 21300000, guid: 80749877ce7194ff996f8ca281ba6b17, type: 3}
     blue: {fileID: 21300000, guid: 92e9dafa8c8e54873b9ed82e19246239, type: 3}
     yellow: {fileID: 21300000, guid: 237b15dec00324606a0921e5cecc9099, type: 3}
+    purple: {fileID: 21300000, guid: bc24e99fda5dd4195877764282aae823, type: 3}
+    padlock: {fileID: 21300000, guid: b403f9149533544428c8e16b974d3134, type: 3}
   lens: {fileID: 2076072516342722622}
   metal: {fileID: 4800000, guid: 4e51cf9e2d8224cda8b315478dffe197, type: 3}
   stage: {fileID: 4800000, guid: 22e87cc1cf0054d5282509055e9bfdf1, type: 3}

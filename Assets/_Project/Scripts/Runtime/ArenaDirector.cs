@@ -144,6 +144,13 @@ namespace DawnOfPlay.HitMaster
             {   // also when there is no room for another stone
                 Team island = NextBoxIsland();
                 SpawnBox(island, PickBonus(island));
+                for (int t = 0; t < 2; t++)
+                {
+                    var side = (Team)t;
+                    float luck = 0f;
+                    foreach (var f in Fighter.All) if (f.team == side && f.isActiveAndEnabled) luck = Mathf.Max(luck, f.Mods.moreBoxes);
+                    if (luck > 0f && Random.value < luck) SpawnBox(side, PickBonus(side));
+                }
             }
         }
 
@@ -236,26 +243,24 @@ namespace DawnOfPlay.HitMaster
         /// <summary>A bonus the champion living on that island can use.</summary>
         public BonusType PickBonus(Team island)
         {
+            // 2v2: the box is made for one of the two, whoever is still standing
             Fighter owner = null;
-            foreach (var f in Fighter.All) if (f.team == island) owner = f;
-            BonusType[] pool = owner != null && owner.Champion != null && owner.Champion.bonuses != null && owner.Champion.bonuses.Length > 0
-                ? owner.Champion.bonuses
-                : new[] { BonusType.DoubleThrow, BonusType.RapidFire, BonusType.Heal, BonusType.Speed, BonusType.TripleShot };
-
-            for (int i = 0; i < 6; i++)
-            {
-                var type = pool[Random.Range(0, pool.Length)];
-                // a heal its owner doesn't need is a wasted box
-                if (type == BonusType.Heal && owner != null && owner.Health >= owner.maxHealth && pool.Length > 1) continue;
-                return type;
-            }
-            return pool[0];
+            int seen = 0;
+            foreach (var f in Fighter.All)
+                if (f.team == island && f.isActiveAndEnabled && (f.IsAlive || owner == null))
+                {
+                    if (owner != null && !owner.IsAlive) seen = 0;
+                    if (Random.Range(0, ++seen) == 0) owner = f;
+                }
+            if (owner == null || owner.Champion == null) return BonusType.Speed;
+            // one of the three boxes its player set up
+            return BoxBonuses.Draw(owner.Champion, owner.loadout, owner.Health >= owner.maxHealth);
         }
 
         int Count(Team team, bool traps)
         {
             int n = 0;
-            if (traps) { foreach (var t in Trap.All) if (t.Island == team) n++; }
+            if (traps) { foreach (var t in Trap.All) if (t.Island == team && !t.Thrown) n++; }
             else
             {
                 foreach (var b in BonusBox.All) if (b.Island == team && !b.Blocker) n++;

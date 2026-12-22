@@ -51,16 +51,20 @@ namespace DawnOfPlay.HitMaster
         [Header("Best of three")]
         [Tooltip("K.O.s needed to win the match (2 = best of three).")]
         public int roundsToWin = 2;
-        [Tooltip("Seconds a fighter stays down before coming back (time to pick another champion).")]
+        [Tooltip("Seconds a player has to pick a hero after a K.O. A tap on one brings them back at once; when the time is up they come back as the same one.")]
         public float respawnDelay = 5f;
+        [Tooltip("Bots 'pick' too: they are back after a random time between these two (seconds).")]
+        public Vector2 botPicks = new Vector2(2.5f, 5f);
+        [Tooltip("2v2: a fighter who doesn't come back disappears after this many seconds, so the partner has the island for himself.")]
+        public float clearAwayAfter = 1.5f;
         [Tooltip("2v2: how often fighters of a team come back, together. After that they stay out.")]
         public int teamRespawns = 2;
         [Tooltip("Seconds of blinking protection after coming back.")]
         public float respawnInvulnerability = 2f;
         [Tooltip("Seconds between the last K.O. and the result screen.")]
         public float victoryDelay = 2.4f;
-        [Tooltip("Extra wind-up for the bot so its throws can be read.")]
-        public float botExtraWindup = 0.18f;
+        [Tooltip("How far a bot's skill may be from what the player's rank asks for: some opponents are easier, some harder.")]
+        [Range(0f, 0.3f)] public float botSpread = 0.12f;
         [Tooltip("Chance the bot comes back as a different champion.")]
         [Range(0f, 1f)] public float botSwitchChance = 0.5f;
 
@@ -106,7 +110,6 @@ namespace DawnOfPlay.HitMaster
         bool _rankBooked;
         /// <summary>What the last finished match paid out (coins, XP, pack progress, goals).</summary>
         public MatchReward LastReward { get; private set; }
-        int _botLevel = 1;
 
         /// <summary>A fighter this phone controls came back (fighter, position).</summary>
         public event Action<Fighter, Vector3> FighterRespawned;
@@ -170,7 +173,7 @@ namespace DawnOfPlay.HitMaster
             if (Banner != null) Banner.gameObject.SetActive(false);
             if (Champions.Count > 0)
             {
-                player.SetChampion(Champions.Selected);
+                player.SetChampion(Skins.Mine);
                 enemy.SetChampion(Mathf.Min(1, Champions.Count - 1));
             }
             if (Mode == MatchMode.None) StopMatch();
@@ -218,8 +221,7 @@ namespace DawnOfPlay.HitMaster
 
             bool online = mode == MatchMode.Host || mode == MatchMode.Client;
             enemy.isRemote = online;
-            enemy.extraWindup = bots ? botExtraWindup : 0f;
-            player.extraWindup = 0f;
+            enemy.extraWindup = player.extraWindup = 0f; // a bot sets its own (EnemyAI.tell)
             if (enemyAI != null) enemyAI.enabled = bots;
             if (playerController != null) playerController.enabled = true;
             SetGameUi(true);
@@ -229,8 +231,8 @@ namespace DawnOfPlay.HitMaster
 
             ClearArena();
             LastReward = default;
-            // hero levels: the player's own hero, and bots at the same level so the fight stays even
-            _botLevel = PlayerProfile.Level(hero);
+            // the player's own hero and boosts; every bot is somebody with a skill, a style and a level of its own
+            if (bots) InviteBots(hero);
             SetPower(player, hero);
             SetPower(enemy, 0);
             if (court)
@@ -240,20 +242,12 @@ namespace DawnOfPlay.HitMaster
             }
             if (Champions.Count > 0)
             {
-                player.SetChampion(hero);
-                enemy.SetChampion(enemyChampion >= 0 ? enemyChampion : Champions.RandomForBot());
+                player.SetChampion(Skins.Worn(hero));
+                enemy.SetChampion(enemyChampion >= 0 ? enemyChampion : Skins.ForBot(Champions.RandomForBot()));
             }
             ResetFighters();
             ResetUltis();
             if (Teams) court.Open(this, online);
-            if (bots)
-            {
-                // the opposing bots play as well as the player's rank asks for
-                float skill = PlayerRank.BotSkill;
-                foreach (var f in Fighter.All)
-                    if (f.team == Team.Enemy && f.TryGetComponent<EnemyAI>(out var bot)) bot.SetDifficulty(skill);
-                if (enemyAI != null) enemyAI.SetDifficulty(skill);
-            }
             UpdateScore();
             if (GameFeel.Instance) GameFeel.Instance.ClearStreak();
             if (stats != null) stats.ResetAll();
@@ -351,22 +345,41 @@ namespace DawnOfPlay.HitMaster
         }
 
         /// <summary>
-        /// Level and ulti for a fighter about to take a champion. Matches that count (against bots for now) use
-        /// the player's hero levels, with the bots at the level the player started with. Matches with friends
-        /// are even: everyone at level 1 with the ulti available.
+        /// Who the bots of this match are. Their skill follows the player's rank with some chance in it, and so does the rank they
+        /// show: a stronger one also looks stronger. The style is anybody's guess.
+        /// </summary>
+        void InviteBots(int hero)
+        {
+            foreach (var f in new[] { enemy, court ? court.ally : null, court ? court.rival : null })
+            {
+                if (f == null || !f.TryGetComponent<EnemyAI>(out var bot)) continue;
+                float form = Random.value + Random.value - 1f; // -1 to 1, mostly around 0
+                bot.Become(PlayerRank.BotSkill + form * botSpread, EnemyAI.RandomStyle());
+                bot.level = PlayerRank.BotLevel(PlayerProfile.Level(hero));
+                bot.trophies = Mathf.Max(0, RankBefore + Mathf.RoundToInt(form * 6f + Random.Range(-1f, 1f)) * 10);
+            }
+        }
+
+        /// <summary>
+        /// Level and boosts for a fighter about to take a champion. Matches that count (against bots for now) use what the player
+        /// has and what the bot was given. Matches with friends are even: level 1 for everyone, with all boost steps open.
         /// </summary>
         void SetPower(Fighter f, int champion)
         {
             if (f == null) return;
-            int level = 1;
-            bool ulti = true;
+            var with = Loadout.Basic; // the tutorial: nothing extra
             if (Ranked)
             {
-                level = f == player ? PlayerProfile.Level(champion) : _botLevel;
-                ulti = level >= PlayerProfile.UltiLevel;
+                if (f == player) with = PlayerProfile.LoadoutOf(champion);
+                else with = new Loadout { level = f.TryGetComponent<EnemyAI>(out var bot) ? bot.level : 1, picks = Boosts.RandomPicks(), boxes = BoxBonuses.RandomCode() };
             }
-            f.powerLevel = level;
-            f.ultiUnlocked = ulti && Mode != MatchMode.Tutorial;
+            else if (Mode != MatchMode.Tutorial)
+            {
+                var own = f == player ? PlayerProfile.LoadoutOf(champion) : f.loadout;
+                with = Loadout.Friendly(own.Seconds, own.boxes);
+            }
+            f.loadout = with;
+            f.ultiUnlocked = with.HasUlti;
         }
 
         /// <summary>Every fighter starts a match with an empty ulti (it is kept through K.O.s).</summary>
@@ -400,6 +413,7 @@ namespace DawnOfPlay.HitMaster
             if (back) _backAt[loser] = Time.unscaledTime + respawnDelay;
             else _out.Add(loser);
             ShowBanner(playerScored ? "K.O.!" : loser == player && !back ? "OUT!" : "OUCH!", playerScored ? new Color(1f, 0.85f, 0.2f) : new Color(1f, 0.35f, 0.3f), 2f, Meaning(loser, back), loser == player && back);
+            if (!back) StartCoroutine(ClearAway(loser));
             // each phone brings back the fighter it controls
             if (back && !loser.isRemote) StartCoroutine(RespawnRoutine(loser));
             else if (!back && loser == player && controlsRoot != null) controlsRoot.SetActive(false); // watches the rest
@@ -419,6 +433,16 @@ namespace DawnOfPlay.HitMaster
             return foe ? "ONE MORE K.O. TO WIN" : loser == player ? "YOUR TEAMMATE FIGHTS ON" : "YOU ARE THE LAST ONE!";
         }
 
+        /// <summary>Whoever is out for good doesn't lie in the way: the body is gone soon after the fall.</summary>
+        IEnumerator ClearAway(Fighter f)
+        {
+            float until = Time.unscaledTime + clearAwayAfter;
+            while (Time.unscaledTime < until) yield return null;
+            if (!MatchLive || f.IsAlive || !_out.Contains(f)) yield break;
+            if (GameFeel.Instance != null) GameFeel.Instance.PlayItemSpawn(f.transform.position);
+            f.Vanish();
+        }
+
         IEnumerator RespawnRoutine(Fighter f)
         {
             bool human = f == player && playerController != null && playerController.enabled;
@@ -428,13 +452,15 @@ namespace DawnOfPlay.HitMaster
                 if (respawnPicker != null) respawnPicker.Show(respawnDelay, f.ChampionIndex);
             }
 
-            float until = Time.unscaledTime + respawnDelay;
-            while (Time.unscaledTime < until) yield return null;
+            // a tap on a hero ends the wait; bots take a moment to 'choose' as well
+            float until = Time.unscaledTime + (human ? respawnDelay : Random.Range(botPicks.x, botPicks.y));
+            while (Time.unscaledTime < until && !(human && respawnPicker != null && respawnPicker.Decided)) yield return null;
 
             if (human)
             {
                 if (respawnPicker != null) respawnPicker.Hide();
                 if (controlsRoot != null && MatchLive) controlsRoot.SetActive(true);
+                if (MatchLive) HideBanner(); // back in the fight sooner than the big word would be gone
             }
             if (!MatchLive) yield break;
 
@@ -444,18 +470,20 @@ namespace DawnOfPlay.HitMaster
             else if (!human && f.TryGetComponent<EnemyAI>(out var bot) && bot.enabled && Champions.Count > 1 && Random.value < botSwitchChance)
                 champion = Champions.RandomForBot();
             if (f == player) Champions.Selected = champion;
+            int look = f == player ? Skins.Worn(champion) : champion == f.ChampionIndex ? f.Look : Skins.ForBot(champion);
 
             Vector3 position = FindRespawnSpot(f.team);
             SetPower(f, champion);
-            f.Respawn(position, champion, respawnInvulnerability);
+            f.Respawn(position, look, respawnInvulnerability);
             FighterRespawned?.Invoke(f, position);
             if (f.TryGetComponent<EnemyAI>(out var ai) && ai.enabled) ai.ResetTimers();
         }
 
         /// <summary>A fighter another phone controls came back (position already in this phone's world).</summary>
-        public void ApplyRemoteRespawn(Fighter f, Vector3 position, int champion)
+        public void ApplyRemoteRespawn(Fighter f, Vector3 position, int champion, int seconds, int boxes)
         {
             if (!InMatch || f == null) return;
+            f.loadout = Loadout.Friendly(seconds, boxes);
             _out.Remove(f); // two fell at the same moment and the phones counted them in a different order: the owner decides
             f.Respawn(position, champion, respawnInvulnerability);
         }
@@ -467,7 +495,6 @@ namespace DawnOfPlay.HitMaster
         {
             if (f == null || f == player) return;
             f.isRemote = false;
-            f.extraWindup = botExtraWindup;
             if (f.TryGetComponent<EnemyAI>(out var ai))
             {
                 ai.enabled = MatchLive || Starting;
@@ -520,7 +547,7 @@ namespace DawnOfPlay.HitMaster
             if (!Ranked || _rankBooked || !MatchLive) return false;
             _rankBooked = true;
             RankBefore = PlayerRank.Trophies;
-            RankDelta = PlayerRank.Apply(playerWon);
+            RankDelta = PlayerRank.Apply(playerWon, Teams);
             return true;
         }
 
@@ -533,10 +560,10 @@ namespace DawnOfPlay.HitMaster
             EndMatch(playerWon);
         }
 
-        /// <summary>Debug panel: another hero right where the fighter stands.</summary>
+        /// <summary>Debug panel: another hero (or the same one in another skin) right where the fighter stands.</summary>
         public void ChangeHero(Fighter f, int hero)
         {
-            SetPower(f, hero);
+            SetPower(f, Skins.HeroIn(hero));
             f.SetChampion(hero);
         }
 
@@ -641,6 +668,15 @@ namespace DawnOfPlay.HitMaster
             if (_banner != null) StopCoroutine(_banner);
             picking |= respawnPicker != null && respawnPicker.root != null && respawnPicker.root.activeSelf;
             _banner = StartCoroutine(BannerRoutine(text, color, duration, under, picking));
+        }
+
+        void HideBanner()
+        {
+            if (_banner == null) return;
+            StopCoroutine(_banner);
+            _banner = null;
+            if (Banner != null) Banner.gameObject.SetActive(false);
+            if (notice != null) notice.gameObject.SetActive(false);
         }
 
         Vector2 _bannerHome;

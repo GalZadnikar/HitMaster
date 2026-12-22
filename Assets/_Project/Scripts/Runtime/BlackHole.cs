@@ -19,7 +19,7 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("Who is this close to the middle when it closes takes the damage (the bright ring).")]
         public float biteRadius = 1.44f;
         public float duration = 1.5f;
-        [Tooltip("Metres per second towards the middle. Heroes run 4.6.")]
+        [Tooltip("Metres per second towards the middle. Heroes run about 4.")]
         public float pull = 2.3f;
         [Tooltip("The strong hole: bigger and longer by this much.")]
         public float powerSize = 1.4f, powerDuration = 1.6f;
@@ -60,12 +60,10 @@ namespace DawnOfPlay.HitMaster
             Power = power;
             _damage = damage;
             _volley = volley;
-            if (power)
-            {
-                _size = powerSize;
-                duration *= powerDuration;
-                transform.localScale *= powerSize;
-            }
+            _size = owner.Mods.holeSize * (power ? powerSize : 1f);
+            transform.localScale *= _size;
+            pull *= owner.Mods.holePull;
+            if (power) duration *= powerDuration;
             if (orb != null) _orbScale = orb.localScale;
             Paint();
             if (GameFeel.Instance != null) GameFeel.Instance.PlayHoleOpen(transform.position, owner, power);
@@ -130,9 +128,10 @@ namespace DawnOfPlay.HitMaster
                 Vector3 o = Flat(f.transform.position);
                 if (o.magnitude > biteRadius * _size) continue;
                 Vector3 away = o.sqrMagnitude > 0.01f ? o.normalized : Arena.Forward(Owner.team);
-                if (NetGame.Online) NetGame.Session.OnLocalHit(Owner, 0, f, _damage, away, Mathf.Max(0f, f.Health - _damage), false);
-                f.TakeHit(_damage, away, Owner);
-                if (GameFeel.Instance != null) GameFeel.Instance.PlayHit(f, Owner, f.transform.position + Vector3.up, away, _damage, _volley);
+                float damage = f.Hurt(_damage * (f.IsStunned ? Owner.Mods.stunDamage : 1f));
+                if (NetGame.Online) NetGame.Session.OnLocalHit(Owner, 0, f, damage, away, f.HealthAfter(damage), false);
+                f.TakeHit(damage, away, Owner);
+                if (GameFeel.Instance != null) GameFeel.Instance.PlayHit(f, Owner, f.transform.position + Vector3.up, away, damage, _volley);
             }
             if (inflow != null) inflow.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             if (GameFeel.Instance != null) GameFeel.Instance.PlayHoleClose(centre, closeVfx, Reach / FlashRadius, Owner);

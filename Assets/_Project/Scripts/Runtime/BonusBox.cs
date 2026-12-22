@@ -246,7 +246,7 @@ namespace DawnOfPlay.HitMaster
         {
             if (Type != BonusType.Heal || removed <= 0f || hitter == null || hitter.team != Island) return;
             if (hitter.Champion != null && !hitter.Champion.Allows(BonusType.Heal)) return;
-            float got = hitter.Heal(removed * hitter.healPerBoxDamage);
+            float got = hitter.Heal(removed * hitter.healPerBoxDamage * hitter.HealScale);
             if (got > 0f && GameFeel.Instance != null) GameFeel.Instance.PlayHeal(hitter, got, false, transform.position);
         }
 
@@ -299,7 +299,7 @@ namespace DawnOfPlay.HitMaster
             if (winner.Champion != null && !winner.Champion.Allows(type)) type = BonusType.Special;
             if (type == BonusType.Heal)
             {
-                float got = winner.Heal(winner.healOnBreak);
+                float got = winner.Heal(winner.healOnBreak * winner.HealScale);
                 if (GameFeel.Instance != null) GameFeel.Instance.PlayHeal(winner, got, true, winner.transform.position);
                 if (MatchStats.Instance != null) MatchStats.Instance.AddBooster(winner.team);
                 return;

@@ -14,6 +14,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
     {
         const string Folder = "Assets/_Project/Art/Breakwater/HeroCards/";
         const int Size = 512, Photo = 31;
+        /// <summary>Outlines on the pictures, against the ones on the screen: small pictures need thicker lines.</summary>
+        const float Ink = 3.6f;
 
         static double _busyUntil;
 
@@ -70,7 +72,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
                 // the same view as his card
                 Vector3 look = hero.transform.position + new Vector3(-0.2f, 1.08f, 0f), from = look + new Vector3(-1.5f, 0.35f, -4.7f);
-                File.WriteAllBytes(SeasonFolder + "Blaze.png", Snap(bare, from, look, 20f, Size, 2.4f));
+                File.WriteAllBytes(SeasonFolder + "Blaze.png", Snap(bare, from, look, 20f, Size, Ink));
 
                 // the fire in plain magenta shows what is in front of it
                 var block = new MaterialPropertyBlock();
@@ -79,7 +81,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 fire.SetPropertyBlock(block);
                 var both = new System.Collections.Generic.List<Renderer>(bare) { fire };
                 var keyed = new Texture2D(2, 2);
-                keyed.LoadImage(Snap(both.ToArray(), from, look, 20f, Size, 2.4f));
+                keyed.LoadImage(Snap(both.ToArray(), from, look, 20f, Size, Ink));
                 fire.SetPropertyBlock(null);
 
                 var go = new GameObject("Measure");
@@ -155,6 +157,66 @@ namespace DawnOfPlay.HitMaster.EditorTools
             EditorApplication.update += Tick;
         }
 
+        /// <summary>The same two pictures for every hero skin. The list of skins gets them at once.</summary>
+        [MenuItem("HitMaster/Skins/Photograph skins (Play mode)")]
+        public static void ShootSkins()
+        {
+            if (Busy(14f)) return;
+            var match = Object.FindFirstObjectByType<MatchManager>();
+            if (!Application.isPlaying || match == null || match.InMatch)
+            {
+                Debug.LogWarning("Press Play and stay in the main menu, then run this again.");
+                return;
+            }
+            Directory.CreateDirectory(HitMasterBuilder.SkinCardDir);
+            int before = match.player.Look;
+            var looks = new System.Collections.Generic.List<int>();
+            for (int hero = 0; hero < Champions.Count; hero++)
+                for (int skin = 1; skin <= Skins.Of(hero).Length; skin++) looks.Add(Skins.Look(hero, skin));
+            int at = 0;
+            float ready = 0f;
+            void Tick()
+            {
+                if (!Application.isPlaying) { EditorApplication.update -= Tick; return; }
+                if (ready == 0f) { match.player.SetChampion(looks[at]); ready = Time.time + 1f; return; }
+                if (Time.time < ready) return;
+                string path = HitMasterBuilder.SkinCardDir + Skins.Get(looks[at]).id;
+                File.WriteAllBytes(path + ".png", Take(match.player, Skins.HeroIn(looks[at]) == 5));
+                File.WriteAllBytes(path + "_face.png", Portrait(match.player));
+                ready = 0f;
+                if (++at < looks.Count) return;
+                EditorApplication.update -= Tick;
+                match.player.SetChampion(before);
+                AssetDatabase.Refresh();
+                var book = AssetDatabase.LoadAssetAtPath<SkinBook>(HitMasterBuilder.BookPath);
+                foreach (var skin in book.list)
+                {
+                    skin.cardArt = AsPicture(HitMasterBuilder.SkinCardDir + skin.id + ".png");
+                    skin.portrait = AsPicture(HitMasterBuilder.SkinCardDir + skin.id + "_face.png");
+                    skin.cardHead = ProLobby.HeadOf(HitMasterBuilder.SkinCardDir + skin.id + ".png");
+                }
+                EditorUtility.SetDirty(book);
+                AssetDatabase.SaveAssetIfDirty(book);
+                Debug.Log("Pictures of " + looks.Count + " skins saved in " + HitMasterBuilder.SkinCardDir);
+            }
+            EditorApplication.update += Tick;
+        }
+
+        static Sprite AsPicture(string file)
+        {
+            var importer = AssetImporter.GetAtPath(file) as TextureImporter;
+            if (importer == null) return null;
+            if (importer.textureType != TextureImporterType.Sprite || !importer.mipmapEnabled)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.mipmapEnabled = true;
+                importer.alphaIsTransparency = true;
+                importer.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Sprite>(file);
+        }
+
         static byte[] Take(Fighter fighter, bool leftHanded)
         {
             if (fighter.ChampionIndex == HitMasterBuilder.LegendIndex)
@@ -163,12 +225,12 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 var parts = new System.Collections.Generic.List<Renderer>(fighter.GetComponentsInChildren<Renderer>(false));
                 parts.RemoveAll(p => p.name == "Vortex" || p.GetComponentInParent<HeroOrbit>());
                 Vector3 middle = fighter.transform.position + new Vector3(-0.16f, 1.36f, 0f);
-                return Snap(parts.ToArray(), middle + new Vector3(0.25f, 0.2f, -4.9f), middle, 22.5f, Size, 2.4f);
+                return Snap(parts.ToArray(), middle + new Vector3(0.25f, 0.2f, -4.9f), middle, 22.5f, Size, Ink);
             }
             // chest up, from the side of the weapon and slightly below the eyes
             float side = leftHanded ? 1f : -1f;
             Vector3 look = fighter.transform.position + new Vector3(side * 0.2f, 1.08f, 0f);
-            return Snap(fighter.GetComponentsInChildren<Renderer>(false), look + new Vector3(side * 1.5f, 0.35f, -4.7f), look, 20f, Size, 2.4f);
+            return Snap(fighter.GetComponentsInChildren<Renderer>(false), look + new Vector3(side * 1.5f, 0.35f, -4.7f), look, 20f, Size, Ink);
         }
 
         /// <summary>Head and shoulders from the front, empty hands: the small round picture beside names and in lists.</summary>
@@ -178,7 +240,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             foreach (var part in fighter.visual.GetComponentsInChildren<Renderer>(false))
                 if (!(part is ParticleSystemRenderer) && part.name != "Vortex" && !part.GetComponentInParent<HeroOrbit>()) parts.Add(part);
             Vector3 look = fighter.transform.position + new Vector3(0f, 1.5f, 0f);
-            return Snap(parts.ToArray(), look + new Vector3(0f, 0.15f, -6f), look, 14f, 320, 2.4f);
+            return Snap(parts.ToArray(), look + new Vector3(0f, 0.15f, -6f), look, 14f, 320, Ink);
         }
 
         /// <summary>A picture of these renderers alone, on a transparent background. 'ink' = outline thickness.</summary>

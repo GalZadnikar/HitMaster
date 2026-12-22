@@ -41,6 +41,8 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("Locked \"coming soon\" cards at the end of the roster.")]
         public int comingSoon = 2;
         public Sprite coinIcon, gemIcon, packIcon, cardIcon, skinIcon;
+        [Tooltip("The pictures of Boosts.Icons, in that order.")]
+        public Sprite[] boostIcons = new Sprite[0];
         [Tooltip("The upgrade buttons: green when the hero can be upgraded, grey when cards or coins are missing.")]
         public Sprite upgradeReady, upgradeMissing, arrowReady, arrowMissing;
         [Tooltip("Gold = there is something to claim.")]
@@ -53,7 +55,7 @@ namespace DawnOfPlay.HitMaster
         const int Shop = 0, Heroes = 1, Home = 2, Quests = 3, Rank = 4, HeroPage = 5, Pass = 6;
         static readonly string[] Pages = { "Shop", "Heroes", "Home", "Quests", "Rank", "Hero", "Pass" };
         static readonly string[] Titles = { "SHOP", "HEROES", "", "QUESTS", "RANK", "HERO", "PASS" };
-        static readonly string[] Traits = { "RAPID FIRE", "FIRE POOL", "HITS TWICE", "SPLIT SHOT", "AREA BLAST", "ICE TRAIL", "BLACK HOLE" };
+        static readonly string[] Traits = { "CLEAN THROW", "FIRE POOL", "HITS TWICE", "SPLIT SHOT", "AREA BLAST", "ICE TRAIL", "BLACK HOLE" };
         const string TeamsKey = "hm.menuTeams";
         const string Roster = "Heroes/View/Content/";
         const string Tiers = "Pass/View/Content/", Miles = "Rank/View/Content/";
@@ -64,6 +66,7 @@ namespace DawnOfPlay.HitMaster
         int _boost;
         Camera _view;
         Unity.Cinemachine.CinemachineCamera _lens;
+        float _pitch;
         HeroTouch _homeTouch, _pageTouch;
         readonly List<int> _friends = new List<int>();
         bool _teams;
@@ -127,18 +130,21 @@ namespace DawnOfPlay.HitMaster
             _pageTouch = Touch("Hero/Touch", () => { if (_cheer == null) _cheer = StartCoroutine(Cheer()); });
             Click("Hero/Upgrade", Upgrade);
             Click("Hero/Select", SelectViewed);
-            Click("Hero/Skins", () => { PaintSkins(); Show("Skins", true); });
-            for (int i = 0; i < PlayerProfile.Boosts.Length; i++)
+            Click("Hero/Skins", OpenSkins);
+            Click("Hero/Box", OpenBox);
+            for (int i = 0; i < Boosts.Steps; i++)
             {
-                int boost = i;
-                Click("Hero/Boosts/B" + i, () => OpenBoost(boost));
-                Click("Boost/Panel/B" + i, () => OpenBoost(boost));
+                int step = i;
+                Click("Hero/Boosts/B" + i, () => OpenBoost(step));
+                Click("Boost/Panel/B" + i, () => LookAtStep(step));
             }
-            Click("Boost/Dim", () => Show("Boost", false));
-            Click("Boost/Panel/Close", () => Show("Boost", false));
-            Click("Skins/Dim", () => Show("Skins", false));
-            Click("Skins/Panel/Close", () => Show("Skins", false));
-            for (int i = 1; i < 5; i++) Click("Skins/Panel/S" + i, () => Toast("New skins are coming"));
+            Click("Boost/Panel/Tray/O0", () => TapOption(1));
+            Click("Boost/Panel/Tray/O1", () => TapOption(2));
+            Click("Boost/Dim", CloseBoost);
+            Click("Boost/Panel/Close", CloseBoost);
+            WireBox();
+            WireLevelUp();
+            WireSkins();
             WireShop();
             BuildQuests();
             WirePlayer();
@@ -222,13 +228,15 @@ namespace DawnOfPlay.HitMaster
             if (Net != null) Net.LobbyChanged += PartyChanged;
             Show("Modes", false);
             Show("Boost", false);
+            Show("Box", false);
+            StopLevelUp();
             Show("Skins", false);
             Show("Invite", false);
             Show("Player", false);
             Show("Flags", false);
             Show("Popup", false);
             Show("Toast", false);
-            if (Hero != null && Hero.ChampionIndex != Selected) Hero.SetChampion(Selected);
+            if (Hero != null) ShowHero(Selected); // a match may have left other boosts on it
             _cheer = null;
             ShowTab(_tab == HeroPage ? Home : _tab);
             PartyChanged();
@@ -248,6 +256,7 @@ namespace DawnOfPlay.HitMaster
             if (Net != null) Net.LobbyChanged -= PartyChanged;
             ForgetClaims();
             StopTearing();
+            StopLevelUp();
             _starting = false;
             if (party != null) party.Close();
             if (lobby != null && lobby.dim != null) lobby.dim.enabled = _dimWas;
@@ -258,18 +267,18 @@ namespace DawnOfPlay.HitMaster
             if (Hero != null)
             {
                 Hero.AimOverride = null;
-                if (Hero.ChampionIndex != Selected) Hero.SetChampion(Selected);
+                if (Hero.ChampionIndex != Selected) ShowHero(Selected);
             }
         }
 
         void Update()
         {
-            var touch = _tab == HeroPage ? _pageTouch : _homeTouch;
+            var touch = SkinsOpen ? _skinTouch : _tab == HeroPage ? _pageTouch : _homeTouch;
             if (Hero != null) Hero.AimOverride = Quaternion.Euler(0f, touch != null ? touch.Heading : 0f, 0f) * (Arena.Forward(Hero.team) * -1f); // faces the player
             if (logo != null && logo.activeSelf) logo.SetActive(false);          // the old start screen switches it back on
             if (opponent != null && opponent.activeSelf) opponent.SetActive(false);
             PlaceCamera(false);
-            if (_tab == HeroPage) FitPage("Hero", 1580f);
+            if (_tab == HeroPage) FitPage(SkinsOpen ? "Skins" : "Hero", 1580f);
             _partyCheck -= Time.unscaledDeltaTime;
             if (_partyCheck <= 0f)
             {
@@ -306,12 +315,13 @@ namespace DawnOfPlay.HitMaster
             float pitch = _tab == Home || _tab == HeroPage
                 ? Mathf.Atan2(height - middle, distance) * Mathf.Rad2Deg + Short * (_tab == Home && _partySize > 2 ? 1.3f : 1f) - (_tab != Home || _partySize == 1 ? homeLook : _partySize == 2 ? partyLook : crowdLook) : pagePitch;
             cam.localPosition = Vector3.Lerp(cam.localPosition, place, blend);
-            cam.localRotation = Quaternion.Euler(Mathf.LerpAngle(cam.localEulerAngles.x, pitch, blend), 0f, 0f);
+            _pitch = Mathf.LerpAngle(_pitch, pitch, blend);
+            cam.localRotation = Quaternion.Euler(_pitch, 0f, 0f) * Jolt();
             if (_view == null) _view = Camera.main;
             if (_lens == null) heroCamera.TryGetComponent(out _lens);
             if (_view == null || _lens == null) return;
             float tall = Mathf.Max(1f, 0.5625f / Mathf.Max(0.1f, _view.aspect));
-            _lens.Lens.FieldOfView = 2f * Mathf.Rad2Deg * Mathf.Atan(Mathf.Tan(viewAngle * 0.5f * Mathf.Deg2Rad) * tall);
+            _lens.Lens.FieldOfView = 2f * Mathf.Rad2Deg * Mathf.Atan(Mathf.Tan(viewAngle * 0.5f * Mathf.Deg2Rad) * tall * _zoom);
         }
 
         /// <summary>On short, wide screens (tablets) a full page is drawn smaller, so its parts never overlap.</summary>
@@ -370,7 +380,13 @@ namespace DawnOfPlay.HitMaster
                     side.anchoredPosition = _sideRest[tile] + Vector2.up * (_partySize > 1 ? 76f : 0f);
                 }
             Show("Home/Mode/Trophy", !together);
-            Txt("Home/Mode/Reward", together ? (guest ? "HOST PICKS" : "FRIENDLY") : "+" + PlayerRank.WinTrophies);
+            Txt("Home/Mode/Reward", together ? (guest ? "HOST PICKS" : "FRIENDLY") : "+" + PlayerRank.WinTrophies(crew));
+            for (int i = 0; i < 2; i++)
+            {
+                Show("Modes/Panel/M" + i + "/Trophy", !together);
+                Show("Modes/Panel/M" + i + "/Reward", !together);
+                Txt("Modes/Panel/M" + i + "/Reward", "+" + PlayerRank.WinTrophies(i == 1));
+            }
             Show("Home/Mode/Change", !guest);
             Show("Modes/Panel/M0/On", !crew);
             Show("Modes/Panel/M1/On", crew);
@@ -417,8 +433,9 @@ namespace DawnOfPlay.HitMaster
 
         public void ShowTab(int tab)
         {
+            CloseSkins(false);
             _tab = Mathf.Clamp(tab, 0, Pages.Length - 1);
-            if (_tab != HeroPage && Hero != null && Hero.ChampionIndex != Selected) Hero.SetChampion(Selected);
+            if (_tab != HeroPage && Hero != null && Hero.ChampionIndex != Selected) ShowHero(Selected);
             for (int i = 0; i < Pages.Length; i++) Show(Pages[i], i == _tab);
             Show("Top/Profile", _tab == Home);
             Show("Top/Back", _tab != Home);
@@ -448,13 +465,15 @@ namespace DawnOfPlay.HitMaster
         void GoBack()
         {
             bool Open(string path) { var t = T(path); return t && t.gameObject.activeSelf; }
+            if (_leveling) { _leave = _choosing; TapLevelUp(); return; }
             if (Open("Popup")) { _popupOk = null; ClosePopup(); }
             else if (Open("Invite")) invite.Close();
             else if (Open("Flags")) Show("Flags", false);
             else if (Open("Player")) Show("Player", false);
             else if (Open("Modes")) Show("Modes", false);
-            else if (Open("Boost")) Show("Boost", false);
-            else if (Open("Skins")) Show("Skins", false);
+            else if (Open("Boost")) CloseBoost();
+            else if (Open("Box")) CloseBox();
+            else if (SkinsOpen) CloseSkins(true);
             else if (_tab == HeroPage) ShowTab(Heroes);
             else if (_tab != Home) ShowTab(Home);
         }
@@ -472,17 +491,17 @@ namespace DawnOfPlay.HitMaster
             _viewed = Mathf.Clamp(hero, 0, Mathf.Max(0, Champions.Count - 1));
             if (Hero != null)
             {
-                Hero.SetChampion(_viewed);
+                ShowHero(_viewed);
                 Hero.Punch(0.22f, 0.4f);
             }
             ShowTab(HeroPage);
         }
 
-        void OpenBoost(int boost)
+        /// <summary>The hero on the stage, as big or small as its boosts make it.</summary>
+        void ShowHero(int hero)
         {
-            _boost = boost;
-            PaintBoost();
-            Show("Boost", true);
+            Hero.loadout = PlayerProfile.LoadoutOf(hero);
+            Hero.SetChampion(Skins.Worn(hero));
         }
 
         void SelectViewed()
@@ -555,18 +574,18 @@ namespace DawnOfPlay.HitMaster
         void Upgrade()
         {
             int hero = _viewed;
+            if (_leveling) return;
             if (!PlayerProfile.Owned(hero)) { AskUnlock(hero); return; }
+            int waiting = PlayerProfile.StepToPick(hero);
+            if (waiting >= 0) { StartCoroutine(PickWaiting(hero, waiting)); return; } // a power-up nobody picked yet comes first
+            var before = NumbersOf(hero);
             if (!PlayerProfile.Upgrade(hero))
             {
-                Toast(PlayerProfile.Level(hero) >= PlayerProfile.MaxLevel ? "Already at the top level"
+                Refuse("Hero/Upgrade", PlayerProfile.Level(hero) >= PlayerProfile.MaxLevel ? "Already at the top level"
                     : !PlayerProfile.EnoughCards(hero) ? "Win packs to get more cards" : "Not enough coins");
                 return;
             }
-            int level = PlayerProfile.Level(hero);
-            string boost = "";
-            foreach (var b in PlayerProfile.Boosts)
-                if (b.level == level) boost = "\n\n<color=#C98BFF>" + b.name + " UNLOCKED</color>\n" + b.text;
-            Popup("POWER " + PlayerProfile.PowerAt(level) + "!", Champions.Get(hero).displayName.ToUpperInvariant() + " is now level " + level + ":\nmore health and harder hits." + boost, "NICE");
+            StartCoroutine(LevelUp(hero, before));
         }
 
         // ---- a new hero
@@ -877,18 +896,19 @@ namespace DawnOfPlay.HitMaster
             Txt("Top/Profile/Level/Number", PlayerProfile.AccountLevel.ToString());
             Bar("Top/Profile/Xp/Fill", PlayerProfile.AccountProgress01);
             Txt("Top/Profile/Xp/Count", "LEVEL " + PlayerProfile.AccountLevel);
-            Pic("Top/Profile/Avatar", Champions.Get(PlayerProfile.AvatarHero).portrait);
+            Pic("Top/Profile/Avatar", Skins.Dress(Skins.Worn(PlayerProfile.AvatarHero)).portrait);
             Flag("Top/Profile/Flag", PlayerProfile.Flag);
             PaintWallet();
 
             if (stage != null)
             {
                 stage.HeroPage = _tab == HeroPage;
-                stage.SetHero(_tab == HeroPage ? _viewed : hero);
+                stage.SetHero(SkinsOpen ? _tryLook : Skins.Worn(_tab == HeroPage ? _viewed : hero));
             }
             PaintHome(hero, def);
             PaintRoster(hero);
             if (_tab == HeroPage) PaintHero(_viewed);
+            if (SkinsOpen) PaintSkins();
 
             PaintShop(hero, def);
             PaintPlayer();
@@ -907,7 +927,9 @@ namespace DawnOfPlay.HitMaster
         {
             Txt("Home/HeroLevel/Name", def.displayName.ToUpperInvariant());
             Txt("Home/HeroLevel/Power/Number", PlayerProfile.Power(hero).ToString());
-            Show("Home/HeroLevel/Upgrade", PlayerProfile.CanUpgrade(hero));
+            bool boost = PlayerProfile.BoostWaits(hero);
+            Show("Home/HeroLevel/Upgrade", PlayerProfile.CanUpgrade(hero) || boost);
+            Pic("Home/HeroLevel/Upgrade", boost ? paidCell : arrowReady);
 
             // ---- the season badge
             int waiting = PlayerProfile.PassToClaim;
@@ -930,7 +952,12 @@ namespace DawnOfPlay.HitMaster
             Tint("Home/Pack/Icon", packs > 0 ? Color.white : new Color(0.64f, 0.65f, 0.8f)); // not yours yet: in the shade, like a locked hero
             Alert("Home/Pack/Alert", packs > 0 ? packs.ToString() : null);
             Show("Home/Shop/Free", PlayerProfile.GiftReady);
-            Alert("Home/Heroes/Alert", PlayerProfile.AnyUpgrade() || PlayerProfile.AnyUnlock() ? "!" : null);
+            Alert("Home/Heroes/Alert", PlayerProfile.AnyUpgrade() || PlayerProfile.AnyUnlock() || PlayerProfile.AnyPick() ? "!" : null);
+            // a power-up that waits for one tap is worth more than a red dot
+            bool powerUp = PlayerProfile.AnyBoostWaits();
+            Pic("Home/Heroes", powerUp ? paidCell : navyCell);
+            Txt("Home/Heroes/Label", powerUp ? "POWER-UP!" : "HEROES");
+            Alive("Home/Heroes", powerUp);
 
             // ---- daily wins
             int wins = PlayerProfile.DayWins;
@@ -978,6 +1005,8 @@ namespace DawnOfPlay.HitMaster
                     Txt(card + "/Price/Amount", PlayerProfile.UnlockCost(i).ToString("N0"));
                     Pic(card + "/Price", PlayerProfile.CanUnlock(i) ? arrowReady : arrowMissing);
                 }
+                HeroPop.On(T(card), Skins.Dress(Skins.Worn(i)));
+                HeroBackdrop.On(T(card + "/Art/Rays"), Skins.Worn(i));
                 Tint(card + "/Pop/Face", own ? Color.white : new Color(0.64f, 0.65f, 0.8f)); // there, but in the shade
                 Txt(card + "/Name", Champions.Get(i).displayName.ToUpperInvariant());
                 Txt(card + "/Power/Number", PlayerProfile.Power(i).ToString());
@@ -985,7 +1014,11 @@ namespace DawnOfPlay.HitMaster
                 Bar(card + "/Cards/Fill", max ? 1f : c / (float)Mathf.Max(1, need));
                 Show(card + "/Selected", i == hero);
                 Show(card + "/Check", i == hero);
-                Show(card + "/Upgrade", PlayerProfile.CanUpgrade(i));
+                bool boost = PlayerProfile.BoostWaits(i);
+                Show(card + "/Upgrade", PlayerProfile.CanUpgrade(i) && !boost);
+                Show(card + "/PowerUp", boost);
+                Show(card + "/Saved", !own && c > 0);
+                Txt(card + "/Saved/Number", c.ToString());
             }
         }
 
@@ -994,7 +1027,8 @@ namespace DawnOfPlay.HitMaster
             var def = Champions.Get(hero);
             int level = PlayerProfile.Level(hero), cards = PlayerProfile.Cards(hero), cost = PlayerProfile.CardCost(hero, level);
             bool top = level >= PlayerProfile.MaxLevel;
-            float baseHp = Hero != null ? Hero.maxHealth / PlayerProfile.StatScale(Hero.powerLevel) : 100f;
+            var mods = Boosts.Mods(def, PlayerProfile.LoadoutOf(hero)); // the numbers show what the picked boosts do
+            float baseHp = def.health * mods.health, baseHit = def.damage * mods.damage;
             float now = PlayerProfile.StatScale(level), next = PlayerProfile.StatScale(level + 1);
             bool own = PlayerProfile.Owned(hero);
             Txt("Hero/Name", def.displayName.ToUpperInvariant());
@@ -1007,14 +1041,16 @@ namespace DawnOfPlay.HitMaster
 
             // ---- what matters most: power, stats, upgrade
             Txt("Hero/Power/Number", PlayerProfile.PowerAt(level) + (top ? "" : "<size=60%><color=#5CF07A>  +" + (PlayerProfile.PowerAt(level + 1) - PlayerProfile.PowerAt(level)) + "</color></size>"));
-            Txt("Hero/Power/Level", top ? "MAX LEVEL" : "LEVEL " + level + " / " + PlayerProfile.MaxLevel);
+            Txt("Hero/Power/Level", !own ? (cards > 0 ? cards + (cards == 1 ? " CARD SAVED" : " CARDS SAVED") : "LOCKED") : top ? "MAX LEVEL" : "LEVEL " + level + " / " + PlayerProfile.MaxLevel);
             for (int i = 0; i < PlayerProfile.MaxLevel; i++)
+            {
                 Tint("Hero/Power/Pips/P" + i, i < level ? new Color(0.86f, 0.36f, 1f) : new Color(0.13f, 0.12f, 0.33f));
+                Tint("Hero/Power/Pips/P" + i + "/Star", i < level ? Color.white : new Color(0.5f, 0.46f, 0.74f)); // a power-up at this level
+            }
             float hp = Mathf.Round(baseHp * now), hpNext = Mathf.Round(baseHp * next);
             Stat(0, hp.ToString("0"), top ? null : (hpNext - hp).ToString("0"));
-            Stat(1, (def.damage * now).ToString("0.#"), top ? null : (def.damage * (next - now)).ToString("0.#"));
-            float quick = PlayerProfile.HasBoost(level, BoostKind.QuickHands) ? PlayerProfile.QuickHandsReload : 1f;
-            Stat(2, def.maxAmmo + "<size=70%> x </size>" + (def.reloadTime * quick).ToString("0.0#") + "s", null);
+            Stat(1, (baseHit * now).ToString("0.#"), top ? null : (baseHit * (next - now)).ToString("0.#"));
+            Stat(2, def.maxAmmo + mods.ammo + "<size=70%> x </size>" + (def.reloadTime * mods.reload).ToString("0.0#") + "s", null);
 
             bool enough = PlayerProfile.EnoughCards(hero), rich = PlayerProfile.Coins >= PlayerProfile.CoinCost(level);
             bool can = PlayerProfile.CanUpgrade(hero);
@@ -1030,57 +1066,42 @@ namespace DawnOfPlay.HitMaster
             if (price) price.anchoredPosition = new Vector2(own ? 118f : 0f, price.anchoredPosition.y);
             Txt("Hero/Upgrade/Cards/Count", (enough ? "" : "<color=#FFB3A6>") + cards + "/" + cost);
             Txt("Hero/Upgrade/Coins/Count", (rich ? "" : "<color=#FFB3A6>") + (own ? PlayerProfile.CoinCost(level) : PlayerProfile.UnlockCost(hero)).ToString("N0"));
-            Pic("Hero/Upgrade", can ? upgradeReady : upgradeMissing);
-            Show("Hero/Upgrade/Shine", can);
+            // an upgrade that brings a power-up looks different from every other one, and says so before it can be paid
+            int pick = PlayerProfile.StepToPick(hero);
+            bool boost = PlayerProfile.BoostWaits(hero), soon = PlayerProfile.NextIsBoost(hero);
+            Pic("Hero/Upgrade", boost && purpleButton != null ? purpleButton : can ? upgradeReady : upgradeMissing);
+            Show("Hero/Upgrade/Shine", can || boost);
+            Show("Hero/Upgrade/New", boost || soon);
+            Txt("Hero/Upgrade/New/Label", pick >= 0 ? "PICK YOUR POWER-UP!" : boost ? "BRINGS A POWER-UP!" : "NEXT ONE: POWER-UP");
+            Paint("Hero/Upgrade/New", boost ? new Color(1f, 0.86f, 0.28f) : new Color(0.18f, 0.2f, 0.46f), boost ? new Color(1f, 0.6f, 0.1f) : new Color(0.1f, 0.12f, 0.32f));
+            Alive("Hero/Upgrade", boost);
+            if (pick >= 0)
+            {
+                Txt("Hero/Upgrade/Label", "PICK ONE");
+                Show("Hero/Upgrade/Cards", false);
+                Show("Hero/Upgrade/Coins", false);
+            }
+            var word = T("Hero/Upgrade/Label") as RectTransform;
+            if (word) word.anchoredPosition = new Vector2(0f, pick >= 0 ? 4f : boost || soon ? 27f : 36f);
             bool mine = hero == Selected;
             Txt("Hero/Select/Label", !own ? "LOCKED" : mine ? "SELECTED" : "SELECT");
             Pic("Hero/Select", own ? seasonGold : upgradeMissing);
             Tint("Hero/Select", mine ? new Color(0.72f, 0.78f, 0.9f) : Color.white);
 
             // ---- boosts: small badges, a tap tells more
-            for (int i = 0; i < PlayerProfile.Boosts.Length; i++) BoostBadge("Hero/Boosts/B" + i, i, level);
+            for (int i = 0; i < Boosts.Steps; i++) BoostBadge("Hero/Boosts/B" + i, i, def, hero);
             if (T("Boost") && T("Boost").gameObject.activeSelf) PaintBoost();
+            int skins = Skins.Of(hero).Length;
+            Show("Hero/Skins/Count", skins > 0);
+            Txt("Hero/Skins/Count/Label", skins.ToString());
+            Alert("Hero/Box/Alert", PlayerProfile.BoxNews(hero) ? "!" : null);
+            if (T("Box") && T("Box").gameObject.activeSelf) PaintBox();
         }
 
-        void BoostBadge(string path, int boost, int level)
+        Sprite BoostIcon(BoostOption option)
         {
-            var b = PlayerProfile.Boosts[boost];
-            bool on = level >= b.level;
-            Show(path + "/On", on);
-            Show(path + "/Need", !on);
-            Txt(path + "/Need/Number", PlayerProfile.PowerAt(b.level).ToString());
-            Tint(path + "/Icon", on ? Color.white : new Color(0.5f, 0.55f, 0.72f, 0.8f));
-        }
-
-        void PaintBoost()
-        {
-            int level = PlayerProfile.Level(_viewed);
-            var def = Champions.Get(_viewed);
-            for (int i = 0; i < PlayerProfile.Boosts.Length; i++)
-            {
-                BoostBadge("Boost/Panel/B" + i, i, level);
-                Show("Boost/Panel/B" + i + "/Focus", i == _boost);
-                Txt("Boost/Panel/B" + i + "/Name", PlayerProfile.Boosts[i].name);
-            }
-            var shown = PlayerProfile.Boosts[Mathf.Clamp(_boost, 0, PlayerProfile.Boosts.Length - 1)];
-            bool on = level >= shown.level;
-            HeroPop.On(T("Boost/Panel"), def);
-            HeroBackdrop.On(T("Boost/Panel/Rays"), _viewed);
-            Txt("Boost/Panel/Title", def.displayName.ToUpperInvariant());
-            Txt("Boost/Panel/Text/Name", shown.name);
-            Txt("Boost/Panel/Text/Body", shown.text);
-            Show("Boost/Panel/State/Lock", !on);
-            Txt("Boost/Panel/State/Label", on ? "<color=#5CF07A>UNLOCKED</color>" : "UNLOCKS AT <color=#D98BFF>POWER " + PlayerProfile.PowerAt(shown.level) + "</color>");
-        }
-
-        void PaintSkins()
-        {
-            var def = Champions.Get(_viewed);
-            var art = def.cardArt != null ? def.cardArt : def.portrait;
-            HeroPop.On(T("Skins/Panel"), def);
-            Pic("Skins/Panel/S0/Face", art);
-            HeroBackdrop.On(T("Skins/Panel/Rays"), _viewed);
-            Txt("Skins/Panel/Name", def.displayName.ToUpperInvariant());
+            int i = Array.IndexOf(Boosts.Icons, option.icon);
+            return i >= 0 && i < boostIcons.Length ? boostIcons[i] : null;
         }
 
         void Stat(int row, string value, string gain)

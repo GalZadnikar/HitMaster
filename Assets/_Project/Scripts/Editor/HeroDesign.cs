@@ -183,7 +183,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
         }
 
         /// <summary>Smooth outline directions in the tangents, so the ink hull has no gaps at hard edges.</summary>
-        static void WeldNormals(Mesh mesh)
+        internal static void WeldNormals(Mesh mesh)
         {
             var points = mesh.vertices;
             var normals = mesh.normals;

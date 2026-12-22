@@ -60,9 +60,14 @@ namespace DawnOfPlay.HitMaster
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
 
-        public void Init(Fighter owner, bool power, float sizeScale = 1f)
+        public void Init(Fighter owner, bool power, float sizeScale = 1f, bool ulti = false)
         {
             Owner = owner;
+            var mods = owner.Mods;
+            sizeScale *= mods.patchSize;
+            duration *= mods.patchTime;
+            tickDamage *= owner.PowerScale * mods.burn * (ulti ? owner.ultiDamageMultiplier : 1f);
+            if (slowMultiplier < 1f) slowMultiplier *= mods.iceSpeed;
             if (sizeScale != 1f)
             {
                 radius *= sizeScale;
@@ -103,10 +108,11 @@ namespace DawnOfPlay.HitMaster
                 if (o.sqrMagnitude > (radius + 0.25f) * (radius + 0.25f)) continue;
                 if (slowMultiplier < 1f && f.Chill(slowMultiplier, slowTime) && GameFeel.Instance != null)
                     GameFeel.Instance.PlayChill(f);
-                if (tickDamage <= 0f || !f.TryBurn(tickDamage, tickInterval, Owner)) continue;
+                float damage = f.Hurt(tickDamage);
+                if (damage <= 0f || !f.TryBurn(damage, tickInterval, Owner)) continue;
 
-                if (GameFeel.Instance != null) GameFeel.Instance.PlayBurn(f, tickDamage);
-                if (NetGame.Online) NetGame.Session.OnLocalHit(Owner, 0, f, tickDamage, Vector3.zero, f.Health, true);
+                if (GameFeel.Instance != null) GameFeel.Instance.PlayBurn(f, damage);
+                if (NetGame.Online) NetGame.Session.OnLocalHit(Owner, 0, f, damage, Vector3.zero, f.Health, true);
             }
         }
 

@@ -14,7 +14,7 @@ namespace DawnOfPlay.HitMaster
         };
         static Material _cosmic;
 
-        /// <summary>The hero's colour, and for a legendary hero the turning galaxy instead of plain rays.</summary>
+        /// <summary>The colour of the hero or of its skin (a look, see Skins), and for a legendary hero the turning galaxy instead of plain rays.</summary>
         public void Show(int hero)
         {
             color = ColorOf(hero);
@@ -30,7 +30,11 @@ namespace DawnOfPlay.HitMaster
             if (rays != null && rays.TryGetComponent<HeroBackdrop>(out var back)) back.Show(hero);
         }
 
-        public static Color ColorOf(int hero) => Palette[Mathf.Abs(hero) % Palette.Length];
+        public static Color ColorOf(int look)
+        {
+            var skin = Skins.Get(look);
+            return skin != null ? skin.color : (Color)Palette[Skins.HeroIn(look) % Palette.Length];
+        }
 
         public static void Style(Button card, int index)
         {

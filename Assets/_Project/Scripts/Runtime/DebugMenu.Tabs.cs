@@ -114,7 +114,7 @@ namespace DawnOfPlay.HitMaster
         {
             Head("ALL HEROES");
             Row(B("UNLOCK ALL", () => PlayerProfile.Cheat.OwnAll(true), Look.Green), B("LOCK ALL BUT MINE", () => PlayerProfile.Cheat.OwnAll(false), Look.Red, true));
-            Row(B("LEVEL 1", () => AllTo(1)), B("LEVEL 2: ULTI", () => AllTo(PlayerProfile.UltiLevel)), B("TOP LEVEL", () => AllTo(PlayerProfile.MaxLevel)), B("+50 CARDS", () => AllCards(50)));
+            Row(B("LEVEL 1", () => AllTo(1)), B("LEVEL " + PlayerProfile.UltiLevel + ": ULTI", () => AllTo(PlayerProfile.UltiLevel)), B("TOP LEVEL", () => AllTo(PlayerProfile.MaxLevel)), B("+50 CARDS", () => AllCards(50)));
             Head("ONE BY ONE");
             for (int i = 0; i < Champions.Count; i++)
             {
@@ -136,6 +136,23 @@ namespace DawnOfPlay.HitMaster
                 });
             }
             Note(() => "ON / OFF = unlocked or locked.  +10 = cards.  PLAY works for locked heroes too, until the game is closed.", 2);
+            Head("SKINS");
+            Row(B("GIVE ME ALL SKINS", () => { PlayerProfile.Cheat.OwnAllSkins(true); Said("Heroes > a hero > SKINS"); }, Look.Green), B("TAKE ALL SKINS AWAY", () => { PlayerProfile.Cheat.OwnAllSkins(false); Redress(); }, Look.Red));
+            Row(Switch("BOTS ALWAYS WEAR ONE", () => Skins.BotsAlways, on => Skins.BotsAlways = on));
+            for (int i = 0; i < Champions.Count; i++)
+            {
+                int hero = i;
+                var skins = Skins.Of(hero);
+                if (skins.Length == 0) continue;
+                var knobs = new List<Knob>();
+                for (int s = 0; s <= skins.Length; s++)
+                {
+                    int skin = s;
+                    knobs.Add(Choice(skin == 0 ? NameOf(hero) : skins[skin - 1].displayName.ToUpperInvariant(), () => match.player.Look == Skins.Look(hero, skin), () => PlayAs(hero, skin)));
+                }
+                Rows(4, knobs);
+            }
+            Note(() => "A tap puts the skin on, also in the middle of a match against bots.");
         }
 
         static void AllTo(int level)
@@ -148,15 +165,27 @@ namespace DawnOfPlay.HitMaster
             for (int i = 0; i < Champions.Count; i++) PlayerProfile.Cheat.AddCards(i, count);
         }
 
+        void PlayAs(int hero, int skin)
+        {
+            var which = Skins.Get(Skins.Look(hero, skin));
+            if (!PlayerProfile.SkinOwned(which)) PlayerProfile.Cheat.OwnSkin(which);
+            PlayerProfile.WearSkin(hero, skin);
+            PlayAs(hero);
+        }
+
+        /// <summary>The hero on the screen puts on what it wears now.</summary>
+        void Redress() { if (!NetGame.Online && !Tutorial.Running) PlayAs(match.player.ChampionIndex); }
+
         void PlayAs(int hero)
         {
             if (Tutorial.Running) { Said("Not in the tutorial"); return; }
             Champions.AnyHero = true;
             Champions.Selected = hero;
-            if (match.InMatch) { if (!NetGame.Online) match.ChangeHero(match.player, hero); }
+            if (match.InMatch) { if (!NetGame.Online) match.ChangeHero(match.player, Skins.Worn(hero)); }
             else if (menu.isActiveAndEnabled)
             {
-                match.player.SetChampion(hero);
+                match.player.loadout = PlayerProfile.LoadoutOf(hero);
+                match.player.SetChampion(Skins.Worn(hero));
                 PlayerProfile.FocusHero = hero;
             }
         }
@@ -201,7 +230,7 @@ namespace DawnOfPlay.HitMaster
         void ProgressTab()
         {
             Head("TROPHIES");
-            Row(B("-30", () => PlayerRank.Force(PlayerRank.Trophies - 30)), B("+30", () => PlayerRank.Set(PlayerRank.Trophies + 30)), B("+100", () => PlayerRank.Set(PlayerRank.Trophies + 100)));
+            Row(B("-15", () => PlayerRank.Force(PlayerRank.Trophies - 15)), B("+15", () => PlayerRank.Set(PlayerRank.Trophies + 15)), B("+100", () => PlayerRank.Set(PlayerRank.Trophies + 100)));
             var leagues = new List<Knob>();
             for (int i = 0; i < PlayerRank.Leagues.Length; i++)
             {
@@ -273,6 +302,16 @@ namespace DawnOfPlay.HitMaster
             var his = new List<Knob>();
             for (int i = 0; i < Champions.Count; i++) { int hero = i; his.Add(Choice(NameOf(i), () => match.enemy.ChampionIndex == hero, () => match.ChangeHero(match.enemy, hero))); }
             Rows(4, his);
+            if (match.enemyAI == null) return;
+            Head("WHO HE IS");
+            var bot = match.enemyAI;
+            Note(() => bot.Character + ", skill " + Mathf.RoundToInt(bot.Skill * 100f) + "%, hero level " + match.enemy.powerLevel + ".  Your rank asks for " + Mathf.RoundToInt(PlayerRank.BotSkill * 100f) + "%.");
+            var styles = new List<Knob>();
+            foreach (BotStyle style in System.Enum.GetValues(typeof(BotStyle))) { var s = style; styles.Add(Choice(s.ToString().ToUpperInvariant(), () => bot.Character == s, () => bot.Become(bot.Skill, s))); }
+            Rows(3, styles);
+            var skills = new List<Knob>();
+            foreach (int percent in new[] { 5, 25, 50, 75, 95 }) { float skill = percent * 0.01f; skills.Add(Choice(percent + "%", () => Mathf.Abs(bot.Skill - skill) < 0.01f, () => bot.Become(skill, bot.Character))); }
+            Rows(5, skills);
         }
 
         Knob Speed(string text, float speed) => Choice(text, () => Mathf.Approximately(_speed, speed), () => _speed = speed);

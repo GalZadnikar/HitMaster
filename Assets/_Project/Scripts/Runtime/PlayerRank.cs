@@ -29,20 +29,23 @@ namespace DawnOfPlay.HitMaster
             new League { name = "Master", from = 2000, color = new Color(0.93f, 0.45f, 1f) },
         };
 
-        public const int WinTrophies = 30;
+        /// <summary>Trophies for a win: a duel pays less than a crew battle, where you also depend on a teammate.</summary>
+        public const int DuelTrophies = 15, CrewTrophies = 20;
+        public static int WinTrophies(bool teams) => teams ? CrewTrophies : DuelTrophies;
         /// <summary>Below this nothing is lost, so the first matches only go up.</summary>
         public const int SafeTrophies = 60;
-        /// <summary>The bots play at full strength from here on.</summary>
-        public const int FullBotSkillTrophies = 1300;
 
         const string Key = "hm.trophies";
         const string BestKey = "hm.trophiesBest";
-        const string StreakKey = "hm.streak";
+        const string StreakKey = "hm.streak", LossKey = "hm.losses";
 
         /// <summary>The menu shows the streak from this many wins in a row.</summary>
         public const int StreakShown = 3;
         /// <summary>Ranked wins in a row. A loss, or leaving a match, sets it back to 0.</summary>
         public static int Streak => Mathf.Max(0, PlayerPrefs.GetInt(StreakKey, 0));
+
+        /// <summary>Ranked losses in a row. A win sets it back to 0.</summary>
+        public static int Losses => Mathf.Max(0, PlayerPrefs.GetInt(LossKey, 0));
 
         /// <summary>Raised after the trophies changed.</summary>
         public static event Action Changed;
@@ -95,22 +98,23 @@ namespace DawnOfPlay.HitMaster
             if (trophies < SafeTrophies) return 0;
             switch (LeagueIndex(trophies))
             {
-                case 0: return 10;
-                case 1: return 15;
-                case 2: return 20;
-                default: return 25;
+                case 0: return 5;
+                case 1: return 7;
+                case 2: return 10;
+                default: return 12;
             }
         }
 
         /// <summary>What a win or a loss would change, without changing anything.</summary>
-        public static int Preview(bool won, int trophies) => won ? WinTrophies : -Mathf.Min(LossTrophies(trophies), trophies);
+        public static int Preview(bool won, int trophies, bool teams) => won ? WinTrophies(teams) : -Mathf.Min(LossTrophies(trophies), trophies);
 
         /// <summary>Books the result of a ranked match. Returns the change.</summary>
-        public static int Apply(bool won)
+        public static int Apply(bool won, bool teams)
         {
             int before = Trophies;
-            int delta = Preview(won, before);
+            int delta = Preview(won, before, teams);
             PlayerPrefs.SetInt(StreakKey, won ? Streak + 1 : 0);
+            PlayerPrefs.SetInt(LossKey, won ? 0 : Losses + 1);
             Set(before + delta);
             return delta;
         }
@@ -137,13 +141,51 @@ namespace DawnOfPlay.HitMaster
         public static void ForceStreak(int wins)
         {
             PlayerPrefs.SetInt(StreakKey, Mathf.Max(0, wins));
+            PlayerPrefs.SetInt(LossKey, 0);
             Set(Trophies);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Fresh() => Changed = null;
 
-        /// <summary>How good the bots are for this player, 0 (beginner) .. 1 (full strength).</summary>
-        public static float BotSkill => Mathf.Clamp01(Trophies / (float)FullBotSkillTrophies);
+        // ---- who the bots are at this rank. X = trophies, Y = value; in between it goes up evenly.
+
+        /// <summary>How well they play, 0 (beginner) .. 1 (master). A league is worth about 0.15 to 0.2.</summary>
+        static readonly Vector2[] SkillAt = { new Vector2(0, 0.04f), new Vector2(60, 0.12f), new Vector2(150, 0.25f), new Vector2(400, 0.4f), new Vector2(800, 0.58f), new Vector2(1300, 0.76f), new Vector2(2000, 0.95f) };
+        /// <summary>The hero level that belongs to this rank.</summary>
+        static readonly Vector2[] LevelAt = { new Vector2(0, 1), new Vector2(150, 3), new Vector2(400, 5), new Vector2(800, 7), new Vector2(1300, 9), new Vector2(2000, 10) };
+        /// <summary>No bot is further than this from the player's own hero level, so an upgrade helps but never decides.</summary>
+        const int MostLevelsApart = 2;
+
+        static float Along(Vector2[] curve, float x)
+        {
+            for (int i = 1; i < curve.Length; i++)
+                if (x <= curve[i].x) return Mathf.Lerp(curve[i - 1].y, curve[i].y, Mathf.InverseLerp(curve[i - 1].x, curve[i].x, x));
+            return curve[curve.Length - 1].y;
+        }
+
+        /// <summary>
+        /// How good the bots are for this player right now, 0 (beginner) .. 1 (master). After two losses in a row the next
+        /// opponents are a little easier, after three wins a little harder.
+        /// </summary>
+        public static float BotSkill
+        {
+            get
+            {
+                float run = Losses >= 2 ? -0.05f * Mathf.Min(3, Losses - 1) : Streak >= StreakShown ? 0.03f * Mathf.Min(4, Streak - StreakShown + 1) : 0f;
+                return Mathf.Clamp01(Along(SkillAt, Trophies) + run);
+            }
+        }
+
+        /// <summary>
+        /// Hero level for a bot against a hero of level 'mine': between that level and what this rank asks for, one more or less
+        /// by chance. So an upgrade makes the next matches easier, and a higher rank brings stronger heroes.
+        /// </summary>
+        public static int BotLevel(int mine)
+        {
+            int level = Mathf.RoundToInt((mine + Along(LevelAt, Trophies)) * 0.5f) + UnityEngine.Random.Range(-1, 2);
+            int most = Trophies < SafeTrophies ? mine : mine + MostLevelsApart;
+            return Mathf.Clamp(Mathf.Clamp(level, mine - MostLevelsApart, most), 1, PlayerProfile.MaxLevel);
+        }
     }
 }

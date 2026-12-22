@@ -75,7 +75,7 @@ namespace DawnOfPlay.HitMaster
                     yield return null;
                 }
             }
-            if (match != null) match.player.SetChampion(Champions.Selected);
+            if (match != null) match.player.SetChampion(Skins.Mine);
             _goal = 1f;
             while (_shown < 0.999f)
             {

@@ -87,6 +87,37 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("Optional: extra pieces worn on the body, e.g. the black hole in Gulp's belly (see HeroExtras).")]
         public HeroExtras extras;
 
+        // ---- only set by a skin (see Wearing)
+        [NonSerialized] public HeroSkin skin;
+        [NonSerialized] public Mesh[] ownMeshes;
+        [NonSerialized] public GameObject held;
+        [NonSerialized] public HoldStyle hold;
+        /// <summary>Hero and skin in one number (see Skins).</summary>
+        [NonSerialized] public int look;
+
+        /// <summary>A copy of this hero that looks like the skin and plays exactly like the hero (without a skin: the hero itself).</summary>
+        public ChampionDef Wearing(HeroSkin s, int code)
+        {
+            if (s == null) { look = Skins.HeroIn(code); return this; }
+            var d = (ChampionDef)MemberwiseClone();
+            d.look = code;
+            d.skin = s;
+            if (s.portrait != null) d.portrait = s.portrait;
+            if (s.cardArt != null) { d.cardArt = s.cardArt; d.cardHead = s.cardHead; }
+            if (s.lookParts != null && s.lookParts.Length > 0) d.lookParts = s.lookParts;
+            if (s.body != null) d.ownBody = s.body;
+            if (s.detail != null) d.ownDetail = s.detail;
+            if (s.horns != null) d.ownHorns = s.horns;
+            if (s.extras != null) d.extras = s.extras;
+            if (s.animations != null) d.animations = s.animations;
+            if (s.shot != null) { d.projectile = s.shot; d.projectileEnemy = s.shotEnemy; }
+            if (s.shards != null) d.childProjectile = s.shards;
+            d.ownMeshes = s.meshes;
+            d.held = s.held;
+            d.hold = s.hold;
+            return d;
+        }
+
         [Header("Shot")]
         public ShotKind kind;
         public Projectile projectile;
@@ -94,6 +125,8 @@ namespace DawnOfPlay.HitMaster
         public Projectile projectileEnemy;
         [Tooltip("Splitter only: the shards.")]
         public Projectile childProjectile;
+        [Tooltip("Optional: the ulti is a shot of its own (a trap, a giant bomb) instead of the power shot.")]
+        public Projectile ultiProjectile;
         public float damage = 25f;
         public float projectileSpeed = 15.5f;
         public float range = 14.5f;
@@ -108,7 +141,13 @@ namespace DawnOfPlay.HitMaster
         public float fireInterval = 0.3f;
 
         [Header("Body")]
-        public float moveSpeed = 4.6f;
+        [Tooltip("Health at level 1.")]
+        public float health = 100f;
+        public float moveSpeed = 4.1f;
+
+        [Header("Boomerang")]
+        [Tooltip("How much of a throw comes back when the boomerang is caught (1 = it can be thrown again at once).")]
+        public float catchAmmo;
 
         [Header("Splitter shards")]
         public float childDamage = 20f;
@@ -159,10 +198,11 @@ namespace DawnOfPlay.HitMaster
 
         public static int Count => Instance != null && Instance.list != null ? Instance.list.Length : 0;
 
+        /// <summary>A hero by its index. A look (hero and skin, see Skins) gives its hero too.</summary>
         public static ChampionDef Get(int index)
         {
             int n = Count;
-            return n == 0 ? null : Instance.list[Mathf.Clamp(index, 0, n - 1)];
+            return n == 0 ? null : Instance.list[Mathf.Clamp(Skins.HeroIn(index), 0, n - 1)];
         }
 
         /// <summary>The champion this player picked (remembered between sessions).</summary>

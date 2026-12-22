@@ -107,11 +107,7 @@ namespace DawnOfPlay.HitMaster
             Tint(path + "/Pop/Face", won ? Color.white : new Color(0.62f, 0.66f, 0.8f));
         }
 
-        static int IndexOf(ChampionDef def)
-        {
-            for (int i = 0; i < Champions.Count; i++) if (Champions.Get(i) == def) return i;
-            return 0;
-        }
+        static int IndexOf(ChampionDef def) => def.look;
 
         Sprite Icon(PassRewardKind kind) => kind == PassRewardKind.Coins ? coinIcon : kind == PassRewardKind.Gems ? gemIcon : kind == PassRewardKind.Pack ? packIcon : cardIcon;
 

@@ -148,11 +148,11 @@ MonoBehaviour:
   - {fileID: 3350211563315975429}
   impactVfx: {fileID: 1469052885325502473, guid: 5d48cacb60aa449fbb4352d156e02e75, type: 3}
   tintTrail: 0
-  radius: 0.35
+  radius: 0.38
   spinSpeed: 1100
   nearMissDistance: 0.9
   confirmWait: 0.3
-  powerScale: 1.7
+  powerScale: 2.2
   firePatchPrefab: {fileID: 0}
   patchSpacing: 0.9
   impactPatchScale: 1.6
@@ -167,6 +167,7 @@ MonoBehaviour:
   - 45
   - 90
   minSplitDistance: 1.5
+  holePrefab: {fileID: 0}
   lobHeight: 4.5
   blastRadius: 1.7
   powerBlastScale: 1.5

@@ -21,6 +21,9 @@ namespace DawnOfPlay.HitMaster
 
         /// <summary>The champion the player will come back as.</summary>
         public int Choice { get; private set; }
+        /// <summary>The player tapped a hero: no need to wait for the clock.</summary>
+        public bool Decided => _decidedAt > 0f && Time.unscaledTime >= _decidedAt;
+        float _decidedAt;
 
         public Image progress;
         float _until, _duration;
@@ -39,6 +42,7 @@ namespace DawnOfPlay.HitMaster
         public void Show(float seconds, int current)
         {
             Choice = current;
+            _decidedAt = 0f;
             _duration = Mathf.Max(.01f, seconds);
             _until = Time.unscaledTime + seconds;
             if (root != null) root.SetActive(true);
@@ -53,8 +57,9 @@ namespace DawnOfPlay.HitMaster
 
         public void Pick(int index)
         {
-            if (index < 0 || index >= Champions.Count) return;
+            if (index < 0 || index >= Champions.Count || _decidedAt > 0f) return;
             Choice = index;
+            _decidedAt = Time.unscaledTime + 0.18f; // long enough to see what was tapped
             Refresh();
         }
 

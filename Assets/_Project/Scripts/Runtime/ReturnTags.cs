@@ -5,8 +5,9 @@ using UnityEngine.UI;
 namespace DawnOfPlay.HitMaster
 {
     /// <summary>
-    /// Over every knocked-out fighter: that they are coming back, and in how many seconds; or that they are out (2v2, when
-    /// their team has no respawns left). The player's own countdown is the hero picker, so they only get one when they are out.
+    /// Over every knocked-out fighter who comes back: a clock with the seconds they have at most (they may be back sooner, once
+    /// they have picked a hero). Nothing over a fighter who is out for good (2v2): the partner needs the room. The player's own
+    /// countdown is the hero picker.
     /// </summary>
     public class ReturnTags : UiView
     {
@@ -22,7 +23,7 @@ namespace DawnOfPlay.HitMaster
                 if (_cam == null) _cam = Camera.main;
                 foreach (var f in Fighter.All)
                 {
-                    if (f.IsAlive || (f == match.player && !match.IsOut(f))) continue;
+                    if (f.IsAlive || f == match.player || match.IsOut(f)) continue;
                     Paint(Get(shown++), f);
                 }
             }
@@ -50,18 +51,16 @@ namespace DawnOfPlay.HitMaster
         void Paint(RectTransform tag, Fighter f)
         {
             string path = tag.name;
-            bool gone = match.IsOut(f), foe = f.team == Team.Enemy;
+            bool foe = f.team == Team.Enemy;
             float left = match.SecondsDown(f, out float part);
-            Txt(path + "/Name", f == match.player ? "YOU" : f.Champion != null ? f.Champion.displayName.ToUpperInvariant() : "");
-            Txt(path + "/Note", f == match.player ? "ARE OUT!" : gone ? "IS OUT!" : "IS COMING BACK");
-            Tint(path + "/Note", gone ? new Color(1f, 0.55f, 0.48f) : new Color(1f, 0.84f, 0.23f));
-            Tint(path + "/Clock/Ring", gone ? new Color(0.4f, 0.44f, 0.6f) : foe ? new Color(1f, 0.36f, 0.32f) : new Color(0.3f, 0.7f, 1f));
-            Txt(path + "/Clock/Number", gone ? "X" : Mathf.Max(1, Mathf.CeilToInt(left)).ToString());
+            Txt(path + "/Name", f.Champion != null ? f.Champion.displayName.ToUpperInvariant() : "");
+            Tint(path + "/Clock/Ring", foe ? new Color(1f, 0.36f, 0.32f) : new Color(0.3f, 0.7f, 1f));
+            Txt(path + "/Clock/Number", Mathf.Max(1, Mathf.CeilToInt(left)).ToString());
             var ring = T(path + "/Clock/Ring");
-            if (ring) ring.GetComponent<Image>().fillAmount = gone ? 1f : part;
+            if (ring) ring.GetComponent<Image>().fillAmount = part;
             // each second lands with a small bump
             var number = T(path + "/Clock/Number");
-            if (number) number.localScale = Vector3.one * (gone ? 1f : 1f + 0.35f * Mathf.Pow(Mathf.Clamp01((left - Mathf.Floor(left) - 0.65f) / 0.35f), 2f));
+            if (number) number.localScale = Vector3.one * (1f + 0.35f * Mathf.Pow(Mathf.Clamp01((left - Mathf.Floor(left) - 0.65f) / 0.35f), 2f));
 
             tag.localScale = Vector3.one * Mathf.MoveTowards(tag.localScale.x, 1f, Time.unscaledDeltaTime * 6f);
             var layer = (RectTransform)transform;

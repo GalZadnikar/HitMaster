@@ -34,7 +34,7 @@ Shader "HitMaster/League" {
                 // picture's height. So a hero up close and one across the water have the same clean line.
                 float height = 2 * max(.05, -view.z) / max(.01, abs(UNITY_MATRIX_P._m11));
                 float k = _InkScale > 0 ? _InkScale : 1;
-                float width = clamp(_Width * k, height * .0021 * k, height * .0046 * k);
+                float width = clamp(_Width * k, height * .0021 * k, height * .0028 * k);
                 float2 side = mul((float3x3)UNITY_MATRIX_V, n).xy;
                 float len = max(length(side), .0001);
                 view.xy += side / len * saturate(len * 3) * width;
@@ -54,7 +54,8 @@ Shader "HitMaster/League" {
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
-            float _HeroLight; // global, 0 = normal: a little more light on the hero page (MenuStage)
+            float _HeroLight; // global, 0 = normal: a little more light in the menu (MenuStage)
+            float _HeroLamp; // global, 0 = none: a lamp from the camera's side, only in the menu (MenuStage)
             struct Varyings {
                 float4 positionCS:SV_POSITION;
                 float2 uv:TEXCOORD0;
@@ -76,8 +77,9 @@ Shader "HitMaster/League" {
                 half value=max(max(albedo.r,albedo.g),albedo.b);
                 half3 base=lerp(albedo,_Team.rgb*(.54h+value),_Accent);
                 half key=dot(n,normalize(GetMainLight().direction + half3(-.25,.42,-.18)));
-                half3 shade=lerp(half3(.43,.34,.58),half3(.94,.88,1.04),smoothstep(.01,.1,key));
-                shade+=half3(.48,.43,.32)*smoothstep(.68,.76,key);
+                half lamp=dot(n,normalize(mul(half3(-.35,.45,.85),(half3x3)UNITY_MATRIX_V)))*_HeroLamp;
+                half3 shade=lerp(half3(.43,.34,.58)+half3(.15,.15,.12)*_HeroLamp,half3(.94,.88,1.04),max(smoothstep(.01,.1,key),smoothstep(.42,.5,lamp)));
+                shade+=half3(.48,.43,.32)*max(smoothstep(.68,.76,key),smoothstep(.72,.79,lamp)*.8);
                 half rim=1-saturate(dot(n,normalize(i.view)));
                 half edge=smoothstep(.58,.78,rim)*smoothstep(-.5,.4,key);
                 return half4((base*shade+_Rim.rgb*edge*.22h)*(1+_HeroLight),1);

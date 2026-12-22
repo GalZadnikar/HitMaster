@@ -19,7 +19,7 @@ namespace DawnOfPlay.HitMaster
             public TMP_FontAsset[] fonts = new TMP_FontAsset[0];
             [Tooltip("The size each font is made for: its outline is right at that size.")]
             public int[] fontSizes = new int[0];
-            public Sprite cardBack, frame, window, plate, glow, rays, ring, star, bar, fill, fillReady, cards, coins, arrow, green, blue, yellow;
+            public Sprite cardBack, frame, window, plate, glow, rays, ring, star, bar, fill, fillReady, cards, coins, arrow, green, blue, yellow, purple, padlock;
         }
         public Skin skin = new Skin();
 
@@ -173,10 +173,18 @@ namespace DawnOfPlay.HitMaster
                 v.arrow = Art(v.meter, "Arrow", skin.green, 104, 100, CardW / 2 - 14, 0, Color.white).rectTransform;
                 Art(v.arrow, "Up", skin.arrow, 28, 50, 0, 5, Color.white).rectTransform.localEulerAngles = Vector3.forward * 90;
                 v.note = Letters(v.root, "", 42, 0, -CardH / 2 - 158, CardW, Soft);
-                v.ready = Art(v.root, "Ready", skin.green, 540, 92, 0, -CardH / 2 - 172, Color.white).rectTransform;
-                Letters(v.ready, "UPGRADE READY!", 52, 0, 5, 520, Color.white);
+                bool boost = PlayerProfile.NextIsBoost(drop.hero); // this upgrade brings a power-up
+                v.ready = Art(v.root, "Ready", boost && skin.purple ? skin.purple : skin.green, boost ? 600 : 540, 92, 0, -CardH / 2 - 172, Color.white).rectTransform;
+                Letters(v.ready, boost ? "POWER-UP READY!" : "UPGRADE READY!", 52, 0, 5, 580, Color.white);
                 v.arrow.gameObject.SetActive(false);
                 v.ready.gameObject.SetActive(false);
+            }
+            else if (drop.locked)
+            {
+                // cards for a hero the player doesn't have yet
+                if (skin.padlock) Art(v.front, "Lock", skin.padlock, 104, 156, CardW / 2 - 78, CardH / 2 - 92, Color.white);
+                int saved = drop.had + drop.quantity;
+                v.note = Letters(v.root, withBack ? "LOCKED HERO:  <color=#FFD63A>" + saved + (saved == 1 ? " CARD" : " CARDS") + " SAVED</color>" : "LOCKED", 42, 0, -CardH / 2 - 60, CardW + 200, Soft);
             }
             if (withBack) v.back = Art(v.body, "Back", skin.cardBack, CardW, CardH, 0, 0, Color.white).rectTransform;
             return v;
@@ -328,6 +336,7 @@ namespace DawnOfPlay.HitMaster
                 view.meter.localScale = Vector3.one * Mathf.Max(.01f, Bounce((after - .2f) / .26f));
                 view.note.alpha = Mathf.Clamp01((after - .35f) * 5);
             }
+            else if (view.note) view.note.alpha = Mathf.Clamp01((after - .35f) * 5);
             if (!settled && t >= settleAt)
             {
                 settled = true;
@@ -390,7 +399,7 @@ namespace DawnOfPlay.HitMaster
             {
                 var v = Build(grid, drops[i], false);
                 Put(v, v.drop.quantity);
-                if (v.note) v.note.text = "";
+                if (v.note && !drops[i].locked) v.note.text = "";
                 if (v.Full) v.arrow.gameObject.SetActive(true);
                 int line = i / cols, here = Mathf.Min(cols, n - line * cols);
                 v.root.anchoredPosition = new Vector2((i % cols - (here - 1) * .5f) * cellW, ((rows - 1) * .5f - line) * cellH + 10) * scale;

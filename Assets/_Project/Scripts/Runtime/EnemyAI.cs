@@ -3,11 +3,28 @@ using UnityEngine;
 
 namespace DawnOfPlay.HitMaster
 {
+    /// <summary>How a bot likes to play. It keeps its style for a whole match, whatever hero it plays.</summary>
+    public enum BotStyle
+    {
+        Allrounder,
+        /// <summary>Stands at the shore and throws as soon as it can. Dodges a little less.</summary>
+        Bully,
+        /// <summary>Keeps its distance, dodges well, takes its time.</summary>
+        Careful,
+        /// <summary>Goes for the boxes, its own and yours.</summary>
+        Collector,
+        /// <summary>Waits for a good moment and rarely aims wrong.</summary>
+        Sniper,
+        /// <summary>Throws a lot and not very well.</summary>
+        Wild,
+    }
+
     /// <summary>
-    /// Simple duel bot: wanders on its island, side-steps incoming shots (with a reaction time and a chance to
-    /// fail), walks around traps and fire, and throws with imperfect leading. It plays whatever champion its
-    /// fighter is: it lands lobbed shots on the predicted spot and splits splitter bolts when they line up.
-    /// All the difficulty knobs are in the inspector.
+    /// Duel bot: wanders on its island, side-steps incoming shots (with a reaction time and a chance to fail), walks around
+    /// traps and fire, and throws with imperfect leading. It plays whatever champion its fighter is: it lands lobbed shots on
+    /// the predicted spot and splits splitter bolts when they line up. How often it throws comes from the hero's own ammo.
+    /// Two things decide how it plays: its skill (0 = beginner, 1 = master, see PlayerRank.BotSkill) and its style.
+    /// The skill also goes up and down a little during a match, like a person's concentration.
     /// </summary>
     public class EnemyAI : MonoBehaviour
     {
@@ -15,69 +32,93 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("Optional ground line shown during the wind-up so the player can read the shot.")]
         public AimIndicator telegraph;
 
-        [Header("Movement")]
+        [Header("From a beginner (X) to a master (Y)")]
+        [Tooltip("Chance to see a shot coming.")]
+        public Vector2 dodge = new Vector2(0.28f, 0.72f);
+        [Tooltip("Seconds before it starts to dodge.")]
+        public Vector2 reaction = new Vector2(0.34f, 0.16f);
+        [Tooltip("Degrees it may aim to the side.")]
+        public Vector2 aimError = new Vector2(9f, 2f);
+        [Tooltip("Shortest and longest time it thinks once it could throw.")]
+        public Vector2 thinkShort = new Vector2(0.55f, 0.08f), thinkLong = new Vector2(1.7f, 0.6f);
+        [Tooltip("Chance to throw the next one right after the last.")]
+        public Vector2 burst = new Vector2(0.25f, 0.6f);
+        [Tooltip("How quickly it uses a moment of weakness: you are stunned, slowed or busy throwing.")]
+        public Vector2 punish = new Vector2(0f, 0.7f);
+        [Tooltip("Extra wind-up in seconds, so its throws can be read.")]
+        public Vector2 tell = new Vector2(0.26f, 0.1f);
+        [Tooltip("Splitter and black hole: longest delay of the second tap.")]
+        public Vector2 splitDelay = new Vector2(0.3f, 0.13f);
+        [Tooltip("How often it notices a trap or fire on its path. 1 = never walks into one while wandering.")]
+        public Vector2 awareness = new Vector2(0.6f, 0.95f);
+
+        [Header("The same for everyone")]
         public Vector2 wanderInterval = new Vector2(0.5f, 1.3f);
-
-        [Header("Dodge")]
-        [Range(0f, 1f)] public float dodgeChance = 0.55f;
-        public float reactionTime = 0.2f;
         public float dodgeMargin = 0.45f;
-
-        [Header("Attack")]
         public float firstThrowDelay = 1.4f;
-        public Vector2 throwInterval = new Vector2(1.3f, 2.4f);
-        [Tooltip("0 = aims where you are, 1 = leads your movement perfectly.")]
-        public Vector2 leadRange = new Vector2(0.2f, 1f);
-        public float aimErrorDegrees = 5f;
+        [Tooltip("Chance that a throw goes at a bonus box instead of the player, when one is in range.")]
+        [Range(0f, 1f)] public float boxInterest = 0.4f;
         [Tooltip("Splitter champion: chance to aim beside the target and hit it with the split.")]
         [Range(0f, 1f)] public float splitShotChance = 0.5f;
+        [Tooltip("How much the skill goes up and down during a match.")]
+        [Range(0f, 0.3f)] public float mood = 0.1f;
 
-        [Header("Traps and boxes")]
-        [Tooltip("Chance that a throw goes at a bonus box instead of the player, when one is in range.")]
-        [Range(0f, 1f)] public float boxInterest = 0.45f;
-        [Tooltip("How often it notices a trap or fire on its path. 1 = never walks into one while wandering.")]
-        [Range(0f, 1f)] public float trapAwareness = 0.85f;
+        /// <summary>What a style changes, as a factor of the numbers above. 'depth' = where it likes to stand: 0 far back, 1 at the shore, below 0 anywhere.</summary>
+        struct Style { public float dodge, think, burst, box, aim, depth; }
+        static readonly Style[] Styles =
+        {
+            new Style { dodge = 1f, think = 1f, burst = 1f, box = 1f, aim = 1f, depth = -1f },
+            new Style { dodge = 0.88f, think = 0.6f, burst = 1.5f, box = 0.6f, aim = 1f, depth = 0.9f },
+            new Style { dodge = 1.18f, think = 1.3f, burst = 0.7f, box = 0.9f, aim = 1f, depth = 0.1f },
+            new Style { dodge = 0.97f, think = 1f, burst = 0.9f, box = 1.8f, aim = 1f, depth = 0.5f },
+            new Style { dodge = 1f, think = 1.5f, burst = 0.4f, box = 0.7f, aim = 0.6f, depth = 0.25f },
+            new Style { dodge = 0.95f, think = 0.8f, burst = 1.2f, box = 1f, aim = 1.25f, depth = 0.6f },
+        };
+
+        /// <summary>How well it plays in this match, 0..1, before its mood.</summary>
+        public float Skill { get; private set; } = 0.5f;
+        public BotStyle Character { get; private set; }
+        /// <summary>Its hero's level in this match, and the rank it shows.</summary>
+        [System.NonSerialized] public int level = 1, trophies;
+
+        /// <summary>Who this bot is for the next match.</summary>
+        public void Become(float skill, BotStyle style)
+        {
+            Skill = Mathf.Clamp01(skill);
+            Character = style;
+            _moodStart = Random.Range(0f, 100f);
+            _moodPace = Random.Range(9f, 16f);
+        }
+
+        public static BotStyle RandomStyle() => (BotStyle)Random.Range(0, Styles.Length);
+
+        float _moodStart, _moodPace = 12f;
+        /// <summary>Skill right now.</summary>
+        float Now => Mathf.Clamp01(Skill + mood * Mathf.Sin((Time.time + _moodStart) * Mathf.PI * 2f / _moodPace));
+        float Of(Vector2 range) => Mathf.Lerp(range.x, range.y, Now);
+        Style My => Styles[(int)Character];
+        float DodgeChance => Mathf.Clamp(Of(dodge) * My.dodge, 0f, 0.95f);
+        float ThinkTime => Random.Range(Of(thinkShort), Of(thinkLong)) * My.think;
 
         Vector3 _wanderTarget;
         float _nextWander, _nextThrow;
+        /// <summary>It threw and waits until it can again; only then it starts to think.</summary>
+        bool _reloading;
+        /// <summary>There were more throws in the hand after the last one.</summary>
+        bool _handFull;
         Projectile _dodging;
         float _dodgeSide, _dodgeReactAt;
         readonly HashSet<Projectile> _evaluated = new HashSet<Projectile>();
 
         void OnEnable() => ResetTimers();
 
-        bool _tuned;
-        float _tunedDodge, _tunedReaction, _tunedAimError;
-        Vector2 _tunedInterval;
-
-        /// <summary>
-        /// How well this bot plays, 0 (beginner) .. 1 (full strength), from the player's rank.
-        /// The values set in the Inspector are what it plays like at about 0.6; lower dodges less, reacts later,
-        /// aims worse and throws less often, higher the opposite.
-        /// </summary>
-        public void SetDifficulty(float skill01)
-        {
-            if (!_tuned)
-            {
-                _tuned = true;
-                _tunedDodge = dodgeChance;
-                _tunedReaction = reactionTime;
-                _tunedAimError = aimErrorDegrees;
-                _tunedInterval = throwInterval;
-            }
-            float t = Mathf.Clamp01(skill01);
-            dodgeChance = Mathf.Clamp01(_tunedDodge * Mathf.Lerp(0.5f, 1.35f, t));
-            reactionTime = _tunedReaction * Mathf.Lerp(1.6f, 0.7f, t);
-            aimErrorDegrees = _tunedAimError * Mathf.Lerp(1.9f, 0.4f, t);
-            throwInterval = _tunedInterval * Mathf.Lerp(1.3f, 0.85f, t);
-            leadRange = new Vector2(Mathf.Lerp(0f, 0.45f, t), Mathf.Lerp(0.55f, 1f, t));
-        }
-
         public void ResetTimers()
         {
             _nextThrow = Time.time + firstThrowDelay;
             _nextWander = 0f;
+            _reloading = false;
             _dodging = null;
+            _splitting = null;
             _evaluated.Clear();
         }
 
@@ -88,9 +129,11 @@ namespace DawnOfPlay.HitMaster
             if (!fighter.IsAlive || fighter.controlLocked || Arena.Instance == null)
             {
                 fighter.MoveInput = Vector2.zero;
-                _nextThrow = Mathf.Max(_nextThrow, Time.time + 0.6f);
+                _nextThrow = Mathf.Max(_reloading ? 0f : _nextThrow, Time.time + 0.6f);
+                _reloading = false;
                 return;
             }
+            fighter.extraWindup = Of(tell);
 
             Vector3 pos = fighter.transform.position;
             Vector3 move = Vector3.zero;
@@ -167,15 +210,16 @@ namespace DawnOfPlay.HitMaster
 
             fighter.MoveInput = new Vector2(move.x, move.z);
 
+            Think(target);
             if (target == null || !target.IsAlive)
             {
                 // nobody to shoot at (they are down): use the time to break a box
-                var free = Time.time >= _nextThrow && fighter.CanThrow && !Projectile.TwoTap(fighter.Kind) ? PickBox(pos) : null;
+                var free = MayThrow && fighter.CanThrow && !Projectile.TwoTap(fighter.Kind) ? PickBox(pos) : null;
                 if (free != null)
                 {
                     Vector3 toBox = free.transform.position - pos;
                     toBox.y = 0f;
-                    if (fighter.TryThrow(toBox, toBox.magnitude)) _nextThrow = Time.time + Random.Range(throwInterval.x, throwInterval.y) * 0.6f;
+                    if (fighter.TryThrow(toBox, toBox.magnitude)) Reload();
                 }
                 return;
             }
@@ -185,7 +229,28 @@ namespace DawnOfPlay.HitMaster
                 TrySplit(target);
                 return;
             }
-            if (Time.time >= _nextThrow && (fighter.CanThrow || fighter.CanUlti)) Throw(pos, target);
+            _splitting = null;
+            if ((MayThrow && fighter.CanThrow) || (Time.time >= _nextUlti && fighter.CanUlti)) Throw(pos, target);
+        }
+
+        bool MayThrow => !_reloading && Time.time >= _nextThrow;
+        float _nextUlti;
+
+        /// <summary>
+        /// When the next throw comes. The clock starts once the hand is ready again, so a hero that reloads fast throws often,
+        /// and one with several throws in hand sometimes empties it at once.
+        /// </summary>
+        void Think(Fighter target)
+        {
+            if (_reloading && fighter.CanThrow)
+            {
+                _reloading = false;
+                bool quick = _handFull && Random.value < Of(burst) * My.burst;
+                _nextThrow = Time.time + (quick ? Random.Range(0.03f, 0.25f) : ThinkTime + (_handFull ? 0.4f : 0f));
+            }
+            // a good moment doesn't last
+            bool weak = target != null && target.IsAlive && (target.IsStunned || target.IsChilled || target.IsWindingUp);
+            if (weak && !_reloading && _nextThrow > Time.time && fighter.CanThrow && Random.value < Of(punish) * 4f * Time.deltaTime) _nextThrow = Time.time;
         }
 
         // ------------------------------------------------------------------ moving
@@ -202,8 +267,8 @@ namespace DawnOfPlay.HitMaster
             if (hole != _holeSeen)
             {
                 _holeSeen = hole;
-                _holeMissed = Random.value > 0.35f + 0.65f * dodgeChance;
-                _holeReactAt = Time.time + reactionTime * 1.8f;
+                _holeMissed = Random.value > 0.35f + 0.65f * DodgeChance;
+                _holeReactAt = Time.time + Of(reaction) * 1.8f;
             }
             return _holeMissed || Time.time < _holeReactAt ? null : hole;
         }
@@ -223,7 +288,7 @@ namespace DawnOfPlay.HitMaster
                 if (box != _boxSeen)
                 {
                     _boxSeen = box;
-                    _boxMissed = Random.value > trapAwareness;
+                    _boxMissed = Random.value > Of(awareness);
                 }
                 if (!_boxMissed) return box;
             }
@@ -233,10 +298,25 @@ namespace DawnOfPlay.HitMaster
         Vector3 PickWanderTarget(Vector3 from)
         {
             Vector3 target = Arena.Instance.RandomPointInZone(fighter.team);
-            if (Random.value > trapAwareness) return target;          // careless this time
+            float depth = My.depth;
+            for (int i = 0; depth >= 0f && i < 2; i++)
+            {
+                // of three places, the one closest to where it likes to stand
+                Vector3 other = Arena.Instance.RandomPointInZone(fighter.team);
+                if (Mathf.Abs(Depth(other) - depth) < Mathf.Abs(Depth(target) - depth)) target = other;
+            }
+            if (Random.value > Of(awareness)) return target;          // careless this time
             for (int i = 0; i < 8 && PathIsDangerous(from, target); i++)
                 target = Arena.Instance.RandomPointInZone(fighter.team);
             return target;
+        }
+
+        /// <summary>0 = as far back as it can walk, 1 = at the shore.</summary>
+        float Depth(Vector3 p)
+        {
+            var arena = Arena.Instance;
+            float along = Vector3.Dot(p - arena.IslandCenter(fighter.team), Arena.Forward(fighter.team));
+            return Mathf.InverseLerp(-arena.backLimit, arena.WalkRadius, along);
         }
 
         bool PathIsDangerous(Vector3 from, Vector3 to)
@@ -308,10 +388,10 @@ namespace DawnOfPlay.HitMaster
                 }
 
                 _evaluated.Add(p);
-                if (Random.value > dodgeChance) continue;                // didn't see it coming
+                if (Random.value > DodgeChance) continue;                // didn't see it coming
                 _dodging = p;
                 _dodgeSide = Mathf.Abs(lateral) < 0.05f ? (Random.value < 0.5f ? -1f : 1f) : Mathf.Sign(lateral);
-                _dodgeReactAt = Time.time + reactionTime;
+                _dodgeReactAt = Time.time + Of(reaction);
             }
         }
 
@@ -340,13 +420,14 @@ namespace DawnOfPlay.HitMaster
             Vector3 targetPos = target.transform.position;
             float flight = fighter.Kind == ShotKind.Lob ? 0.9f : Vector3.Distance(pos, targetPos) / Mathf.Max(0.1f, fighter.projectileSpeed);
             float travel = flight + fighter.windup + fighter.extraWindup;
-            float lead = Random.Range(leadRange.x, leadRange.y);
+            float lead = Random.Range(Mathf.Lerp(0f, 0.5f, Now), Mathf.Lerp(0.5f, 1f, Now));
             Vector3 predicted = Arena.Instance.Clamp(target.team, targetPos + target.Velocity * (travel * lead));
 
             Vector3 dir = predicted - pos;
             dir.y = 0f;
             float distance = dir.magnitude;
-            dir = Quaternion.Euler(0f, Random.Range(-aimErrorDegrees, aimErrorDegrees), 0f) * dir;
+            float error = Of(aimError) * My.aim;
+            dir = Quaternion.Euler(0f, Random.Range(-error, error), 0f) * dir;
 
             // splitter: sometimes aim beside the target and catch it with the split
             if (fighter.Kind == ShotKind.Splitter && Random.value < splitShotChance && distance > 4f)
@@ -356,29 +437,74 @@ namespace DawnOfPlay.HitMaster
                 dir.y = 0f;
             }
 
+            // a full ulti goes at the player, never at a box, and better players wait for a good moment
+            bool moment = distance < 8f || target.IsStunned || target.IsChilled || target.IsWindingUp || Random.value < 0.35f;
+            Vector3 throwAt = dir;
+            float throwFar = distance;
+            if (fighter.CanUlti && Time.time >= _nextUlti)
+            {
+                _nextUlti = Time.time + 0.15f;
+                if (fighter.Champion != null && fighter.Champion.ultiProjectile != null)
+                {
+                    // it lands on a spot: a trap a step ahead of them, a slow bomb where they are
+                    moment |= Random.value < 0.5f;
+                    Vector3 spot = Arena.Instance.Clamp(target.team, targetPos + target.Velocity * Random.Range(0.2f, 0.7f));
+                    dir = spot - pos;
+                    dir.y = 0f;
+                    distance = dir.magnitude;
+                }
+                if (moment && fighter.TryUlti(dir, distance))
+                {
+                    if (!_reloading) _nextThrow = Time.time + fighter.windup + fighter.extraWindup + Random.Range(0.25f, 0.6f);
+                    if (!fighter.Lobs(true)) Warn(dir);
+                    return;
+                }
+            }
+            if (!MayThrow || !fighter.CanThrow) return;
+            dir = throwAt;
+            distance = throwFar;
+
             // sometimes the nearest bonus box is the better target
-            var box = Random.value < boxInterest ? PickBox(pos) : null;
+            var box = Random.value < boxInterest * My.box ? PickBox(pos) : null;
             if (box != null)
             {
                 dir = box.transform.position - pos;
                 dir.y = 0f;
                 distance = dir.magnitude;
             }
+            if (!fighter.TryThrow(dir, distance)) return;
+            Reload();
+            Warn(dir);
+        }
 
-            // a full ulti goes at the player, never at a box
-            bool thrown = box == null && fighter.CanUlti && fighter.TryUlti(dir, distance);
-            if (!thrown && !fighter.TryThrow(dir, distance)) return;
-            _nextThrow = Time.time + Random.Range(throwInterval.x, throwInterval.y);
+        void Reload()
+        {
+            _reloading = true;
+            _handFull = fighter.Ammo >= 2f; // the throw itself is taken off when it leaves the hand
+        }
+
+        void Warn(Vector3 dir)
+        {
             if (telegraph != null && fighter.Kind != ShotKind.Lob)
                 telegraph.Flash(fighter.transform, dir, fighter.range, fighter.windup + fighter.extraWindup + 0.08f);
         }
 
-        /// <summary>Splits a flying bolt once the target is beside it and within reach of the shards.</summary>
+        Projectile _splitting;
+        float _splitAt;
+
+        /// <summary>Splits a flying bolt once the target is beside it and within reach of the shards, a little late like a thumb.</summary>
         void TrySplit(Fighter target)
         {
+            if (_splitting != null)
+            {
+                if (Time.time < _splitAt) return;
+                _splitting = null;
+                fighter.TriggerSplit();
+                return;
+            }
             float reach = fighter.Champion != null ? fighter.Champion.childRange : 8f;
             bool hole = fighter.Kind == ShotKind.Void;
-            if (hole) reach = 1.36f; // close enough to be dragged in properly
+            if (hole) reach = 1.36f * fighter.Mods.holeSize; // close enough to be dragged in properly
             var bolts = fighter.ActiveBolts;
             for (int i = 0; i < bolts.Count; i++)
             {
@@ -390,7 +516,8 @@ namespace DawnOfPlay.HitMaster
                 float lateral = Mathf.Abs(rel.x * bolt.Direction.z - rel.z * bolt.Direction.x);
                 if (along <= 0.3f && along > -1.5f && lateral <= reach && (hole || lateral > 0.9f))
                 {
-                    fighter.TriggerSplit();
+                    _splitting = bolt;
+                    _splitAt = Time.time + Random.Range(0f, Of(splitDelay));
                     return;
                 }
             }

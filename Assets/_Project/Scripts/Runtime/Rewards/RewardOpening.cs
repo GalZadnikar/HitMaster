@@ -32,8 +32,11 @@ namespace DawnOfPlay.HitMaster
             public readonly int hero, had, need;
             /// <summary>The hero itself, not cards for it.</summary>
             public bool Unlock => quantity==0;
-            public Drop(Sprite portrait, string title, int quantity, int hero = -1, int had = 0, int need = 0)
+            /// <summary>The hero is not the player's yet: the cards wait for it.</summary>
+            public readonly bool locked;
+            public Drop(Sprite portrait, string title, int quantity, int hero = -1, int had = 0, int need = 0, bool locked = false)
             {
+                this.locked = locked;
                 this.portrait = portrait;
                 this.title = title;
                 this.quantity = quantity;
@@ -47,7 +50,7 @@ namespace DawnOfPlay.HitMaster
             {
                 var def = Champions.Get(hero);
                 return new Drop(def.cardArt != null ? def.cardArt : def.portrait, def.displayName, count, hero,
-                    Mathf.Max(0, PlayerProfile.Cards(hero) - count), PlayerProfile.CardCost(hero,PlayerProfile.Level(hero)));
+                    Mathf.Max(0, PlayerProfile.Cards(hero) - count), PlayerProfile.Owned(hero) ? PlayerProfile.CardCost(hero,PlayerProfile.Level(hero)) : 0, !PlayerProfile.Owned(hero));
             }
 
             /// <summary>A hero that is the player's from now on.</summary>

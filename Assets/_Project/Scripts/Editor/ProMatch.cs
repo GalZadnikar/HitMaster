@@ -26,11 +26,19 @@ namespace DawnOfPlay.HitMaster.EditorTools
             BuildKnockout(match, match.respawnPicker);
             BuildIntro(match);
             BuildBanner(match);
+            BuildShade(match);
             var chat = Object.FindFirstObjectByType<EmoteChatView>(FindObjectsInactive.Include);
             if (chat) BuildChat(chat);
             BuildFly(match);
             EditorUtility.SetDirty(match);
             EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        /// <summary>The dark shade behind the bars at the top goes on to the real edge of the screen, behind a camera cutout.</summary>
+        static void BuildShade(MatchManager match)
+        {
+            var shade = match.hudRoot.transform.Find("Shade");
+            if (shade && !shade.GetComponent<UiBleedTop>()) shade.gameObject.AddComponent<UiBleedTop>();
         }
 
         static void Clear(Transform parent, string name)
@@ -239,7 +247,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             sheet.raycastTarget = true;
             var under = Plate(sheet.transform, "Under", Bottom, 0, -150, 1200, 320, Hex("0c1a58"), Hex("0c1a58"), 0, 0, 0, 0, 0);
             under.rectTransform.SetAsFirstSibling();
-            Txt(sheet.transform, "Title", "CHOOSE YOUR HERO", 60, Top, 0, -134, 900, 72);
+            Txt(sheet.transform, "Title", "TAP A HERO TO COME BACK", 60, Top, 0, -134, 1000, 72);
             Txt(sheet.transform, "Text", "", 32, Top, 0, -196, 1000, 42);
 
             var clock = Box(sheet.transform, "Clock", Top, 0, 0, 200, 200);
@@ -579,6 +587,10 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Txt(title.transform, "Mode", "QUICK DUEL", 34, Middle, 0, -54, 780, 44);
             var tag = Plate(drop, "Tag", Middle, 0, 0, 264, 104, Hex("2a73ff"), Hex("143dc0"), 0, 0, 8, 8, 5);
             Wide(Txt(tag.transform, "Name", "PLAYER", 38, Middle, 0, 20, 0, 46), 10, 20);
+            // the rank stands out at the left end, the name takes the rest
+            var word = (RectTransform)tag.transform.Find("Name");
+            word.offsetMin = new Vector2(62, word.offsetMin.y);
+            Img(tag.transform, "Badge", null, new Vector2(0, .5f), 14, 16, 104, 104).preserveAspect = true;
             var progress = Bar(tag.transform, "Load", Middle, 0, -24, 224, 34, "Slider/Slider_Level01_Fill_White", 0f);
             Txt(progress, "Count", "0%", 25, Middle, 0, 1, 200, 32);
             tag.gameObject.SetActive(false);
@@ -599,7 +611,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             ring.fillOrigin = (int)Image.Origin360.Top;
             ring.fillClockwise = false;
             Img(face2, "Core", "Frame/BasicFrame_Circle77", Middle, 0, 0, 140, 140, Hex("1b3dba"));
-            Txt(face2, "Number", "4", 110, Middle, 0, 3, 150, 130);
+            Txt(face2, "Number", "3", 110, Middle, 0, 3, 150, 130);
             var hint = Plate(ready, "Hint", Middle, 0, -98, 470, 60, Hex("0e1b45"), Hex("0a1233"), 0, 0, 14, 14, 5);
             Txt(hint.transform, "Label", "GET IN POSITION!", 42, Middle, 0, 1, 450, 52, Yellow);
             ready.gameObject.SetActive(false);

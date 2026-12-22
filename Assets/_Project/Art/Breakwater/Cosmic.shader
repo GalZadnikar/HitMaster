@@ -42,7 +42,7 @@ Shader "HitMaster/Cosmic" {
                 float3 view = TransformWorldToView(TransformObjectToWorld(p));
                 float height = 2 * max(.05, -view.z) / max(.01, abs(UNITY_MATRIX_P._m11));
                 float k = _InkScale > 0 ? _InkScale : 1;
-                float width = clamp(_Width * k, height * .0021 * k, height * .0046 * k);
+                float width = clamp(_Width * k, height * .0021 * k, height * .0028 * k);
                 float2 side = mul((float3x3)UNITY_MATRIX_V, n).xy;
                 float len = max(length(side), .0001);
                 view.xy += side / len * saturate(len * 3) * width;
@@ -91,11 +91,14 @@ Shader "HitMaster/Cosmic" {
                 float star = size * size * .16 - abs(f.x) * abs(f.y);
                 return step(.42, seed) * Cut(0, star) * step(max(abs(f.x), abs(f.y)), size);
             }
+            float _HeroLight;
+            float _HeroLamp; // global, 0 = none: a lamp from the camera's side, only in the menu (MenuStage)
             half4 Frag(Varyings i):SV_Target {
                 float t = _Time.y;
                 half3 n=normalize(i.normal);
                 half key=dot(n,normalize(GetMainLight().direction + half3(-.25,.42,-.18)));
-                half lit=smoothstep(.01,.1,key);
+                half lamp=dot(n,normalize(mul(half3(-.35,.45,.85),(half3x3)UNITY_MATRIX_V)))*_HeroLamp;
+                half lit=max(smoothstep(.01,.1,key),smoothstep(.42,.5,lamp));
                 half3 col=lerp(_Night.rgb,_Dusk.rgb,lit);
 
                 // the side the skin faces in the modelled pose decides which plane the sky is painted on
@@ -134,13 +137,13 @@ Shader "HitMaster/Cosmic" {
                 col=lerp(col,_Ink.rgb*.55,(1-smoothstep(.72,1.02,shade))*.94*face);
                 col=lerp(col,_Gold.rgb,(1-Cut(0,eye))*face);
                 col=lerp(col,half3(1,.99,.9),(1-Cut(-.42,eye))*face);
-                col+=half3(1,.35,.75)*saturate(1-eye*.9)*face*.3*step(0,eye);
+                col+=half3(1,.35,.75)*saturate(1-eye*.9)*face*(.3-.2*_HeroLamp)*step(0,eye);
 
                 // hot edge
                 half rim=1-saturate(dot(n,normalize(i.view)));
                 col=lerp(col,_Edge.rgb,Cut(.7,rim)*.9*smoothstep(-.7,.1,key)*saturate(d-.9));
-                col=lerp(col,1,smoothstep(.86,.9,key)*.16*saturate(d-.9));
-                return half4(col,1);
+                col=lerp(col,lerp(_Violet.rgb*1.5,1,.35),smoothstep(.86,.9,key)*.2*saturate(d-.9)*(1-step(1.2,r.z)));   // violet, not grey; none on the head, it hid the eyes
+                return half4(col*(1+_HeroLight*.5),1);
             }
             ENDHLSL
         }

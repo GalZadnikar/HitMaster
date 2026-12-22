@@ -1,0 +1,251 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ff360c092e21d834a8dc05e47a531dc8, type: 3}
+  m_Name: SkinBook
+  m_EditorClassIdentifier: Assembly-CSharp::DawnOfPlay.HitMaster.SkinBook
+  list:
+  - id: chopper_cool
+    hero: Chopper
+    displayName: Cool
+    tier: 0
+    gems: 0
+    note: Shades on, cap backwards, gold on the chest.
+    color: {r: 0.13333334, g: 0.72156864, b: 0.6509804, a: 1}
+    portrait: {fileID: 21300000, guid: 10b94c81170bb39468cef511ae11a7c1, type: 3}
+    cardArt: {fileID: 21300000, guid: cc60d5f3074d9dd4b8800eb16233fe8d, type: 3}
+    cardHead: 0.8730469
+    lookParts:
+    - MainBody02
+    - Mouth08
+    - Ear02
+    - Tail03
+    body: {fileID: 2100000, guid: 5d9857042cba53e4290149c41940eeaf, type: 2}
+    detail: {fileID: 0}
+    horns: {fileID: 2100000, guid: 0f07979db15ed8846ab1550ef25a4e8e, type: 2}
+    meshes: []
+    extras: {fileID: 6032103797206005566, guid: d9954b29345cf594f9927733133310b5, type: 3}
+    animations: {fileID: 0}
+    held: {fileID: 0}
+    hold: 0
+    shot: {fileID: 0}
+    shotEnemy: {fileID: 0}
+    shards: {fileID: 0}
+  - id: chopper_granny
+    hero: Chopper
+    displayName: Granny
+    tier: 2
+    gems: 0
+    note: Sit down, dear, you look hungry. The pies come fast.
+    color: {r: 1, g: 0.5411765, b: 0.23921569, a: 1}
+    portrait: {fileID: 21300000, guid: 6556bbd613d91b74cb6e739e4e0b7975, type: 3}
+    cardArt: {fileID: 21300000, guid: ff513487b8c58a54b97ed3dfc0abbf79, type: 3}
+    cardHead: 1
+    lookParts:
+    - MainBody02
+    - Mouth01
+    - Ear02
+    - Tail03
+    body: {fileID: 0}
+    detail: {fileID: 0}
+    horns: {fileID: 2100000, guid: b40b1434f1abbf54a8e57c1d0c1d02ca, type: 2}
+    meshes: []
+    extras: {fileID: 209630574643530889, guid: 59603f6b83a769e42901c4df3a5e7a71, type: 3}
+    animations: {fileID: 0}
+    held: {fileID: 5677956301102321345, guid: 9f7546f02798d1d459a8ac763d466943, type: 3}
+    hold: 3
+    shot: {fileID: 3371852920297283689, guid: 4d75768c50c34614a8add49ff4f8063e, type: 3}
+    shotEnemy: {fileID: 3350391381385653938, guid: 25a4fffb4b8053f46abeea482154a0c7, type: 3}
+    shards: {fileID: 0}
+  - id: chopper_ink
+    hero: Chopper
+    displayName: Ink
+    tier: 3
+    gems: 0
+    note: Drawn by hand, eight pictures a second. Only the red is left.
+    color: {r: 0.8784314, g: 0.14901961, b: 0.23529412, a: 1}
+    portrait: {fileID: 21300000, guid: 7e33f8b91b64d5b4d8c0b47e08385bf0, type: 3}
+    cardArt: {fileID: 21300000, guid: 97b03b4130488764eb19503e129194b2, type: 3}
+    cardHead: 0.83203125
+    lookParts: []
+    body: {fileID: 2100000, guid: d2bfa63fbe5633e4a86286625252ed28, type: 2}
+    detail: {fileID: 2100000, guid: a4945555b3f17504080c8fe046cf166b, type: 2}
+    horns: {fileID: 2100000, guid: 3cc5ad7dedd14364f992e663d60ccb6c, type: 2}
+    meshes: []
+    extras: {fileID: 0}
+    animations: {fileID: 0}
+    held: {fileID: 7387914443908406438, guid: 5ef3429daa9fa0a4f80ac664814add41, type: 3}
+    hold: 1
+    shot: {fileID: 3383542047660179368, guid: 541cebcf24067dc42a576d4340976366, type: 3}
+    shotEnemy: {fileID: 6527240882084179710, guid: 9e0be13629a3c0e458157e2321a350e6, type: 3}
+    shards: {fileID: 0}
+  - id: boomer_punk
+    hero: Boomer
+    displayName: Punk
+    tier: 0
+    gems: 0
+    note: Louder than the boomerang.
+    color: {r: 0.54509807, g: 0.84705883, b: 0.12156863, a: 1}
+    portrait: {fileID: 21300000, guid: fed58575dc5d82040a292ba0582a0f7a, type: 3}
+    cardArt: {fileID: 21300000, guid: 58b13fb98b8e567449ae729224bd4520, type: 3}
+    cardHead: 0.9433594
+    lookParts:
+    - MainBody03
+    - Bodypart07
+    - Eye09
+    - Mouth09
+    - Ear03
+    - Tail04
+    body: {fileID: 2100000, guid: 11380c748f5024740b468871c7767d96, type: 2}
+    detail: {fileID: 0}
+    horns: {fileID: 2100000, guid: 801d7008fd37a974b828b60bb195f9e1, type: 2}
+    meshes: []
+    extras: {fileID: 7854667248420793617, guid: 6e40869e4acb60645a92118eda33c770, type: 3}
+    animations: {fileID: 0}
+    held: {fileID: 0}
+    hold: 0
+    shot: {fileID: 0}
+    shotEnemy: {fileID: 0}
+    shards: {fileID: 0}
+  - id: boomer_banana
+    hero: Boomer
+    displayName: Bananas
+    tier: 2
+    gems: 0
+    note: It comes back every time. So do the peels.
+    color: {r: 0.12941177, g: 0.7058824, b: 0.9098039, a: 1}
+    portrait: {fileID: 21300000, guid: b849699a05511e245a973a2a35c11595, type: 3}
+    cardArt: {fileID: 21300000, guid: 2b08fb3c51531b9408a3d8ca51ac2468, type: 3}
+    cardHead: 1
+    lookParts:
+    - MainBody03
+    - Eye09
+    - Mouth09
+    - Ear03
+    body: {fileID: 2100000, guid: babf3f470aebb8649b5bc6eb1f6b8ac4, type: 2}
+    detail: {fileID: 0}
+    horns: {fileID: 2100000, guid: 6a6b4fb17ac83b343b535628bc4c80bb, type: 2}
+    meshes: []
+    extras: {fileID: 8552058109989708901, guid: f4bdece50cab36342b0f7fd5af54598e, type: 3}
+    animations: {fileID: 0}
+    held: {fileID: 7925702348990344058, guid: 2167ef89d8a74a8498dc0f4ef0acf196, type: 3}
+    hold: 2
+    shot: {fileID: 8961865096503074529, guid: 0804452be3309b946aa73fe4f6089de3, type: 3}
+    shotEnemy: {fileID: 0}
+    shards: {fileID: 0}
+  - id: bombo_santa
+    hero: Bombo
+    displayName: Santa
+    tier: 1
+    gems: 0
+    note: Everyone gets a present. Don't shake it.
+    color: {r: 0.12156863, g: 0.61960787, b: 0.3882353, a: 1}
+    portrait: {fileID: 21300000, guid: 6b52097cbe4f98549a308a7374360568, type: 3}
+    cardArt: {fileID: 21300000, guid: 8f0a0decdc8788545a285d88c5bedc62, type: 3}
+    cardHead: 0.95703125
+    lookParts:
+    - MainBody05
+    - Eye12
+    body: {fileID: 2100000, guid: fb6fb9ecd59cdab4ab26498746546499, type: 2}
+    detail: {fileID: 0}
+    horns: {fileID: 0}
+    meshes: []
+    extras: {fileID: 3462337317448551443, guid: 6b8c5710f623a454293aade37d8d8823, type: 3}
+    animations: {fileID: 0}
+    held: {fileID: 8515501668933625710, guid: f36520d8b72b938409233468611ec2f3, type: 3}
+    hold: 3
+    shot: {fileID: 2319998094370101423, guid: 96071ba5fb952f44392b879d9f6bc71b, type: 3}
+    shotEnemy: {fileID: 0}
+    shards: {fileID: 0}
+  - id: frost_snowman
+    hero: Frost
+    displayName: Snowman
+    tier: 1
+    gems: 0
+    note: Rolled this morning. Melts never.
+    color: {r: 0.24705882, g: 0.5529412, b: 1, a: 1}
+    portrait: {fileID: 21300000, guid: 7753b79884901d04bb9af3965c48f500, type: 3}
+    cardArt: {fileID: 21300000, guid: dc5a93377e874ed4cba2e43f13d53d9f, type: 3}
+    cardHead: 0.9785156
+    lookParts:
+    - MainBody01
+    - Eye01
+    body: {fileID: 2100000, guid: 3d1a071ac3992cf41a7d5f06fc22f2ef, type: 2}
+    detail: {fileID: 0}
+    horns: {fileID: 0}
+    meshes: []
+    extras: {fileID: 4800792655363060529, guid: 0baa91e176e942544b565cc1404bcad7, type: 3}
+    animations: {fileID: 0}
+    held: {fileID: 7951175749184267291, guid: f96d182537523894f95b54252881de2c, type: 3}
+    hold: 4
+    shot: {fileID: 2767584577115228964, guid: d0d147b45c50bea44b41352f2e3c6980, type: 3}
+    shotEnemy: {fileID: 0}
+    shards: {fileID: 0}
+  - id: blaze_magma
+    hero: Blaze
+    displayName: Magma
+    tier: 3
+    gems: 0
+    note: Cold rock outside. Inside it never stops flowing.
+    color: {r: 1, g: 0.2901961, b: 0.101960786, a: 1}
+    portrait: {fileID: 21300000, guid: 2c6027c641890b9408d528140fc376e2, type: 3}
+    cardArt: {fileID: 21300000, guid: d58508773bd464f45a84dc51bfd88f6f, type: 3}
+    cardHead: 1
+    lookParts:
+    - MainBody06
+    - Eye05
+    - Mouth02
+    - Horn10
+    - Horn11
+    body: {fileID: 2100000, guid: 0239ea0e5df7f1b458cb583d7eb1b13a, type: 2}
+    detail: {fileID: 2100000, guid: 39afdf42433e1054ea3c395432cf3760, type: 2}
+    horns: {fileID: 2100000, guid: 0100b557c2d6b6343844641db8213ff2, type: 2}
+    meshes:
+    - {fileID: 4300000, guid: 2dccd0ea55d1f0244b62823923b87b1d, type: 2}
+    extras: {fileID: 7514289330251365856, guid: 5b50cfb3f3d854a4f85d06f02b4107b7, type: 3}
+    animations: {fileID: 0}
+    held: {fileID: 7609346074396013994, guid: c817a602dc3a6c74994b0b3c59280f04, type: 3}
+    hold: 4
+    shot: {fileID: 3116817633403400575, guid: c4d91e489c83cc749bfa17c631bd20e7, type: 3}
+    shotEnemy: {fileID: 0}
+    shards: {fileID: 0}
+  - id: prism_glitch
+    hero: Prism
+    displayName: Glitch
+    tier: 3
+    gems: 0
+    note: 'ERROR 404: hero not found. Something else came instead.'
+    color: {r: 0.41568628, g: 0.16862746, b: 1, a: 1}
+    portrait: {fileID: 21300000, guid: 37bd1757a20ead54f9f77ce30d45d99a, type: 3}
+    cardArt: {fileID: 21300000, guid: c1b0d2d0ae7586e4fa6958237127b04b, type: 3}
+    cardHead: 0.8964844
+    lookParts:
+    - MainBody04
+    - Bodypart08
+    - Eye10
+    - Nose10
+    - Tail05
+    body: {fileID: 2100000, guid: edf158ed70a210c448502a4b2791a169, type: 2}
+    detail: {fileID: 2100000, guid: 142d82687a21d224a9d662a52038baef, type: 2}
+    horns: {fileID: 2100000, guid: 142d82687a21d224a9d662a52038baef, type: 2}
+    meshes:
+    - {fileID: 4300000, guid: d42b4e26f31c23a4b84501f4317f1c42, type: 2}
+    - {fileID: 4300000, guid: f7717e213383e6b46a9bb127d2184430, type: 2}
+    - {fileID: 4300000, guid: 14cbad422f1d3c44ab49a26808a4f5a8, type: 2}
+    - {fileID: 4300000, guid: bb45e6d7703fce54ab83ac98f919b4be, type: 2}
+    - {fileID: 4300000, guid: e0c48d34d7ce05742b011d4d243bf57c, type: 2}
+    extras: {fileID: 5743301612119652060, guid: 0b0cfc0589e12fd43b4756ebc2045cc2, type: 3}
+    animations: {fileID: 0}
+    held: {fileID: 268084232205990044, guid: 2e28692ede381b84489ef8eb3d984212, type: 3}
+    hold: 4
+    shot: {fileID: 9016677041615089819, guid: c5410fd5d7a10df40b161f0550e18eb4, type: 3}
+    shotEnemy: {fileID: 0}
+    shards: {fileID: 1454558381864967711, guid: 23c16968d3b94b74f8eca48846de20e7, type: 3}

@@ -92,7 +92,7 @@ namespace DawnOfPlay.HitMaster
             else
             {
                 bool teams = Arena.Instance && Arena.Instance.Shape == CourtShape.Rectangle;
-                Vector3 offset = worldOffset + (teams ? Vector3.forward * .50f : Vector3.zero);
+                Vector3 offset = worldOffset * Mathf.Max(1f, fighter.BodySize) + (teams ? Vector3.forward * .50f : Vector3.zero);
                 if (!UiUtil.WorldToOverlay(_cam, _layer, fighter.transform.position + offset, out Vector2 pos)) return;
                 _rect.localScale = Vector3.one * (teams ? .84f : 1f);
                 pos += jitter;

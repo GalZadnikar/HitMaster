@@ -87,7 +87,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var matBomb = Mat("M_Champ_Bomb", "Universal Render Pipeline/Lit");
             matBomb.SetColor("_BaseColor", new Color(0.13f, 0.13f, 0.18f));
             matBomb.SetFloat("_Smoothness", 0.65f);
-            var matGroundRing = UnlitTransparent("M_GroundRing", texRing, Color.white);
+            var matGroundRing = GroundRing();
             var matGroundFill = UnlitTransparent("M_GroundFill", texSoft, new Color(1f, 1f, 1f, 0.22f));
             var matFireGlow = Mat("M_FireGlow", "Universal Render Pipeline/Unlit");
             matFireGlow.SetTexture("_BaseMap", texSoft);
@@ -129,11 +129,12 @@ namespace DawnOfPlay.HitMaster.EditorTools
             {
                 new ChampionDef
                 {
-                    displayName = "Chopper", tagline = "Fast cleavers, 3 ammo", color = new Color(0.4f, 0.82f, 1f),
-                    description = "Throws spinning cleavers in a straight line. Quick to reload - keep the pressure on.",
+                    displayName = "Chopper", tagline = "One heavy cleaver at a time", color = new Color(0.4f, 0.82f, 1f),
+                    description = "Throws a heavy cleaver in a straight line. Only one in hand at first, but it reloads quickly - make it count.",
                     lookParts = new[] { "MainBody02", "Bodypart02", "Eye08", "Mouth08", "Ear02", "Tail03" },
                     kind = ShotKind.Straight, projectile = player.projectilePrefab, projectileEnemy = enemy.projectilePrefab,
-                    damage = 22f, projectileSpeed = 16f, range = 14.5f, windup = 0.12f, maxAmmo = 3, reloadTime = 1.2f, fireInterval = 0.3f,
+                    health = 100f, moveSpeed = 4.1f,
+                    damage = 30f, projectileSpeed = 18f, range = 14.5f, windup = 0.12f, maxAmmo = 1, reloadTime = 1.15f, fireInterval = 0.25f,
                     bonuses = new[] { BonusType.DoubleThrow, BonusType.RapidFire, BonusType.Heal, BonusType.Speed, BonusType.TripleShot, BonusType.Special },
                     specialLabel = "GIANT", specialAnnouncement = "GIANT CLEAVERS!",
                 },
@@ -143,17 +144,19 @@ namespace DawnOfPlay.HitMaster.EditorTools
                     description = "A fireball that bursts into a small pool of fire where it lands. The hit is light - the flames do the rest if the enemy stays in them.",
                     lookParts = new[] { "MainBody06", "Bodypart09", "Eye05", "Mouth02", "Horn10", "Horn11" },
                     kind = ShotKind.Fire, projectile = projFire,
-                    damage = 16f, projectileSpeed = 11.5f, range = 14.5f, windup = 0.16f, maxAmmo = 2, reloadTime = 1.8f, fireInterval = 0.35f,
+                    health = 95f, moveSpeed = 4.1f,
+                    damage = 20f, projectileSpeed = 13.5f, range = 14.5f, windup = 0.16f, maxAmmo = 2, reloadTime = 1.6f, fireInterval = 0.35f,
                     bonuses = new[] { BonusType.DoubleThrow, BonusType.RapidFire, BonusType.Heal, BonusType.Speed, BonusType.Special },
                     specialLabel = "INFERNO", specialAnnouncement = "INFERNO!",
                 },
                 new ChampionDef
                 {
                     displayName = "Boomer", tagline = "Boomerang hits out and back", color = boomColor,
-                    description = "The boomerang flies out and comes back to you. Each pass hits lightly, both together hit harder than a cleaver - but it reloads slowly.",
+                    description = "The boomerang flies out and comes back to you, and it can hit both ways. Catch it and you can throw again at once.",
                     lookParts = new[] { "MainBody03", "Bodypart03", "Eye09", "Mouth09", "Ear03", "Tail04" },
                     kind = ShotKind.Boomerang, projectile = projBoomerang,
-                    damage = 13f, projectileSpeed = 14f, range = 12.5f, windup = 0.12f, maxAmmo = 2, reloadTime = 2f, fireInterval = 0.35f,
+                    health = 95f, moveSpeed = 4.2f, catchAmmo = 1f,
+                    damage = 19f, projectileSpeed = 15.5f, range = 12.5f, windup = 0.12f, maxAmmo = 1, reloadTime = 2.6f, fireInterval = 0.35f,
                     bonuses = new[] { BonusType.TripleShot, BonusType.RapidFire, BonusType.Heal, BonusType.Speed, BonusType.Special },
                     specialLabel = "MEGA", specialAnnouncement = "MEGA RANG!",
                 },
@@ -163,9 +166,10 @@ namespace DawnOfPlay.HitMaster.EditorTools
                     description = "Throw a bolt, then tap fire again: it bursts into shards flying left and right. Aim past your enemy and catch them from the side.",
                     lookParts = new[] { "MainBody04", "Bodypart08", "Eye10", "Nose10", "Hat19", "Tail05" },
                     kind = ShotKind.Splitter, projectile = projBolt, childProjectile = projShard,
-                    damage = 14f, projectileSpeed = 12.5f, range = 13f, windup = 0.12f, maxAmmo = 2, reloadTime = 1.8f, fireInterval = 0.3f,
+                    health = 90f, moveSpeed = 4.2f,
+                    damage = 18f, projectileSpeed = 14f, range = 13f, windup = 0.12f, maxAmmo = 1, reloadTime = 1.2f, fireInterval = 0.25f,
                     childDamage = 16f, childSpeed = 17f, childRange = 9f,
-                    bonuses = new[] { BonusType.Damage, BonusType.Heal, BonusType.Speed, BonusType.Special },
+                    bonuses = new[] { BonusType.Damage, BonusType.RapidFire, BonusType.Heal, BonusType.Speed, BonusType.Special },
                     specialLabel = "QUAD", specialAnnouncement = "QUAD SPLIT!",
                 },
                 new ChampionDef
@@ -174,18 +178,20 @@ namespace DawnOfPlay.HitMaster.EditorTools
                     description = "Lobs a bomb over boxes and water. If the blast hits nothing, the bomb hops forward twice more, weaker each time. Slow to reload.",
                     lookParts = new[] { "MainBody05", "Bodypart04", "Eye12", "Nose11", "Hat21", "Tail07" },
                     kind = ShotKind.Lob, projectile = projBomb,
-                    damage = 24f, projectileSpeed = 14f, range = 14.5f, windup = 0.16f, maxAmmo = 2, reloadTime = 2.2f, fireInterval = 0.4f,
+                    health = 115f, moveSpeed = 3.7f,
+                    damage = 29f, projectileSpeed = 15f, range = 14.5f, windup = 0.16f, maxAmmo = 2, reloadTime = 2.6f, fireInterval = 0.45f,
                     lobMinRange = 4f,
                     bonuses = new[] { BonusType.DoubleThrow, BonusType.RapidFire, BonusType.Heal, BonusType.Speed, BonusType.Special },
                     specialLabel = "BIG BOOM", specialAnnouncement = "BIG BOOM!",
                 },
                 new ChampionDef
                 {
-                    displayName = "Frost", tagline = "Ice trail that slows, 3 ammo", color = frostColor,
+                    displayName = "Frost", tagline = "Quick snowballs, 3 in hand", color = frostColor,
                     description = "Snowballs that leave a line of ice on the enemy island. Whoever walks over it is slowed. Light hits, but three of them.",
                     lookParts = new[] { "MainBody01", "Bodypart05", "Eye01", "Mouth04", "Hair07", "Tail01" },
                     kind = ShotKind.Frost, projectile = projFrost,
-                    damage = 14f, projectileSpeed = 13f, range = 14.5f, windup = 0.12f, maxAmmo = 3, reloadTime = 1.5f, fireInterval = 0.3f,
+                    health = 90f, moveSpeed = 4.3f,
+                    damage = 19f, projectileSpeed = 16f, range = 14.5f, windup = 0.1f, maxAmmo = 3, reloadTime = 1f, fireInterval = 0.18f,
                     bonuses = new[] { BonusType.DoubleThrow, BonusType.RapidFire, BonusType.Heal, BonusType.Speed, BonusType.Special },
                     specialLabel = "BLIZZARD", specialAnnouncement = "BLIZZARD!",
                 },
@@ -771,7 +777,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             patch.glow = glow.transform;
             patch.radius = 0.85f;
             patch.duration = ice ? 3.5f : 3f;
-            patch.tickDamage = ice ? 0f : 4f;
+            patch.tickDamage = ice ? 0f : 5f;
             patch.tickInterval = 0.5f;
             patch.slowMultiplier = ice ? 0.55f : 1f;
             patch.slowTime = 0.5f;

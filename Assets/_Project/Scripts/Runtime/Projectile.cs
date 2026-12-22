@@ -23,6 +23,8 @@ namespace DawnOfPlay.HitMaster
         public Renderer[] tintRenderers;
         [Tooltip("Effect in this shot's own colours, shown where it hits, breaks or splits (on top of the common hit effect).")]
         public GameObject impactVfx;
+        [Tooltip("Optional: sticks to the face of whoever it hits (a pie).")]
+        public FaceSplat faceSplat;
         [Tooltip("The trail takes the thrower's team colour.")]
         public bool tintTrail;
 
@@ -78,6 +80,14 @@ namespace DawnOfPlay.HitMaster
         public float bounceHeight = 2.15f;
         [Tooltip("Blast radius of a hop, as a share of the first blast.")]
         public float bounceRadius = 0.85f;
+        [Tooltip("Ulti shots: how far it can be thrown (0 = as far as the hero's other shots).")]
+        public float lobRange;
+        [Tooltip("Outer part of the blast: from this share of the radius on, only this much of the damage.")]
+        [Range(0f, 1f)] public float edgeFrom = 1f, edgeDamage = 1f;
+        [Tooltip("A second ring closes in on the landing ring while it falls.")]
+        public bool countdown;
+        [Tooltip("It doesn't explode: this trap stays where it lands.")]
+        public Trap leavesTrap;
 
         /// <summary>Id shared by both phones in a multiplayer match (unique per thrower).</summary>
         [System.NonSerialized] public int NetId;
@@ -89,6 +99,11 @@ namespace DawnOfPlay.HitMaster
         public float Range { get; private set; }
         public float Damage { get; private set; }
         public bool Power { get; private set; }
+        public bool Ulti { get; private set; }
+        /// <summary>What a hit does to this fighter right now (a boomerang may be sharper on the way back, and some boosts punish the stunned).</summary>
+        float HitDamage(Fighter victim) => victim.Hurt(Damage * (_returning ? _mods.returnDamage : 1f) * (victim.IsStunned ? _mods.stunDamage : 1f));
+        /// <summary>Flies on after a hit: boomerangs, and snowballs with the right power-up.</summary>
+        bool FliesOn => kind == ShotKind.Boomerang || (kind == ShotKind.Frost && _mods.pierce);
         /// <summary>Lobbed shots: the landing point.</summary>
         public Vector3 Target { get; private set; }
         public bool IsReturning => _returning;
@@ -99,15 +114,18 @@ namespace DawnOfPlay.HitMaster
 
         float _travelled, _hold, _life, _patchTravel;
         float _lobT, _lobFlight = 1f, _baseDamage, _baseBlast;
-        float _splitDelay;
+        float _splitDelay, _splitTotal = .24f;
         LineRenderer _guide;
         int _bounced;
         Vector3 _origin;
         FirePatch _lastIce;
-        bool _iceTrail;
+        bool _iceTrail, _catch;
+        BoostMods _mods = BoostMods.None;
         bool _done, _returning, _waitingForEnd;
         readonly HashSet<Fighter> _touched = new HashSet<Fighter>();
         readonly HashSet<Fighter> _passed = new HashSet<Fighter>();
+        readonly HashSet<BonusBox> _pierced = new HashSet<BonusBox>();
+        Transform _closing;
 
         void OnEnable() => Active.Add(this);
         void OnDisable() => Active.Remove(this);
@@ -123,20 +141,24 @@ namespace DawnOfPlay.HitMaster
             Range = spec.range;
             Damage = spec.damage;
             Power = spec.power;
+            Ulti = spec.ulti;
+            _catch = spec.volleyStart && !spec.ulti;
             _iceTrail = kind == ShotKind.Frost && spec.iceTrail;
             Target = spec.target;
             _origin = spec.origin;
             _baseDamage = Damage;
             transform.rotation = Quaternion.LookRotation(Direction);
 
+            _mods = owner.Mods;
+            Grow(spec.slot == 1 ? _mods.shardSize : _mods.shotSize);
+            blastRadius *= _mods.blast;
+
             if (Power)
             {
                 if (kind == ShotKind.Lob) blastRadius *= powerBlastScale;
                 else if (kind == ShotKind.Straight || kind == ShotKind.Boomerang)
                 {
-                    radius *= powerScale;
-                    if (spinVisual != null) spinVisual.localScale *= powerScale;
-                    foreach (var ribbon in GetComponentsInChildren<TrailRenderer>()) ribbon.widthMultiplier *= powerScale;
+                    Grow(powerScale);
                 }
                 else
                 {
@@ -169,7 +191,7 @@ namespace DawnOfPlay.HitMaster
             // Shards warn on both phones before moving or testing collisions.
             if (spec.slot == 1)
             {
-                _splitDelay = .24f;
+                _splitDelay = _splitTotal = .24f * _mods.shardDelay;
                 if (guideMaterial != null)
                 {
                     _guide = CreateGuide(teamColor, 2);
@@ -184,7 +206,7 @@ namespace DawnOfPlay.HitMaster
             {
                 Vector3 flat = Target - _origin;
                 flat.y = 0f;
-                _lobFlight = Mathf.Clamp(flat.magnitude / Mathf.Max(1f, Speed), flightTime.x, flightTime.y);
+                _lobFlight = Mathf.Clamp(flat.magnitude / Mathf.Max(1f, Speed), flightTime.x, flightTime.y) * _mods.flight;
                 if (groundMarker != null)
                 {
                     groundMarker.SetParent(transform.parent, true);
@@ -198,9 +220,26 @@ namespace DawnOfPlay.HitMaster
                         mr.GetPropertyBlock(block);
                         block.SetColor(BaseColorId, teamColor);
                         mr.SetPropertyBlock(block);
+                        if (countdown)
+                        {
+                            _closing = Instantiate(mr, transform.parent).transform;
+                            for (int i = _closing.childCount - 1; i >= 0; i--) Destroy(_closing.GetChild(i).gameObject);
+                            _closing.position = groundMarker.position + Vector3.up * 0.01f;
+                            block.SetColor(BaseColorId, Color.white);
+                            _closing.GetComponent<Renderer>().SetPropertyBlock(block);
+                        }
                     }
                 }
             }
+        }
+
+        /// <summary>Bigger to look at and bigger to hit with.</summary>
+        void Grow(float scale)
+        {
+            if (Mathf.Approximately(scale, 1f)) return;
+            radius *= scale;
+            if (spinVisual != null) spinVisual.localScale *= scale;
+            foreach (var ribbon in GetComponentsInChildren<TrailRenderer>()) ribbon.widthMultiplier *= scale;
         }
 
         LineRenderer CreateGuide(Color tint, int points)
@@ -273,7 +312,7 @@ namespace DawnOfPlay.HitMaster
                 _splitDelay -= dt;
                 if (_splitDelay > 0f)
                 {
-                    if (_guide != null) _guide.widthMultiplier = 1f + .55f * Mathf.Sin(_splitDelay * Mathf.PI / .24f);
+                    if (_guide != null) _guide.widthMultiplier = 1f + .55f * Mathf.Sin(_splitDelay * Mathf.PI / _splitTotal);
                     return;
                 }
                 if (_guide != null) _guide.enabled = false;
@@ -292,7 +331,13 @@ namespace DawnOfPlay.HitMaster
                 Vector3 home = Owner.transform.position;
                 home.y = transform.position.y;
                 Vector3 back = home - transform.position;
-                if (back.magnitude <= catchDistance || _life > 8f) { Despawn(); return; }
+                bool caught = back.magnitude <= catchDistance;
+                if (caught || _life > 8f)
+                {
+                    if (caught && _catch) Owner.CaughtShot();
+                    Despawn();
+                    return;
+                }
                 Direction = back.normalized;
             }
 
@@ -309,11 +354,19 @@ namespace DawnOfPlay.HitMaster
                 for (int i = 0; i < BonusBox.All.Count; i++)
                 {
                     var box = BonusBox.All[i];
+                    if (_pierced.Contains(box)) continue;
                     var c = new Vector2(box.transform.position.x, box.transform.position.z);
                     Vector2 closest = Closest(a, b, c);
                     if ((c - closest).sqrMagnitude > (radius + box.radius) * (radius + box.radius)) continue;
 
                     var point = new Vector3(closest.x, from.y, closest.y);
+                    if (FliesOn && kind != ShotKind.Boomerang)
+                    {
+                        _pierced.Add(box);
+                        DamageBox(box, point); // may take it out of the list
+                        i--;
+                        continue;
+                    }
                     transform.position = point;
                     DamageBox(box, point);
                     if (kind == ShotKind.Boomerang) StartReturn();
@@ -337,15 +390,15 @@ namespace DawnOfPlay.HitMaster
                     if (f.isRemote)
                     {
                         // the other player's phone decides whether they were hit
-                        if (kind == ShotKind.Boomerang) continue;
+                        if (FliesOn) continue;
                         transform.position = point;
                         _hold = confirmWait;
                         SetVisible(false);
                         return;
                     }
-                    transform.position = point;
+                    if (!FliesOn) transform.position = point;
                     HitFighter(f, point, Direction);
-                    if (kind == ShotKind.Boomerang) continue;
+                    if (FliesOn) continue;
                     ImpactPatch(point);
                     Despawn();
                     return;
@@ -389,42 +442,47 @@ namespace DawnOfPlay.HitMaster
             if (Power && fx != null) fx.transform.localScale *= 1.35f;
         }
 
-        void HitFighter(Fighter victim, Vector3 point, Vector3 direction)
+        void HitFighter(Fighter victim, Vector3 point, Vector3 direction) => HitFighter(victim, point, direction, HitDamage(victim));
+
+        void HitFighter(Fighter victim, Vector3 point, Vector3 direction, float damage)
         {
             Impact(point);
+            FaceSplat.Put(faceSplat, victim);
             // tell the thrower's phone first, so the hit arrives before anything it causes
             if (NetGame.Online)
-                NetGame.Session.OnLocalHit(Owner, NetId, victim, Damage, direction, Mathf.Max(0f, victim.Health - Damage), false);
-            victim.TakeHit(Damage, direction, Owner);
-            if (GameFeel.Instance != null) GameFeel.Instance.PlayHit(victim, Owner, point, direction, Damage, Volley);
+                NetGame.Session.OnLocalHit(Owner, NetId, victim, damage, direction, victim.HealthAfter(damage), false);
+            victim.TakeHit(damage, direction, Owner);
+            if (GameFeel.Instance != null) GameFeel.Instance.PlayHit(victim, Owner, point, direction, damage, Volley);
         }
 
         void DamageBox(BonusBox box, Vector3 point)
         {
             Impact(point);
+            float damage = Damage * _mods.boxDamage;
             if (NetGame.Online)
             {
                 // both phones show the impact; only the thrower's phone reports the damage (to the host)
                 box.PlayHitEffect(Owner, Direction, point);
-                if (!Owner.isRemote) NetGame.Session.OnLocalShotHitBox(Owner, box, Damage);
+                if (!Owner.isRemote) NetGame.Session.OnLocalShotHitBox(Owner, box, damage);
             }
             else
             {
-                box.TakeHit(Damage, Owner, Direction, point);
+                box.TakeHit(damage, Owner, Direction, point);
             }
         }
 
-        /// <summary>The phone that plays the victim confirmed that this projectile hit it.</summary>
-        public void ConfirmHit(Fighter victim)
+        /// <summary>The phone that plays the victim confirmed that this projectile hit it, for this much.</summary>
+        public void ConfirmHit(Fighter victim, float damage)
         {
             if (_done) return;
-            Impact(kind == ShotKind.Boomerang || kind == ShotKind.Lob ? victim.transform.position + Vector3.up : transform.position);
-            bool keepsFlying = kind == ShotKind.Boomerang;
+            FaceSplat.Put(faceSplat, victim);
+            bool keepsFlying = FliesOn;
+            Impact(keepsFlying || kind == ShotKind.Lob ? victim.transform.position + Vector3.up : transform.position);
             bool lob = kind == ShotKind.Lob;
             if (GameFeel.Instance != null)
             {
                 Vector3 at = keepsFlying || lob ? victim.transform.position + Vector3.up : transform.position;
-                GameFeel.Instance.PlayHit(victim, Owner, at, Direction, Damage, Volley);
+                GameFeel.Instance.PlayHit(victim, Owner, at, Direction, damage, Volley);
             }
             // a bomb that hit stops hopping; a fireball leaves its fire where it hit
             if (!keepsFlying && !lob) ImpactPatch(transform.position);
@@ -454,7 +512,7 @@ namespace DawnOfPlay.HitMaster
         {
             if (holePrefab == null || Owner == null) return;
             p.y = 0f;
-            Instantiate(holePrefab, p, Quaternion.identity, transform.parent).Open(Owner, Power, Owner.SecondDamage, Volley);
+            Instantiate(holePrefab, p, Quaternion.identity, transform.parent).Open(Owner, Power, Owner.SecondDamage(Ulti), Volley);
         }
 
         void TryPatch(Vector3 p, float scale = 1f)
@@ -464,7 +522,7 @@ namespace DawnOfPlay.HitMaster
             if (!Arena.Instance.IsOnIsland(other, p)) return;
             p.y = 0.03f;
             var patch = Instantiate(firePatchPrefab, p, Quaternion.identity, transform.parent);
-            patch.Init(Owner, Power, scale);
+            patch.Init(Owner, Power, scale, Ulti);
             if (_iceTrail)
             {
                 patch.JoinIce(_lastIce, Direction);
@@ -550,13 +608,24 @@ namespace DawnOfPlay.HitMaster
             if (groundShadow != null) groundShadow.position = new Vector3(flat.x, 0.05f, flat.z);
             if (groundMarker != null)
                 groundMarker.localScale = Vector3.one * (blastRadius * 2f * (0.9f + 0.1f * Mathf.Sin(Time.time * 18f)));
+            if (_closing != null) _closing.localScale = Vector3.one * (blastRadius * Mathf.Lerp(4.4f, 2f, t));
             if (_lobT >= 1f) Explode();
         }
+
+        int Hops => bounces + (_mods.bouncy ? 1 : 0);
+        /// <summary>How far a hop carries the bomb (hops beyond the list are as long as its last one).</summary>
+        public float HopDistance(int hop) => bounceDistance[Mathf.Min(hop, bounceDistance.Length - 1)];
 
         void Explode()
         {
             Vector3 centre = new Vector3(Target.x, 0f, Target.z);
             transform.position = centre + Vector3.up * 0.3f;
+            if (leavesTrap != null)
+            {
+                DropTrap(centre);
+                Despawn();
+                return;
+            }
 
             bool hitSomething = false;
             for (int i = 0; i < Fighter.All.Count; i++)
@@ -567,7 +636,8 @@ namespace DawnOfPlay.HitMaster
                 o.y = 0f;
                 if (o.magnitude > blastRadius + f.hitRadius * 0.5f) continue;
                 Vector3 push = o.sqrMagnitude > 0.01f ? o.normalized : Direction;
-                HitFighter(f, f.transform.position + Vector3.up, push);
+                float share = edgeFrom < 1f && o.magnitude > blastRadius * edgeFrom ? edgeDamage : 1f;
+                HitFighter(f, f.transform.position + Vector3.up, push, HitDamage(f) * share);
                 hitSomething = true;
             }
             for (int i = BonusBox.All.Count - 1; i >= 0; i--)
@@ -582,14 +652,14 @@ namespace DawnOfPlay.HitMaster
             }
 
             // missed: hop forward and try again, weaker each time
-            bool hopping = !hitSomething && _bounced < bounces && _bounced < bounceDistance.Length && _bounced < bounceDamage.Length;
+            bool hopping = !hitSomething && _bounced < Hops && bounceDistance.Length > 0 && bounceDamage.Length > 0;
             if (GameFeel.Instance != null) GameFeel.Instance.PlayExplosion(centre, blastRadius, Owner.team, hopping);
             if (hopping)
             {
                 _origin = centre + Vector3.up * 0.25f;
-                Target = centre + Direction * bounceDistance[_bounced];
-                Damage = Mathf.Round(_baseDamage * bounceDamage[_bounced]);
-                blastRadius = _baseBlast * bounceRadius;
+                Target = centre + Direction * HopDistance(_bounced);
+                Damage = _baseDamage * (_mods.bouncy ? 1f : bounceDamage[Mathf.Min(_bounced, bounceDamage.Length - 1)]);
+                blastRadius = _baseBlast * (_mods.bouncy ? 1f : bounceRadius);
                 lobHeight = bounceHeight;
                 _lobFlight = bounceFlight;
                 _lobT = 0f;
@@ -610,6 +680,25 @@ namespace DawnOfPlay.HitMaster
                 return;
             }
             Despawn();
+        }
+
+        // ------------------------------------------------------------------ a trap that is thrown
+
+        static int _thrown;
+
+        void DropTrap(Vector3 at)
+        {
+            Team other = Owner.team == Team.Player ? Team.Enemy : Team.Player;
+            if (Arena.Instance == null || !Arena.Instance.IsOnIsland(other, at))
+            {
+                if (GameFeel.Instance != null) GameFeel.Instance.PlayMiss(at, Arena.Instance != null && Arena.Instance.IsOverWater(at));
+                return;
+            }
+            var trap = Instantiate(leavesTrap, at, Quaternion.LookRotation(Direction), transform.parent);
+            // the same number on every phone; the arena's own traps count up from 1
+            trap.NetId = NetGame.Online ? NetGame.Session.ThrownTrapId(Owner, NetId) : -(++_thrown);
+            trap.stunDuration += _mods.trapTime;
+            trap.Throw(Owner, other);
         }
 
         // ------------------------------------------------------------------ ending
@@ -639,6 +728,7 @@ namespace DawnOfPlay.HitMaster
             _done = true;
             if (Owner != null) Owner.OnShotGone(this);
             if (groundMarker != null) Destroy(groundMarker.gameObject);
+            if (_closing != null) Destroy(_closing.gameObject);
 
             // let the trails and sparkles fade out on their own instead of popping
             foreach (var ribbon in GetComponentsInChildren<TrailRenderer>())

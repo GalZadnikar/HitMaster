@@ -28,16 +28,42 @@ namespace DawnOfPlay.HitMaster
         public void Show(Rarity rarity)
         {
             var info = Rarities.Of(rarity);
-            if (frame != null && (int)rarity < frames.Length && frames[(int)rarity] != null) frame.sprite = frames[(int)rarity];
+            Paint((int)rarity, info.name, info.color, info.dark, rarity == Rarity.Legendary);
+        }
+
+        /// <summary>The kind of a skin, in the same four colours.</summary>
+        public void Show(SkinTier tier)
+        {
+            var info = SkinTiers.Of(tier);
+            Paint((int)tier, info.name, info.color, info.dark, tier == SkinTier.Ultra);
+        }
+
+        /// <summary>No rarity at all: a plain frame without the plate.</summary>
+        public void Plain(Sprite plain)
+        {
+            if (frame != null && plain != null) frame.sprite = plain;
+            if (plate != null) plate.gameObject.SetActive(false);
+            Light(false);
+        }
+
+        void Paint(int step, string word, Color color, Color dark, bool special)
+        {
+            if (frame != null && step < frames.Length && frames[step] != null) frame.sprite = frames[step];
             if (plate != null)
             {
-                plate.color = info.color;
-                plate.bottom = Color.Lerp(info.color, info.dark, 0.55f);
+                plate.gameObject.SetActive(true);
+                plate.color = color;
+                plate.bottom = Color.Lerp(color, dark, 0.55f);
                 plate.SetVerticesDirty();
             }
-            if (label != null) label.text = info.name;
+            if (label != null) label.text = word;
+            Light(special);
+        }
+
+        void Light(bool on)
+        {
             foreach (var part in legendary)
-                if (part != null && part.activeSelf != (rarity == Rarity.Legendary)) part.SetActive(rarity == Rarity.Legendary);
+                if (part != null && part.activeSelf != on) part.SetActive(on);
         }
     }
 }

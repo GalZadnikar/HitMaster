@@ -42,6 +42,7 @@ namespace DawnOfPlay.HitMaster
         ChampionDef _def;
         Team _team;
         ShotKind _kind;
+        HoldStyle _hold;
         float _show, _hideUntil, _windStart, _windEnd;
         SkinnedMeshRenderer _skin;
         int _gripShape = -1;
@@ -100,7 +101,7 @@ namespace DawnOfPlay.HitMaster
         public Vector3 ReleasePoint(Vector3 fallback)
         {
             if (!_model || !_model.activeInHierarchy || _def != fighter.Champion) return fallback;
-            return _kind == ShotKind.Boomerang ? _holder.TransformPoint(Vector3.up * .32f) : _model.transform.position;
+            return _hold == HoldStyle.Handle ? _holder.TransformPoint(Vector3.up * .32f) : _model.transform.position;
         }
 
         void OnRelease(Fighter f)
@@ -205,7 +206,7 @@ namespace DawnOfPlay.HitMaster
             SetGrip(0f);
             _skin = null;
             _gripShape = -1;
-            string shape = _kind == ShotKind.Straight || _kind == ShotKind.Boomerang ? "GripHandle" : _kind == ShotKind.Lob ? "GripCup" : null;
+            string shape = _hold == HoldStyle.Blade || _hold == HoldStyle.Handle ? "GripHandle" : _hold == HoldStyle.Cup ? "GripCup" : null;
             if (shape == null || _body == null) return;
             foreach (var skin in _body.GetComponentsInChildren<SkinnedMeshRenderer>(false))
             {
@@ -240,8 +241,11 @@ namespace DawnOfPlay.HitMaster
 
             if (def == null && fallback == null) return;
             _kind = def != null ? def.kind : fallback.kind;
+            _hold = def != null && def.hold != HoldStyle.Default ? def.hold
+                : _kind == ShotKind.Straight ? HoldStyle.Blade : _kind == ShotKind.Boomerang ? HoldStyle.Handle : _kind == ShotKind.Lob ? HoldStyle.Cup : HoldStyle.Hover;
             FindGrip();
-            if (_kind == ShotKind.Straight)
+            if (def != null && def.held != null) _model = Instantiate(def.held, _holder, false);    // a skin throws something else
+            else if (_kind == ShotKind.Straight)
             {
                 var shot = def?.GetProjectile(team, 0) ?? fallback;
                 if (shot == null || shot.spinVisual == null) return;
@@ -307,7 +311,7 @@ namespace DawnOfPlay.HitMaster
             var size = heldScale * (1f + .15f * wind01) * (power ? powerScale : 1f);
             var rotation = _body.rotation;
             Vector3 position;
-            if (_kind == ShotKind.Straight || _kind == ShotKind.Boomerang)
+            if (_hold == HoldStyle.Blade || _hold == HoldStyle.Handle)
             {
                 // The handle runs up through the fist. It leans away from the body so the blade is clear of the
                 // face, and tips forward in a match so the camera above sees its painted side.
@@ -317,7 +321,7 @@ namespace DawnOfPlay.HitMaster
                 var axis = HandAxis(hand, turn * Vector3.forward);
                 var face = HandAxis(hand, turn * Vector3.right);
                 position = InHand(hand, HandleAt);
-                if (_kind == ShotKind.Straight)
+                if (_hold == HoldStyle.Blade)
                 {
                     // +X runs down the blade and +Y is the painted face
                     if (!_showcase)
@@ -335,7 +339,7 @@ namespace DawnOfPlay.HitMaster
                     position -= axis * (.02f * size);
                 }
             }
-            else if (_kind == ShotKind.Lob)
+            else if (_hold == HoldStyle.Cup)
             {
                 // Cupped in the paw, so it stays there through the whole throw. The fuse stays up.
                 size *= BallScale / 0.93f;

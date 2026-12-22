@@ -213,11 +213,11 @@ namespace DawnOfPlay.HitMaster
             for (int i = 0; i < NetSession.MaxTeamPlayers; i++)
             {
                 bool on = i < members.Count || i == 0;
-                int hero = i < members.Count ? members[i].champion : Champions.Selected;
+                int hero = i < members.Count ? members[i].champion : Skins.Mine;
                 Show("Party/P" + i + "/Face", on);
                 Show("Party/P" + i + "/Plus", !on);
                 var face = T("Party/P" + i + "/Face");
-                if (on && face && face.TryGetComponent<Image>(out var image)) image.sprite = Champions.Get(hero)?.portrait;
+                if (on && face && face.TryGetComponent<Image>(out var image)) image.sprite = Skins.Dress(hero)?.portrait;
                 Txt("Party/P" + i + "/Name", i < members.Count ? (members[i].you ? "YOU" : Short(members[i].name)) : i == 0 ? "YOU" : "");
             }
 

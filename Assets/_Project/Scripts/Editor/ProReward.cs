@@ -38,6 +38,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             skin.green = Spr("Button/Button01_175_Green");
             skin.blue = Spr("Button/Button01_175_Blue");
             skin.yellow = Spr("Button/Button01_175_Yellow");
+            skin.purple = Spr("Button/Button01_175_Purple");
+            skin.padlock = Spr("IconMisc/Icon_ImageIcon_Lock01_m");
             foreach (var field in typeof(RewardOpening.Skin).GetFields())
                 if (field.FieldType == typeof(Sprite) && !(Sprite)field.GetValue(skin)) Debug.LogWarning("Pack opening: no picture for '" + field.Name + "'");
             EditorUtility.SetDirty(opening);

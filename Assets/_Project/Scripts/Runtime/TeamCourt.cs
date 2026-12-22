@@ -58,8 +58,8 @@ namespace DawnOfPlay.HitMaster
 
         void AddBot(Fighter bot,Fighter lead,FighterHud hud,float x,bool online)
         {
-            if (!online) bot.SetChampion(Champions.RandomForBot(lead.ChampionIndex));
-            bot.extraWindup = online ? 0f : _match.botExtraWindup;
+            if (!online) bot.SetChampion(Skins.ForBot(Champions.RandomForBot(lead.ChampionIndex)));
+            bot.extraWindup = 0f;
             bot.ResetForRound(Arena.Instance.ZoneCenter(bot.team) + Vector3.right*x);
             var ai = bot.GetComponent<EnemyAI>();
             ai.enabled = !online;

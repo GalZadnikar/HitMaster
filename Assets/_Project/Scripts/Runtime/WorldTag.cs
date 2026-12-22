@@ -16,12 +16,16 @@ namespace DawnOfPlay.HitMaster
             bool special = type == BonusType.Special && champion?.specialIcon != null;
             icon.sprite = special ? champion.specialIcon : bonusIcons[(int)type];
             icon.color = special ? champion.color : Bonus.Color(type);
-            if (label != null)
-            {
-                label.text = Bonus.Label(type, champion);
-                label.color = icon.color;
-            }
             if (fillImage != null) fillImage.color = icon.color;
+            // only the picture, larger: the words are in the menu
+            if (label != null) label.gameObject.SetActive(false);
+            icon.preserveAspect = true;
+            icon.rectTransform.anchoredPosition = new Vector2(0f, 46f);
+            icon.rectTransform.sizeDelta = new Vector2(56f, 56f);
+            var back = transform.Find("Badge") as RectTransform;
+            if (back == null) return;
+            back.anchoredPosition = new Vector2(0f, 46f);
+            back.sizeDelta = new Vector2(84f, 78f);
         }
 
         public RectTransform fill;

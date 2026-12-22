@@ -4998,6 +4998,9 @@ MonoBehaviour:
   projectilePrefab: {fileID: 4138433675406705281, guid: d661115b59b93422fb3b2a62fbdf65fc, type: 3}
   flashMaterial: {fileID: 2100000, guid: d2fa8c450f9244858967b6e538bb49db, type: 2}
   stunEffect: {fileID: 1792763474575342924}
+  bodyMaterial: {fileID: 0}
+  detailMaterial: {fileID: 0}
+  earAndHornMaterial: {fileID: 0}
   moveSpeed: 4.6
   acceleration: 45
   turnSpeed: 900
@@ -5006,10 +5009,15 @@ MonoBehaviour:
   damage: 25
   projectileSpeed: 15.5
   range: 14.5
-  cooldown: 0.9
   windup: 0.12
+  extraWindup: 0
   throwHeight: 1
   windupMoveMultiplier: 0.55
+  maxAmmo: 3
+  reloadTime: 1.2
+  fireInterval: 0.3
+  ultiChargeDamage: 70
+  ultiDamageMultiplier: 2
   maxHealth: 100
   knockback: 6
   knockbackDamping: 9
@@ -5017,16 +5025,26 @@ MonoBehaviour:
   hitSlowMultiplier: 0.35
   flashTime: 0.09
   squashAmount: 0.28
+  blinkRate: 9
   doubleThrowDuration: 8
   doubleThrowDelay: 0.16
   rapidFireDuration: 6
   rapidFireCooldownMultiplier: 0.35
-  healDuration: 4
-  healAmount: 40
+  healPerBoxDamage: 0.4
+  healOnBreak: 25
   speedDuration: 8
   speedMultiplier: 1.5
   tripleShotDuration: 8
   tripleShotAngle: 18
+  specialDuration: 8
+  damageBonusDuration: 6
+  damageBonusMultiplier: 2
+  giantDuration: 8
+  giantSize: 1.3
+  giantToughness: 0.5
+  tinyDuration: 8
+  tinySize: 0.65
+  tinySpeed: 1.3
   remoteSmoothing: 18
 --- !u!1001 &5087863116704540876
 PrefabInstance:

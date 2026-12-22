@@ -29,6 +29,12 @@ namespace DawnOfPlay.HitMaster
         public Renderer cage;
         public ParticleSystem ambient;
 
+        [Header("Setup: bear trap (thrown by a hero)")]
+        [Tooltip("The two halves: they open flat while it arms, and snap shut around whoever steps in.")]
+        public Transform[] jaws = new Transform[0];
+        [Tooltip("Takes the colour of whoever threw it.")]
+        public Renderer ring;
+
         [Header("Tuning")]
         public float radius = 0.75f;
         [Tooltip("Warning time after it appears, during which it is harmless.")]
@@ -47,6 +53,8 @@ namespace DawnOfPlay.HitMaster
         [System.NonSerialized] public int NetId;
 
         public Team Island { get; private set; }
+        /// <summary>A hero threw it; it is not one of the arena's own.</summary>
+        public bool Thrown { get; private set; }
         public bool Armed => _age >= armDelay && _age < lifetime - Closing && !_gone && _victim == null;
 
         const float Closing = 0.45f;
@@ -76,6 +84,21 @@ namespace DawnOfPlay.HitMaster
             Paint();
             if (GameFeel.Instance != null) GameFeel.Instance.PlayHazardStart(this);
         }
+
+        /// <summary>It just landed on that island, thrown by a hero of the other one.</summary>
+        public void Throw(Fighter by, Team island)
+        {
+            Thrown = true;
+            if (ring != null && GameFeel.Instance != null)
+            {
+                var block = new MaterialPropertyBlock();
+                ring.GetPropertyBlock(block);
+                block.SetColor(BaseColorId, GameFeel.Instance.ColorOf(by.team));
+                ring.SetPropertyBlock(block);
+            }
+            Init(island);
+        }
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         void Update()
         {
@@ -131,11 +154,12 @@ namespace DawnOfPlay.HitMaster
         public void Spring(Fighter victim)
         {
             if (_gone || _victim != null) return;
-            if (kind != HazardKind.Roots || cage == null || victim == null) { Remove(); return; }
+            bool snaps = jaws.Length > 0 && victim != null;
+            if (!snaps && (kind != HazardKind.Roots || cage == null || victim == null)) { Remove(); return; }
             _victim = victim;
             _caughtAt = _age;
             _holdFor = stunDuration;
-            cage.enabled = true;
+            if (cage != null) cage.enabled = true;
             if (ambient != null) ambient.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
 
@@ -144,6 +168,11 @@ namespace DawnOfPlay.HitMaster
             float t = _age - _caughtAt;
             // let go early when they are knocked out in there
             if (t > 0.1f && t < _holdFor && (!_victim.IsAlive || !_victim.IsStunned)) _holdFor = t;
+            if (cage == null)
+            {
+                if (t > _holdFor + 0.3f) Remove();
+                return;
+            }
             var at = _victim.transform.position;
             if (t < _holdFor) cage.transform.position = new Vector3(at.x, 0f, at.z);
             float left = 1f - Mathf.Clamp01((t - _holdFor) / 0.3f);
@@ -173,10 +202,10 @@ namespace DawnOfPlay.HitMaster
                 {
                     if (f.Chill(slowMultiplier, slowTime) && GameFeel.Instance != null) GameFeel.Instance.PlayChill(f);
                 }
-                else if (f.TryBurn(tickDamage, tickInterval, null))
+                else if (f.TryBurn(tickDamage * f.HealScale, tickInterval, null))
                 {
-                    if (GameFeel.Instance != null) GameFeel.Instance.PlayBurn(f, tickDamage);
-                    if (NetGame.Online) NetGame.Session.OnLocalHit(null, 0, f, tickDamage, Vector3.zero, f.Health, true);
+                    if (GameFeel.Instance != null) GameFeel.Instance.PlayBurn(f, tickDamage * f.HealScale);
+                    if (NetGame.Online) NetGame.Session.OnLocalHit(null, 0, f, tickDamage * f.HealScale, Vector3.zero, f.Health, true);
                 }
             }
         }
@@ -200,6 +229,18 @@ namespace DawnOfPlay.HitMaster
         void Paint()
         {
             float close = Mathf.Clamp01((_age - (lifetime - Closing)) / Closing);
+            if (jaws.Length > 0)
+            {
+                // drops, opens while it arms, and closes with a snap
+                float caught = _victim != null ? _age - _caughtAt : -1f;
+                float open = Mathf.SmoothStep(0f, 1f, (_age - 0.08f) / Mathf.Max(0.05f, armDelay - 0.08f));
+                float angle = caught < 0f ? Mathf.Lerp(12f, 80f, open) : Mathf.Lerp(80f, 7f, caught / 0.07f) + 9f * Mathf.Exp(-9f * caught) * Mathf.Sin(caught * 55f);
+                for (int i = 0; i < jaws.Length; i++) jaws[i].localRotation = Quaternion.Euler(0f, i * 180f, 0f) * Quaternion.Euler(angle, 0f, 0f);
+                float gone = caught < 0f ? Mathf.Clamp01((lifetime - _age) / 0.3f) : 1f - Mathf.Clamp01((caught - _holdFor) / 0.25f);
+                float pop = _age < 0.3f ? 1f + 0.35f * Mathf.Sin(_age / 0.3f * Mathf.PI * 2f) * (1f - _age / 0.3f) : caught >= 0f ? 1f + 0.22f * Mathf.Exp(-10f * caught) : 1f;
+                if (visual != null) visual.localScale = new Vector3(pop, 2f - pop, pop) * Mathf.Max(0.001f, gone);
+                return;
+            }
             if (visual != null)
             {
                 float left = lifetime - _age;

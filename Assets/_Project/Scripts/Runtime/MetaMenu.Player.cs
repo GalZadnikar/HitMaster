@@ -60,7 +60,7 @@ namespace DawnOfPlay.HitMaster
             var page = T("Player");
             if (!page || !page.gameObject.activeSelf) return;
             if (_name != null && !_name.isFocused) _name.SetTextWithoutNotify(PlayerProfile.Name);
-            Pic(Sheet + "Card/Avatar", Champions.Get(PlayerProfile.AvatarHero).portrait);
+            Pic(Sheet + "Card/Avatar", Skins.Dress(Skins.Worn(PlayerProfile.AvatarHero)).portrait);
             Flag(Sheet + "Card/Flag/Picture", PlayerProfile.Flag);
             Show(Sheet + "Card/Flag/None", Flags.IndexOf(PlayerProfile.Flag) < 0);
             for (int i = 0; i < Champions.Count; i++)

@@ -70,6 +70,14 @@ namespace DawnOfPlay.HitMaster
                 Save();
             }
 
+            public static void OwnAllSkins(bool own) => AllSkins(own);
+            public static void OwnSkin(HeroSkin skin)
+            {
+                if (SkinOwned(skin)) return;
+                AddSkin(skin);
+                Save();
+            }
+
             // ---- the tutorial
             public static void TutorialDone(bool done)
             {
@@ -125,7 +133,7 @@ namespace DawnOfPlay.HitMaster
             // ---- the whole save
             const string AsideKey = "hm.test.aside";
             static readonly string[] TextKeys = { Key };
-            static readonly string[] NumberKeys = { "hm.trophies", "hm.trophiesBest", "hm.streak", "hm.champion", "hm.introGroup3" };
+            static readonly string[] NumberKeys = { "hm.trophies", "hm.trophiesBest", "hm.streak", "hm.losses", "hm.champion", "hm.introGroup3" };
 
             [Serializable]
             class Progress { public string[] texts; public int[] numbers; }

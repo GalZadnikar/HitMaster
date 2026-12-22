@@ -68,6 +68,8 @@ namespace DawnOfPlay.HitMaster
         float _bufferUntil;
         bool _hasBuffered, _bufferedUlti;
         bool _ultiAiming;
+        /// <summary>The aim that is being worked out is for the ulti.</summary>
+        bool _forUlti;
 
         // aim assist
         Vector2 _smoothStick;
@@ -105,7 +107,7 @@ namespace DawnOfPlay.HitMaster
                 sticks.SetUlti(0f);
             }
             _ultiAiming = false;
-            if (indicator != null) indicator.SetUlti(false);
+            if (indicator != null) indicator.SetShot(false);
             _hasBuffered = false;
             _trackingTouch = false;
             _mouseDown = _mouseManual = false;
@@ -178,7 +180,7 @@ namespace DawnOfPlay.HitMaster
             }
             else _trackingTouch = false;
             if (UpdateMouse(ref aimDir, ref aimDistance)) fromStick = false;
-            _ultiAiming = ultiStick && fromStick;
+            _ultiAiming = _forUlti = ultiStick && fromStick;
 
             bool canAct = fighter.IsAlive && !fighter.controlLocked && !fighter.IsStunned;
             bool locked = false;
@@ -194,20 +196,25 @@ namespace DawnOfPlay.HitMaster
             fighter.AimOverride = canAct ? aimDir : null;
             if (indicator != null)
             {
-                indicator.SetUlti(_ultiAiming, UltiWidthScale());
+                indicator.SetShot(_ultiAiming, ShotWidthScale());
                 if (aimDir.HasValue && canAct)
                 {
                     bool ready = _ultiAiming ? fighter.UltiReady : fighter.Ammo >= 1f;
-                    if (fighter.Kind == ShotKind.Lob)
+                    if (fighter.Lobs(_ultiAiming))
                     {
                         var prefab = LobPrefab();
                         // a blast that hits a box never hops, so the hop rings would only be noise there
-                        int hops = showHops && prefab != null && !(locked && _lockBox != null)
-                            ? Mathf.Min(prefab.bounces, Mathf.Min(prefab.bounceDistance.Length, prefab.bounceDamage.Length))
+                        bool bouncy = fighter.Mods.bouncy;
+                        int hops = showHops && prefab != null && prefab.bounceDistance.Length > 0 && !(locked && _lockBox != null)
+                            ? prefab.bounces + (bouncy ? 1 : 0)
                             : 0;
+                        if (_hopsAhead.Length != hops) _hopsAhead = new float[hops];
+                        for (int i = 0; i < hops; i++) _hopsAhead[i] = prefab.HopDistance(i);
                         float blast = LobBlastRadius();
-                        indicator.ShowLob(fighter.transform.position, aimDir.Value, LobDistance(aimDistance), blast, ready, locked,
-                            hops > 0 ? prefab.bounceDistance : null, hops, hops > 0 ? blast * prefab.bounceRadius : 0f);
+                        Vector3 land = fighter.Landing(aimDir.Value, LobDistance(aimDistance), _ultiAiming) - fighter.transform.position;
+                        land.y = 0f;
+                        indicator.ShowLob(fighter.transform.position, land, land.magnitude, blast, ready, locked,
+                            hops > 0 ? _hopsAhead : null, hops, hops > 0 ? blast * (bouncy ? 1f : prefab.bounceRadius) : 0f);
                     }
                     else
                     {
@@ -233,7 +240,9 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
-        /// <summary>The ulti of a straight or boomerang champion is a bigger shot: the aim strip shows that width.</summary>
+        /// <summary>Boosts can make shots bigger, and so does the ulti of a straight or boomerang champion: the aim strip shows that width.</summary>
+        float ShotWidthScale() => fighter.Mods.shotSize * (_ultiAiming ? UltiWidthScale() : 1f);
+
         float UltiWidthScale()
         {
             if (fighter.Kind != ShotKind.Straight && fighter.Kind != ShotKind.Boomerang) return 1f;
@@ -246,28 +255,27 @@ namespace DawnOfPlay.HitMaster
         {
             float dead = sticks != null ? sticks.aimDeadzone : 0.28f;
             float t = Mathf.InverseLerp(dead, 1f, magnitude);
-            return Mathf.Lerp(LobMin, fighter.range, t);
+            return Mathf.Lerp(LobMin, fighter.LobReach(_forUlti), t);
         }
 
-        float LobMin => fighter.Champion != null ? fighter.Champion.lobMinRange : 4f;
+        float LobMin => fighter.LobMin;
 
         float LobDistance(float wanted)
         {
             float min = LobMin;
-            return Mathf.Clamp(wanted > 0f ? wanted : fighter.range * 0.7f, min, Mathf.Max(min, fighter.range));
+            return Mathf.Clamp(wanted > 0f ? wanted : fighter.range * 0.7f, min, fighter.LobReach(_forUlti));
         }
 
-        Projectile LobPrefab()
-        {
-            var def = fighter.Champion;
-            return def != null ? def.GetProjectile(fighter.team, 0) : fighter.projectilePrefab;
-        }
+        float[] _hopsAhead = new float[0];
+
+        Projectile LobPrefab() => fighter.ShotPrefab(_forUlti);
 
         float LobBlastRadius()
         {
             var prefab = LobPrefab();
             if (prefab == null) return 1.7f;
-            return prefab.blastRadius * (_ultiAiming || fighter.HasBonus(BonusType.Special) ? prefab.powerBlastScale : 1f);
+            if (prefab.leavesTrap != null) return prefab.leavesTrap.radius + 0.2f;
+            return prefab.blastRadius * fighter.Mods.blast * (_forUlti || fighter.HasBonus(BonusType.Special) ? prefab.powerBlastScale : 1f);
         }
 
         // ------------------------------------------------------------------ aim assist
@@ -285,11 +293,18 @@ namespace DawnOfPlay.HitMaster
             }
             Vector3 me = fighter.transform.position;
             me.y = 0f;
-            bool lob = fighter.Kind == ShotKind.Lob;
+            bool lob = fighter.Lobs(_forUlti);
+            // an ulti of its own is for heroes: boxes don't pull it, and a trap goes exactly where you put it
+            var own = _forUlti && fighter.Champion != null ? fighter.Champion.ultiProjectile : null;
+            if (own != null && own.leavesTrap != null)
+            {
+                ClearLock();
+                return false;
+            }
             float blast = lob ? LobBlastRadius() : 0f;
 
             // 1. stick pulled towards our own side: that can only mean "my box"
-            if (fromStick && Vector3.Dot(dir, Arena.Forward(fighter.team)) < -0.15f)
+            if (own == null && fromStick && Vector3.Dot(dir, Arena.Forward(fighter.team)) < -0.15f)
             {
                 BonusBox best = null;
                 float bestAngle = ownBoxAngle;
@@ -328,7 +343,7 @@ namespace DawnOfPlay.HitMaster
             float bestDist = magnetRadius;
             BonusBox bestBox = null;
             Fighter bestFighter = null;
-            for (int i = 0; i < BonusBox.All.Count; i++)
+            for (int i = 0; own == null && i < BonusBox.All.Count; i++)
             {
                 var box = BonusBox.All[i];
                 if (box == null || (box.Blocker && box.Island != fighter.team)) continue; // their stones don't pull the aim away from them
@@ -370,7 +385,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>A lobbed shot (which can't land closer than the minimum or further than the range) still catches something at this distance.</summary>
         bool LobReaches(float targetDistance, float reach)
         {
-            return targetDistance >= LobMin - reach && targetDistance <= Mathf.Max(LobMin, fighter.range) + reach;
+            return targetDistance >= LobMin - reach && targetDistance <= fighter.LobReach(_forUlti) + reach;
         }
 
         static void AimAt(Vector3 target, Vector3 me, ref Vector3 dir, ref float distance)
@@ -514,6 +529,7 @@ namespace DawnOfPlay.HitMaster
         void ReleaseShot(Vector2 stick, bool ulti)
         {
             if (fighter == null) return;
+            _forUlti = ulti;
             Vector3 dir;
             float distance;
             Vector3 me = fighter.transform.position;
@@ -548,6 +564,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>A manually aimed shot from the cursor or a finger on the arena.</summary>
         void FireManual(Vector3 dir, float distance, bool ulti = false)
         {
+            _forUlti = ulti;
             Assist(ref dir, ref distance, false);
             ClearLock();
             LastWasTap = false;
@@ -583,7 +600,7 @@ namespace DawnOfPlay.HitMaster
             bool splitting = !ulti && Projectile.TwoTap(fighter.Kind) && fighter.ActiveBolts.Count > 0;
             // lobbed shots land on the opponent (distance -1 = the fighter works it out)
             if (Fire(dir, fighter.opponent != null && fighter.opponent.IsAlive ? dir.magnitude : -1f, ulti)
-                && indicator != null && !splitting && fighter.Kind != ShotKind.Lob)
+                && indicator != null && !splitting && !fighter.Lobs(ulti))
                 indicator.Flash(fighter.transform, dir, fighter.range, autoAimFlash);
         }
 

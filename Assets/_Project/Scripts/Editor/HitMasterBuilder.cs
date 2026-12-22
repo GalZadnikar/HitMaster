@@ -310,8 +310,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 enemyPips[i] = BuildPip("EnemyPip" + (i + 1), hud, sprCircle, sprRing, new Vector2(300f - i * 48f, -142f));
             }
 
-            BuildBonusBar("Bonuses_Player", hud, player, false, new Vector2(-490f, -176f));
-            BuildBonusBar("Bonuses_Enemy", hud, enemy, true, new Vector2(490f, -176f));
+            BuildBonusBar("Bonuses_Player", hud, player, false, new Vector2(-490f, -192f));
+            BuildBonusBar("Bonuses_Enemy", hud, enemy, true, new Vector2(490f, -192f));
 
             var banner = MakeText("BannerText", hud, "FIGHT!", 124, Color.white);
             Anchor(banner.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(1000f, 240f));

@@ -48,7 +48,7 @@ namespace DawnOfPlay.HitMaster
             Count = 1;
         }
 
-        /// <summary>Champions of the friends to show, in party order.</summary>
+        /// <summary>Heroes of the friends to show (with their skins, see Skins), in party order.</summary>
         public void Show(IList<int> friends)
         {
             int n = Mathf.Min(friends.Count, Spots.Length - 1);
@@ -62,7 +62,7 @@ namespace DawnOfPlay.HitMaster
                 bool arrives = on && !f.gameObject.activeSelf;
                 if (f.gameObject.activeSelf != on) f.gameObject.SetActive(on);
                 if (!on) continue;
-                if (arrives || f.ChampionIndex != friends[i] || f.Champion == null)
+                if (arrives || f.Look != friends[i] || f.Champion == null)
                 {
                     f.SetChampion(friends[i]);
                     f.Punch(0.3f, 0.45f);
@@ -85,6 +85,7 @@ namespace DawnOfPlay.HitMaster
             for (int i = copy.transform.childCount - 1; i >= 0; i--)
                 if (copy.transform.GetChild(i).name == "HeldWeapon") DestroyImmediate(copy.transform.GetChild(i).gameObject);
             var f = copy.GetComponent<Fighter>();
+            f.KnowModelFrom(_hero);
             f.opponent = null;
             f.controlLocked = true;
             copy.SetActive(false);

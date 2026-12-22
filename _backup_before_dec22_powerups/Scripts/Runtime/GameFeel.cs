@@ -1,0 +1,460 @@
+using UnityEngine;
+
+namespace DawnOfPlay.HitMaster
+{
+    /// <summary>
+    /// One place for all the juice: hit stop, slow motion, camera shake, particles and popups.
+    /// Every number that changes how a hit feels lives here so it can be tuned while playing.
+    /// </summary>
+    public class GameFeel : MonoBehaviour
+    {
+        public static GameFeel Instance { get; private set; }
+
+        [Header("Scene references")]
+        public CameraShake cameraShake;
+        public Camera cam;
+        public RectTransform popupLayer;
+        public DamagePopup popupPrefab;
+        [Tooltip("Parent for projectiles and particles spawned at runtime.")]
+        public Transform dynamicRoot;
+
+        [Header("Particles")]
+        public GameObject hitVfx;
+        public GameObject koVfx;
+        public GameObject throwVfx;
+        public GameObject missVfx;
+        public GameObject splashVfx;
+        [Tooltip("Ring + sparks used for bonus pick-ups, broken boxes and traps. Tinted at spawn.")]
+        public GameObject burstVfx;
+
+        [Header("Items")]
+        public WorldTag itemTagPrefab;
+        [Tooltip("UI layer the item tags are created in.")]
+        public RectTransform tagLayer;
+        public Color trapColor = new Color(0.8f, 0.3f, 1f);
+        public float boxHitStop = 0.03f;
+        [Range(0f, 1f)] public float boxHitShake = 0.18f;
+        [Range(0f, 1f)] public float boxBreakShake = 0.4f;
+        [Range(0f, 1f)] public float trapShake = 0.45f;
+        [Range(0f, 1f)] public float landingShake = 0.3f;
+        [Tooltip("The dark spot and the ring on the ground under something that falls from the sky (SkyShadow).")]
+        public Material dropShadow, dropRing;
+
+        [Header("Map hazards and heal box")]
+        [Tooltip("Dust and chunks when a stone or pineapple lands, and pieces when it breaks (tinted).")]
+        public GameObject blockerLandVfx, blockerBreakVfx;
+        [Tooltip("The moment roots, ice or lava become dangerous, one per kind in the order of HazardKind (empty = none).")]
+        public GameObject[] hazardVfx = new GameObject[0];
+        [Tooltip("Green crosses around a hero who gets health back.")]
+        public GameObject healVfx;
+        public Color healColor = new Color(0.42f, 1f, 0.45f);
+
+        [Header("Team colours")]
+        public Color playerColor = new Color(0.25f, 0.65f, 1f);
+        public Color enemyColor = new Color(1f, 0.32f, 0.3f);
+
+        [Header("Hit")]
+        [Tooltip("Freeze frame on impact, in real seconds.")]
+        public float hitStop = 0.07f;
+        [Range(0f, 1f)] public float hitStopTimeScale = 0.02f;
+        [Range(0f, 1f)] public float hitShake = 0.5f;
+        public float hitKick = 0.22f;
+
+        [Header("K.O.")]
+        public float koHitStop = 0.16f;
+        [Range(0f, 1f)] public float koShake = 1f;
+        public float koKick = 0.5f;
+        [Range(0.05f, 1f)] public float koSlowMoScale = 0.25f;
+        public float koSlowMoDuration = 0.9f;
+
+        [Header("Champions")]
+        [Tooltip("Explosion of a lobbed shot (built for a blast radius of 1.7 m, scaled to fit).")]
+        public GameObject explosionVfx;
+        public Color burnColor = new Color(1f, 0.6f, 0.15f);
+        public Color denyColor = new Color(1f, 0.38f, 0.32f);
+        [Range(0f, 1f)] public float explosionShake = 0.35f;
+
+        [Header("Multiplayer")]
+        [Tooltip("Freeze frames pause this phone's game; keep them short so both phones stay in step.")]
+        public float onlineMaxHitStop = 0.04f;
+
+        [Header("Throw")]
+        [Range(0f, 1f)] public float throwShake = 0.06f;
+        public float throwKick = 0.05f;
+
+        [Header("Popups")]
+        public Fighter localFighter;
+        public Font calloutFont;
+        int _streak, _lastVolley;
+        float _nextNearMiss;
+        DamagePopup _callout;
+
+        public void ClearStreak()
+        {
+            _streak = _lastVolley = 0;
+            _nextNearMiss = 0;
+            if (_callout) Destroy(_callout.gameObject);
+        }
+
+        public Color damageDealtColor = new Color(1f, 0.92f, 0.3f);
+        public Color damageTakenColor = new Color(1f, 0.3f, 0.25f);
+        public Color dodgeColor = new Color(0.5f, 0.95f, 1f);
+        public Color missColor = new Color(0.85f, 0.85f, 0.85f);
+
+        float _hitStopUntil, _slowUntil, _slowScale = 1f;
+        /// <summary>How fast the whole game runs (debug panel: slow motion, 0 = paused).</summary>
+        [System.NonSerialized] public float speed = 1f;
+
+        void OnEnable()
+        {
+            Instance = this;
+            if (cam == null) cam = Camera.main;
+        }
+
+        void OnDisable()
+        {
+            Time.timeScale = 1f;
+            if (Instance == this) Instance = null;
+        }
+
+        void Update()
+        {
+            float now = Time.unscaledTime;
+            float target = 1f;
+            if (now < _hitStopUntil) target = hitStopTimeScale;
+            else if (now < _slowUntil) target = Mathf.Lerp(1f, _slowScale, Mathf.Clamp01((_slowUntil - now) / 0.3f));
+            target *= speed;
+            if (!Mathf.Approximately(Time.timeScale, target)) Time.timeScale = target;
+        }
+
+        public Color ColorOf(Team team) => team == Team.Player ? playerColor : enemyColor;
+
+        /// <summary>The fighter this phone's player controls (vibration is only for them).</summary>
+        public bool IsLocal(Fighter f) => f != null && (localFighter != null ? f == localFighter : f.team == Team.Player);
+
+        // ------------------------------------------------------------------ events
+
+        public void PlayHit(Fighter victim, Fighter attacker, Vector3 point, Vector3 direction, float damage, int volley = 0)
+        {
+            bool lethal = !victim.IsAlive;
+            Color color = ColorOf(attacker.team);
+            if (IsLocal(victim)) Haptics.Play(lethal ? HapticKind.Fail : HapticKind.Heavy);
+            else if (IsLocal(attacker)) Haptics.Play(lethal ? HapticKind.Success : HapticKind.Medium);
+
+            Spawn(lethal ? koVfx : hitVfx, point, Quaternion.LookRotation(direction), color);
+            HitStop(lethal ? koHitStop : hitStop);
+            if (lethal) SlowMo(koSlowMoScale, koSlowMoDuration);
+            if (cameraShake != null)
+            {
+                cameraShake.AddTrauma(lethal ? koShake : hitShake);
+                cameraShake.Kick(direction, lethal ? koKick : hitKick);
+            }
+
+            if (victim == localFighter) _streak = 0;
+            if (attacker == localFighter && volley > _lastVolley)
+            {
+                _streak = volley == _lastVolley + 1 ? _streak + 1 : 1;
+                _lastVolley = volley;
+                if (!lethal && (_streak == 2 || _streak == 3))
+                {
+                    Callout(victim, _streak + " HITS!   -" + Mathf.RoundToInt(damage),
+                        _streak == 2 ? new Color(1,.87f,.27f) : new Color(1,.58f,.14f), .69f);
+                    return;
+                }
+            }
+            if (lethal && attacker == localFighter) _streak = 0;
+            bool dealtByPlayer = attacker.team == Team.Player;
+            Popup("-" + Mathf.RoundToInt(damage), victim.transform.position + Vector3.up * 2.1f,
+                dealtByPlayer ? damageDealtColor : damageTakenColor, lethal ? 1.5f : 1.15f);
+        }
+
+        public void PlayThrow(Fighter thrower, Vector3 origin, Vector3 direction)
+        {
+            Spawn(throwVfx, origin, Quaternion.LookRotation(direction), ColorOf(thrower.team));
+            if (IsLocal(thrower)) Haptics.Play(HapticKind.Light);
+            if (cameraShake != null && thrower.team == Team.Player)
+            {
+                cameraShake.AddTrauma(throwShake);
+                cameraShake.Kick(-direction, throwKick);
+            }
+        }
+
+        public void PlayMiss(Vector3 position, bool overWater)
+        {
+            if (overWater && Arena.Instance != null) position.y = Arena.Instance.waterSurfaceY + 0.03f;
+            else position.y = 0.05f;
+            Spawn(overWater ? splashVfx : missVfx, position, Quaternion.identity, Color.white);
+        }
+
+        public void PlayNearMiss(Fighter dodger, Fighter shooter)
+        {
+            if (Time.unscaledTime < _nextNearMiss) return;
+            if (localFighter && dodger != localFighter && shooter != localFighter) return;
+            bool player = dodger.team == Team.Player;
+            Callout(dodger, player ? "DODGE!" : "MISS", player ? dodgeColor : missColor, player ? .7f : .58f);
+        }
+
+        void Callout(Fighter target, string word, Color color, float scale)
+        {
+            if (!popupPrefab || !popupLayer) return;
+            _nextNearMiss = Time.unscaledTime + .95f;
+            if (_callout) Destroy(_callout.gameObject);
+            _callout = Instantiate(popupPrefab, popupLayer);
+            _callout.lifetime = .72f;
+            _callout.riseDistance = 84;
+            _callout.sideJitter = 0;
+            if (calloutFont)
+            {
+                _callout.label.font = calloutFont;
+                _callout.label.fontStyle = FontStyle.Normal;
+            }
+            _callout.Show(word, target.transform.position + Vector3.up * 2.1f, color, scale, cam, true);
+        }
+
+        public void PlayItemSpawn(Vector3 position)
+        {
+            position.y = 0.05f;
+            Spawn(missVfx, position, Quaternion.identity, Color.white);
+        }
+
+        public void PlayBoxHit(BonusBox box, Fighter attacker, Vector3 point, Vector3 direction, bool destroyed)
+        {
+            Color color = box.Tint;
+            Spawn(hitVfx, point, Quaternion.LookRotation(direction), color);
+            if (destroyed) Burst(box);
+
+            bool byPlayer = attacker != null && attacker.team == Team.Player;
+            if (IsLocal(attacker)) Haptics.Play(destroyed ? HapticKind.Medium : HapticKind.Light);
+            if (byPlayer) HitStop(destroyed ? boxHitStop * 2f : boxHitStop);
+            if (cameraShake != null) cameraShake.AddTrauma((destroyed ? boxBreakShake : boxHitShake) * (byPlayer ? 1f : 0.5f));
+        }
+
+        public void PlayBoxBreak(BonusBox box)
+        {
+            Burst(box);
+            if (cameraShake != null) cameraShake.AddTrauma(boxBreakShake * 0.6f);
+        }
+
+        void Burst(BonusBox box) => Spawn(box.Blocker && blockerBreakVfx != null ? blockerBreakVfx : burstVfx, box.transform.position + Vector3.up * 0.1f, Quaternion.identity, box.Tint);
+
+        /// <summary>A stone or pineapple hits the beach: heavier than a box.</summary>
+        public void PlayBlockerLanding(Vector3 position)
+        {
+            position.y = 0.05f;
+            Spawn(blockerLandVfx != null ? blockerLandVfx : missVfx, position, Quaternion.identity, Color.white);
+            if (cameraShake != null) cameraShake.AddTrauma(landingShake * 1.5f);
+        }
+
+        /// <summary>Something begins to come out of the ground.</summary>
+        public void PlayHazardStart(Trap trap)
+        {
+            if (trap.kind == HazardKind.Spikes) { PlayItemSpawn(trap.transform.position); return; }
+            if (cameraShake != null) cameraShake.AddTrauma(landingShake * 0.35f);
+        }
+
+        /// <summary>Now it is dangerous.</summary>
+        public void PlayHazardLive(Trap trap)
+        {
+            int kind = (int)trap.kind;
+            if (kind < hazardVfx.Length && hazardVfx[kind] != null) Spawn(hazardVfx[kind], trap.transform.position + Vector3.up * 0.05f, Quaternion.identity, Hazards.Tint(trap.kind));
+            if (cameraShake != null) cameraShake.AddTrauma(landingShake * 0.6f);
+        }
+
+        /// <summary>A fighter stepped onto ice or into lava.</summary>
+        public void PlayHazardStep(Fighter who, HazardKind kind)
+        {
+            if (IsLocal(who)) Haptics.Play(kind == HazardKind.Lava ? HapticKind.Heavy : HapticKind.Medium);
+        }
+
+        /// <summary>Health back at once: a little with every hit on a heal box, more when it breaks.</summary>
+        public void PlayHeal(Fighter fighter, float amount, bool whole, Vector3 from)
+        {
+            if (IsLocal(fighter)) Haptics.Play(whole ? HapticKind.Success : HapticKind.Light);
+            var vfx = Spawn(healVfx, fighter.transform.position + Vector3.up * 0.1f, Quaternion.identity, healColor);
+            if (vfx != null)
+            {
+                vfx.transform.SetParent(fighter.transform, true);
+                if (!whole) vfx.transform.localScale *= 0.7f;
+            }
+            if (whole) Spawn(burstVfx, fighter.transform.position + Vector3.up * 0.1f, Quaternion.identity, healColor);
+            int shown = Mathf.RoundToInt(amount);
+            Popup(shown > 0 ? "+" + shown : "FULL HEALTH", fighter.transform.position + Vector3.up * (whole ? 3.1f : 2.1f), healColor, shown <= 0 ? 0.75f : whole ? 1.45f : 1f);
+        }
+
+        /// <summary>A box was broken by the player from the other island: nobody gets the bonus.</summary>
+        public void PlayDeny(Vector3 position, Fighter breaker)
+        {
+            Spawn(missVfx, new Vector3(position.x, 0.05f, position.z), Quaternion.identity, Color.white);
+            Popup("DENIED!", position + Vector3.up * 1.8f, denyColor, 1f);
+            if (cameraShake != null) cameraShake.AddTrauma(boxBreakShake * 0.6f);
+        }
+
+        /// <summary>A bonus box hits the ground.</summary>
+        public void PlayBoxLanding(Vector3 position, Color color)
+        {
+            position.y = 0.05f;
+            Spawn(missVfx, position, Quaternion.identity, Color.white);
+            Spawn(burstVfx, position, Quaternion.identity, color);
+            if (cameraShake != null) cameraShake.AddTrauma(landingShake);
+        }
+
+        /// <summary>A box came down on somebody.</summary>
+        public void PlayCrush(Fighter victim, Vector3 position)
+        {
+            if (IsLocal(victim)) Haptics.Play(HapticKind.Heavy);
+            Popup("STUNNED!", victim.transform.position + Vector3.up * 2.4f, trapColor, 1f);
+            if (cameraShake != null) cameraShake.AddTrauma(victim.team == Team.Player ? trapShake : trapShake * 0.5f);
+            if (victim.team == Team.Player) HitStop(hitStop);
+        }
+
+        /// <summary>A hero is back on the ground after a K.O.</summary>
+        public void PlayComeback(Fighter fighter)
+        {
+            PlayRespawn(fighter);
+            Spawn(missVfx, fighter.transform.position + Vector3.up * 0.05f, Quaternion.identity, Color.white);
+            if (cameraShake != null) cameraShake.AddTrauma(landingShake * (IsLocal(fighter) ? 1.4f : 1f));
+            if (IsLocal(fighter)) Haptics.Play(HapticKind.Medium);
+            else Popup("BACK!", fighter.transform.position + Vector3.up * 2.4f, ColorOf(fighter.team), 1f);
+        }
+
+        public void PlayRespawn(Fighter fighter)
+        {
+            Spawn(burstVfx, fighter.transform.position + Vector3.up * 0.1f, Quaternion.identity, ColorOf(fighter.team));
+        }
+
+        public void PlayBurn(Fighter victim, float amount)
+        {
+            if (victim == localFighter) _streak = 0;
+            Popup("-" + Mathf.RoundToInt(amount), victim.transform.position + Vector3.up * 2.1f, burnColor, 0.7f);
+            if (IsLocal(victim)) Haptics.Play(HapticKind.Light);
+        }
+
+        public void PlayChill(Fighter victim)
+        {
+            Popup("SLOWED", victim.transform.position + Vector3.up * 2.1f, new Color(0.6f, 0.9f, 1f), 0.7f);
+        }
+
+        public void PlaySplit(Vector3 position, Team team)
+        {
+            Spawn(throwVfx, position, Quaternion.identity, ColorOf(team));
+        }
+
+        // ---- black holes
+
+        [Header("Black hole")]
+        public Color voidColor = new Color(1f, 0.32f, 0.82f);
+        [Range(0f, 1f)] public float holeShake = 0.22f, holeCloseShake = 0.42f;
+
+        public void PlayHoleOpen(Vector3 position, Fighter thrower, bool strong)
+        {
+            if (IsLocal(thrower)) Haptics.Play(strong ? HapticKind.Heavy : HapticKind.Medium);
+            if (cameraShake != null) cameraShake.AddTrauma(holeShake * (strong ? 1.6f : 1f));
+        }
+
+        public void PlaySwallow(Vector3 position, Team team) => Spawn(throwVfx, position, Quaternion.identity, voidColor);
+
+        /// <summary>It snaps shut. 'size' = 1 for a normal hole.</summary>
+        public void PlayHoleClose(Vector3 position, GameObject vfx, float size, Fighter thrower)
+        {
+            position.y = 0.1f;
+            var go = Spawn(vfx, position, Quaternion.identity, voidColor);
+            if (go != null) go.transform.localScale *= size;
+            if (cameraShake != null) cameraShake.AddTrauma(holeCloseShake * size);
+        }
+
+        public void PlayExplosion(Vector3 position, float radius, Team team, bool hopping)
+        {
+            position.y = 0.1f;
+            var go = Spawn(explosionVfx != null ? explosionVfx : koVfx, position, Quaternion.identity, ColorOf(team));
+            if (go != null && explosionVfx != null) go.transform.localScale = Vector3.one * (radius / 1.7f);
+            if (hopping && go != null)
+            {
+                // Keep the full damage ring while leaving the rising bomb visible.
+                foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
+                    if (ps.name == "Smoke" || ps.name == "Fire") ps.gameObject.SetActive(false);
+            }
+            if (cameraShake != null) cameraShake.AddTrauma(explosionShake * (hopping ? .45f : 1f));
+        }
+
+        /// <summary>Clears freeze frames and slow motion (leaving a match).</summary>
+        public void ResetTime()
+        {
+            _hitStopUntil = _slowUntil = 0f;
+            Time.timeScale = 1f;
+        }
+
+        public void PlayBonus(Fighter fighter, BonusType type)
+        {
+            Color color = Bonus.Color(type);
+            if (IsLocal(fighter)) Haptics.Play(HapticKind.Success);
+            Spawn(burstVfx, fighter.transform.position + Vector3.up * 0.1f, Quaternion.identity, color);
+            Popup(Bonus.Announcement(type, fighter.Champion), fighter.transform.position + Vector3.up * 2.4f, color, 0.95f);
+        }
+
+        public void PlayTrap(Fighter victim, Vector3 position, HazardKind kind = HazardKind.Spikes)
+        {
+            Spawn(burstVfx, position + Vector3.up * 0.1f, Quaternion.identity, trapColor);
+            if (IsLocal(victim)) Haptics.Play(HapticKind.Heavy);
+            Popup(kind == HazardKind.Roots ? "ROOTED!" : "STUNNED!", victim.transform.position + Vector3.up * 2.4f, trapColor, 1f);
+            if (cameraShake != null) cameraShake.AddTrauma(victim.team == Team.Player ? trapShake : trapShake * 0.5f);
+            if (victim.team == Team.Player) HitStop(hitStop);
+        }
+
+        /// <summary>Label + bar that floats over a world object until that object is destroyed.</summary>
+        public WorldTag CreateTag(Transform target, string text, Color color, Vector3 offset)
+        {
+            if (itemTagPrefab == null || tagLayer == null) return null;
+            var tag = Instantiate(itemTagPrefab, tagLayer);
+            tag.Follow(target, offset, text, color, cam);
+            return tag;
+        }
+
+        // ------------------------------------------------------------------ building blocks
+
+        public void HitStop(float seconds)
+        {
+            if (NetGame.Online) seconds = Mathf.Min(seconds, onlineMaxHitStop);
+            _hitStopUntil = Mathf.Max(_hitStopUntil, Time.unscaledTime + seconds);
+        }
+
+        public void SlowMo(float scale, float seconds)
+        {
+            _slowScale = scale;
+            _slowUntil = Time.unscaledTime + seconds;
+        }
+
+        public void Popup(string text, Vector3 worldPosition, Color color, float scale)
+        {
+            if (popupPrefab == null || popupLayer == null) return;
+            var popup = Instantiate(popupPrefab, popupLayer);
+            popup.Show(text, worldPosition, color, scale, cam);
+        }
+
+        /// <summary>Spawns a particle prefab. Systems whose name starts with "Tint" take the given colour.</summary>
+        public GameObject Spawn(GameObject prefab, Vector3 position, Quaternion rotation, Color tint)
+        {
+            if (prefab == null) return null;
+            var go = Instantiate(prefab, position, rotation, dynamicRoot);
+            foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
+            {
+                if (!ps.name.StartsWith("Tint")) continue;
+                var main = ps.main;
+                main.startColor = tint;
+            }
+            return go;
+        }
+    }
+
+    public static class UiUtil
+    {
+        /// <summary>World position -> anchored position inside a full-screen overlay RectTransform.</summary>
+        public static bool WorldToOverlay(Camera cam, RectTransform layer, Vector3 world, out Vector2 anchored)
+        {
+            anchored = Vector2.zero;
+            if (cam == null || layer == null) return false;
+            Vector3 screen = cam.WorldToScreenPoint(world);
+            if (screen.z <= 0f) return false;
+            return RectTransformUtility.ScreenPointToLocalPointInRectangle(layer, screen, null, out anchored);
+        }
+    }
+}

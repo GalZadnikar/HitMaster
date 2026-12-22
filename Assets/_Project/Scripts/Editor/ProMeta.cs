@@ -129,6 +129,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             menu.packIcon = Spr(PackArt);
             menu.cardIcon = Spr("Icon_ItemIcons/128/Icon_Cards");
             menu.skinIcon = Spr("Icon_PictoIcons/128/Pictoicon_Cloth");
+            menu.boostIcons = BoostSprites();
             menu.upgradeReady = Spr("Button/Button01_225_Green");
             menu.upgradeMissing = Spr("Button/Button01_225_Gray");
             menu.arrowReady = Spr("Button/Button01_175_Green");
@@ -175,6 +176,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             MenuTop(Stretch(meta, "Top"));
             MenuModes(Stretch(meta, "Modes"));
             MenuBoost(Stretch(meta, "Boost"));
+            MenuBox(Stretch(meta, "Box"));
             MenuSkins(Stretch(meta, "Skins"));
             var sheet = Stretch(meta, "Invite");
             MenuInvite(sheet);
@@ -184,10 +186,20 @@ namespace DawnOfPlay.HitMaster.EditorTools
             sheet.gameObject.SetActive(false);
             MenuPlayer(Stretch(meta, "Player"));
             MenuFlags(Stretch(meta, "Flags"));
+            MenuLevelUp(Stretch(meta, "LevelUp"));
+            DressUpgrades(menu);
             MenuPopup(Stretch(meta, "Popup"));
             var toast = Frame(meta, "Toast", Bottom, 0, 470, 760, 84, Hex("071030f5"));
             Txt(toast.transform, "Text", "", 34, Middle, 0, 2, 720, 60, Yellow);
             AddPressFeel(meta);
+
+            // the DEBUG button only shows while it knows the home screen
+            var debug = Object.FindFirstObjectByType<DebugMenu>(FindObjectsInactive.Include);
+            if (debug)
+            {
+                debug.menu = menu;
+                EditorUtility.SetDirty(debug);
+            }
 
             EditorUtility.SetDirty(menu);
             EditorUtility.SetDirty(lobby);
@@ -195,7 +207,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
         }
 
         /// <summary>How high the head reaches in a hero's picture (0 to 1): the first row from the top with a good piece of hero in it.</summary>
-        static float HeadOf(string path)
+        internal static float HeadOf(string path)
         {
             if (!System.IO.File.Exists(path)) return .85f;
             var picture = new Texture2D(2, 2);
@@ -421,7 +433,19 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
             // ---- left: places to go. right: what you are working towards. Beside the hero, not at the top
             SideTile(home, "Shop", false, SideHigh, "Icon_ItemIcons/128/Icon_Shop", 112, 112, "SHOP");
+            var heroGlow = Glow(home, "Heroes glow", new Vector2(0, .5f), 24 + TileW * .5f, SideLow, TileW + 96, TileH + 96);
+            heroGlow.GetComponent<Image>().color = Hex("d98bff");
             SideTile(home, "Heroes", false, SideLow, "Icon_ItemIcons/128/Icon_Cards", 112, 112, "HEROES");
+            var heroes = home.Find("Heroes");
+            var word = heroes.Find("Label").GetComponent<TMP_Text>();
+            word.enableAutoSizing = true;       // "POWER-UP!" is longer than "HEROES"
+            word.rectTransform.sizeDelta = new Vector2(TileW - 26, 38);
+            word.fontSizeMin = 20;
+            word.fontSizeMax = 30;
+            var calls = heroes.gameObject.AddComponent<UiAlive>();  // a power-up waits for one of them
+            calls.glow = heroGlow;
+            calls.hop = (RectTransform)heroes.Find("Icon");
+            calls.on = false;
             SideTile(home, "Quests", true, SideHigh, "Icon_ItemIcons/128/Icon_Quest", 112, 112, "QUESTS");
             SideTile(home, "Pack", true, SideLow, PackArt, 118, 118, "PACK");
             ((RectTransform)home.Find("Pack/Icon")).anchoredPosition = new Vector2(0, 47); // this picture has no empty edge
@@ -456,7 +480,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Txt(mode.transform, "Name", "QUICK DUEL", 50, Middle, -140, 22, 460, 58, Color.white, Left);
             Txt(mode.transform, "Note", "1v1", 32, Middle, -140, -28, 460, 40, Sky, Left);
             Img(mode.transform, "Trophy", "IconMisc/Icon_ImageIcon_Trophy_m", Middle, 236, 0, 60, 50);
-            Txt(mode.transform, "Reward", "+30", 38, Middle, 296, 0, 180, 50, Yellow, TextAlignmentOptions.Right).rectTransform.pivot = new Vector2(.5f, .5f);
+            Txt(mode.transform, "Reward", "+15", 38, Middle, 296, 0, 180, 50, Yellow, TextAlignmentOptions.Right).rectTransform.pivot = new Vector2(.5f, .5f);
             var change = Img(mode.transform, "Change", "Button/Button01_175_Yellow", Middle, 448, 0, 96, 98);
             Img(change.transform, "Icon", "IconMisc/Icon_PictoIcon_Next01", Middle, 0, 4, 26, 46);
 
@@ -592,6 +616,17 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var up = Img(card.transform, "Upgrade", "Button/Button01_175_Green", Bottom, 130, 54, 58, 58);
             Img(up.transform, "Arrow", "IconMisc/Icon_PictoIcon_Next01", Middle, 0, 3, 15, 27).rectTransform.localEulerAngles = new Vector3(0, 0, 90);
             RarityLook(card.transform, card, Top, 0, -277, 238, 40, 30);
+            // a power-up waits: instead of the green arrow, a ribbon nobody can miss
+            var news = Plate(card.transform, "PowerUp", Bottom, 0, 4, 250, 50, Hex("d25cff"), Hex("7a24d8"), 8, 0, 0, 8, 5);
+            Img(news.transform, "Star", "Icon_ItemIcons/128/Icon_Star", Middle, -112, 6, 70, 70);
+            Txt(news.transform, "Label", "POWER-UP!", 34, Middle, 18, 1, 200, 44);
+            var beat = news.gameObject.AddComponent<UiAlive>();
+            beat.breathe = .07f;
+            news.gameObject.SetActive(false);
+            // cards that wait for a hero who is still locked
+            var saved = Img(card.transform, "Saved", "Slider/Slider_Level01_Bg", TopLeft, 76, -229, 118, 46, Hex("0a1440f5"));
+            Img(saved.transform, "Icon", "Icon_ItemIcons/128/Icon_Cards", Middle, -36, 1, 50, 50);
+            Txt(saved.transform, "Number", "12", 34, Middle, 18, 1, 74, 44, Sky);
             // a hero that is still locked: a padlock, and what it costs in the place of its cards
             Img(card.transform, "Lock", "IconMisc/Icon_ImageIcon_Lock01_m", TopRight, -44, -214, 54, 82).preserveAspect = true;
             var cost = Img(card.transform, "Price", "Button/Button01_175_Green", Bottom, 0, 46, 286, 60);
@@ -655,7 +690,47 @@ namespace DawnOfPlay.HitMaster.EditorTools
             return look;
         }
 
-        static readonly string[] BoostIcons = { "Icon_Star_Red", "Icon_Hourglass", "Icon_Boots", "Icon_Booster" };
+        static Sprite[] BoostSprites() => System.Array.ConvertAll(Boosts.Icons, name => Spr(name.StartsWith("PU_") ? "Assets/_Project/Art/Breakwater/PowerUps/" + name + ".png" : "Icon_ItemIcons/128/" + name));
+
+        /// <summary>Only the boost badges on the hero page and the boost window, without building the whole menu again.</summary>
+        [MenuItem("HitMaster/Refresh Boost Window")]
+        public static void RefreshBoosts()
+        {
+            var scene = EditorSceneManager.GetActiveScene();
+            var menu = Object.FindFirstObjectByType<MetaMenu>(FindObjectsInactive.Include);
+            if (Application.isPlaying || scene.path != GameScene || !menu)
+            {
+                Debug.LogWarning("Open " + GameScene + " (not in Play mode) to refresh the boost window.");
+                return;
+            }
+            menu.boostIcons = BoostSprites();
+            void Again(Transform parent, string name, System.Func<Transform> build)
+            {
+                var old = parent.Find(name);
+                int place = old ? old.GetSiblingIndex() : parent.childCount;
+                if (old) Object.DestroyImmediate(old.gameObject);
+                var made = build();
+                made.SetSiblingIndex(place);
+                AddPressFeel(made);
+            }
+            var hero = menu.transform.Find("Hero");
+            Again(hero, "Boosts", () => HeroBoosts(hero));
+            Again(menu.transform, "Boost", () =>
+            {
+                var window = Stretch(menu.transform, "Boost");
+                MenuBoost(window);
+                return window;
+            });
+            EditorUtility.SetDirty(menu);
+            EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        static Transform HeroBoosts(Transform page)
+        {
+            var boosts = Box(page, "Boosts", TopRight, -92, -720, 150, 700);
+            for (int i = 0; i < Boosts.Steps; i++) BoostBadge(boosts, i, Middle, 0, 246 - i * 164, 1f);
+            return boosts;
+        }
 
         /// <summary>
         /// One hero, as big as on the home screen. Only what matters is large: its power, its stats and UPGRADE, next to SELECT.
@@ -677,12 +752,18 @@ namespace DawnOfPlay.HitMaster.EditorTools
             shot.textWrappingMode = TextWrappingModes.Normal;
 
             // ---- boosts and skins: small, at the sides
-            var boosts = Box(page, "Boosts", TopRight, -92, -720, 150, 700);
-            for (int i = 0; i < PlayerProfile.Boosts.Length; i++) BoostBadge(boosts, i, Middle, 0, 246 - i * 164, 1f);
+            HeroBoosts(page);
             var skins = Img(page, "Skins", "Button/Button_Square06_Navy", TopLeft, 98, -540, 136, 136);
             Press(skins);
             Img(skins.transform, "Icon", "Icon_PictoIcons/128/Pictoicon_Cloth", Middle, 0, 18, 78, 78, Sky).preserveAspect = true;
             Txt(skins.transform, "Label", "SKINS", 28, Middle, 0, -38, 130, 36);
+            var count = Plate(skins.transform, "Count", Middle, 52, 56, 62, 50, Yellow, Hex("ff9a1f"), 8, 0, 0, 8, 5);   // how many skins this hero has
+            Txt(count.transform, "Label", "3", 38, Middle, 0, 1, 58, 46);
+            var box = Img(page, "Box", "Button/Button_Square06_Navy", TopLeft, 98, -704, 136, 136);
+            Press(box);
+            Img(box.transform, "Icon", "Icon_ItemIcons/128/Icon_Chest", Middle, 0, 20, 94, 94).preserveAspect = true;
+            Txt(box.transform, "Label", "BOXES", 28, Middle, 0, -38, 130, 36);
+            AlertDot(box.transform, 58, 58).gameObject.SetActive(false);
 
             // ---- the one panel: power, then what it gives
             var power = Frame(page, "Power", Bottom, 0, 402, 1032, 286, Hex("0a1440e6"));
@@ -690,10 +771,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Txt(power.transform, "Key", "POWER", 46, Middle, -286, 90, 190, 56, Color.white, Left);
             Txt(power.transform, "Level", "LEVEL 1 / 10", 26, Middle, -286, 46, 190, 34, Soft, Left);
             Txt(power.transform, "Number", "100", 92, Middle, -36, 72, 280, 104, Yellow, Left);
-            var pips = Box(power.transform, "Pips", Middle, 310, 72, 380, 40);
-            float step = 380f / PlayerProfile.MaxLevel;
-            for (int i = 0; i < PlayerProfile.MaxLevel; i++)
-                Plate(pips, "P" + i, Middle, (i - (PlayerProfile.MaxLevel - 1) * .5f) * step, 0, step - 8, 36, Color.white, Color.white, -5, 5, 5, -5, 3);
+            LevelPips(power.transform, 310, 72, 380, 36);
             string[] names = { "HEALTH", "DAMAGE", "RELOAD" }, icons = { "Icon_Heart", "Icon_Sword", "Icon_Timer" };
             Color[] tints = { Hex("5cf07a"), Hex("ff7f8d"), Hex("ffd63a") };
             for (int i = 0; i < 3; i++)
@@ -708,6 +786,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var select = Img(page, "Select", "Button/Button01_225_Yellow", Bottom, -318, 138, 396, 190);
             Press(select);
             Txt(select.transform, "Label", "SELECT", 66, Middle, 0, 8, 370, 84);
+            var light = Glow(page, "Upgrade glow", Bottom, 204, 138, 730, 296);
+            light.GetComponent<Image>().color = Hex("d98bff");
             var up = Img(page, "Upgrade", "Button/Button01_225_Green", Bottom, 204, 138, 624, 190);
             Press(up);
             Txt(up.transform, "Label", "UPGRADE", 74, Middle, 0, 36, 580, 86);
@@ -718,70 +798,72 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Img(coins, "Icon", "UI_Etc/ResourceBar_Icon_Coin", Middle, -58, 0, 54, 58);
             Txt(coins, "Count", "50", 46, Middle, 46, 0, 140, 56, Color.white, Left);
             Shine(up.transform, "Button/Button01_225_Green", 13, .45f);
+            // the upgrade that brings a power-up: a golden ribbon, and the whole button is alive
+            var news = Plate(up.transform, "New", Middle, 0, 104, 470, 58, Yellow, Hex("ff9a1f"), 10, 0, 0, 10, 5);
+            Img(news.transform, "Star", "Icon_ItemIcons/128/Icon_Star", Middle, -222, 6, 84, 84);
+            Txt(news.transform, "Label", "BRINGS A POWER-UP!", 38, Middle, 20, 1, 400, 50);
+            var alive = up.gameObject.AddComponent<UiAlive>();
+            alive.glow = light;
+            alive.hop = (RectTransform)news.transform.Find("Star");
+            alive.breathe = .03f;
+            alive.on = false;
+            // stars around the hero when he puts on a power-up
+            Box(page, "Burst", Middle, 0, 0, 100, 100).gameObject.AddComponent<UiBurst>().raycastTarget = false;
         }
 
-        /// <summary>One boost: its icon, and the power it needs while it is locked.</summary>
+        /// <summary>One boost step: the picture of what was picked, the power it needs while it is locked, a red dot while nothing is picked.</summary>
         static Image BoostBadge(Transform parent, int i, Vector2 anchor, float x, float y, float size, bool withFocus = false)
         {
             var hex = Img(parent, "B" + i, null, anchor, x, y, 118 * size, 138 * size, new Color(0, 0, 0, 0));
             Press(hex);
-            if (withFocus) Plate(hex.transform, "Focus", Middle, 0, -14, 214, 236, Hex("3a78ff"), Hex("2257d8"), 0, 0, 0, 0, 0);
+            if (withFocus)
+            {
+                var focus = Img(hex.transform, "Focus", "Popup/Common_Popup_Glow", Middle, 0, 0, 330 * size, 330 * size, new Color(1f, .86f, .35f, .75f));
+                focus.type = Image.Type.Simple;
+            }
             Img(hex.transform, "Hex", "Frame/StageFrame_Single_Bg_d", Middle, 0, 0, 118 * size, 138 * size);
-            var on = Img(hex.transform, "On", i == 0 ? "Frame/StageFrame_Single_Bg_n_Purple" : "Frame/StageFrame_Single_Bg_n_Yellow", Middle, 0, 0, 118 * size, 138 * size);
-            Img(hex.transform, "Icon", "Icon_ItemIcons/128/" + BoostIcons[i], Middle, 0, 8 * size, 80 * size, 80 * size);
+            Img(hex.transform, "On", i == Boosts.UltiStep ? "Frame/StageFrame_Single_Bg_n_Purple" : "Frame/StageFrame_Single_Bg_n_Yellow", Middle, 0, 0, 118 * size, 138 * size);
+            Img(hex.transform, "Icon", "Icon_ItemIcons/128/Icon_Star_Red", Middle, 0, 8 * size, 80 * size, 80 * size);
             var need = Img(hex.transform, "Need", "Slider/Slider_Level01_Bg", Middle, 0, -52 * size, 116 * size, 40 * size, Hex("0a0f26"));
             Img(need.transform, "Lock", "IconMisc/Icon_ImageIcon_Lock01_s", Middle, -36 * size, 2, 28 * size, 38 * size);
             Txt(need.transform, "Number", "125", Mathf.RoundToInt(30 * size), Middle, 16 * size, 0, 80 * size, 38 * size, Hex("d98bff"));
+            AlertDot(hex.transform, 44 * size, 50 * size);
             return hex;
         }
 
-        /// <summary>What a boost does and the power it takes.</summary>
+        /// <summary>The four steps on top, and below them the options of the one that is looked at: two to pick from, or the ulti.</summary>
         static void MenuBoost(Transform page)
         {
-            var panel = Sheet(page, 1060, "HERO");
-            for (int i = 0; i < PlayerProfile.Boosts.Length; i++)
-            {
-                float x = (i - 1.5f) * 226;
-                var hex = BoostBadge(panel.transform, i, Top, x, -260, 1.12f, true);
-                Txt(hex.transform, "Name", "BOOST", 28, Middle, 0, -108, 220, 36);
-            }
-            Picture(panel.transform, -272, -668, 380, 374, 52);
-            var text = Box(panel.transform, "Text", Top, 196, -640, 520, 430);
-            Txt(text, "Name", "BOOST", 58, Middle, 0, 110, 520, 70, Yellow);
-            var body = Txt(text, "Body", "", 38, Middle, 0, -30, 500, 200);
-            body.textWrappingMode = TextWrappingModes.Normal;
-            var state = Plate(panel.transform, "State", Bottom, 0, 106, 620, 84, Hex("0a0f26"), Hex("0a0f26"), 10, 10, 0, 0, 4);
-            Img(state.transform, "Lock", "IconMisc/Icon_ImageIcon_Lock01_m", Middle, -300, 4, 62, 94);
-            Txt(state.transform, "Label", "UNLOCKS AT POWER 125", 38, Middle, 14, 1, 560, 50);
-        }
+            var panel = Sheet(page, 1196, "POWER-UPS");
+            var title = panel.transform.Find("Title").GetComponent<TMP_Text>();
+            title.enableAutoSizing = true;
+            title.fontSizeMin = 40;
+            title.fontSizeMax = 62;
+            Txt(panel.transform, "Sub", "PICK ONE OF TWO. SWITCH ANY TIME, FOR FREE.", 34, Top, 0, -146, 900, 46, Sky);
 
-        /// <summary>Room for skins: the default one, and places for the next.</summary>
-        static void MenuSkins(Transform page)
-        {
-            var panel = Sheet(page, 1060, "SKINS");
-            Picture(panel.transform, 0, -452, 520, 406, 64);
-            Txt(panel.transform, "Name", "HERO", 56, Top, 0, -704, 700, 68);
-            for (int i = 0; i < 5; i++)
-            {
-                var slot = Img(panel.transform, "S" + i, "Button/Button_Square06_Navy", Bottom, (i - 2) * 182, 166, 172, 200, i == 0 ? Color.white : new Color(.7f, .75f, .88f));
-                Press(slot);
-                if (i == 0)
-                {
-                    Img(slot.transform, "Face", null, Middle, 0, 22, 134, 134).preserveAspect = true;
-                    Img(slot.transform, "Check", "UI_Etc/Toggle01_Check_Green", TopRight, -20, -18, 56, 56);
-                }
-                else Img(slot.transform, "Lock", "IconMisc/Icon_ImageIcon_Lock01_m", Middle, 0, 20, 58, 88);
-                Txt(slot.transform, "Label", i == 0 ? "DEFAULT" : "SOON", 28, Bottom, 0, 30, 166, 36, i == 0 ? Color.white : Soft);
-            }
-        }
+            // ---- the way up: four badges on a line that fills
+            for (int i = 0; i < Boosts.Steps; i++)
+                Plate(panel.transform, "L" + i, Top, (i - 1.5f) * 226 - (i == 0 ? 0 : 113), -270, i == 0 ? 60 : 226, 20, Hex("1a2858"), Hex("121b42"), 0, 0, 0, 0, 5);
+            for (int i = 0; i < Boosts.Steps; i++) BoostBadge(panel.transform, i, Top, (i - 1.5f) * 226, -270, 1.12f, true);
+            // MetaMenu.Boost sizes badges and cards itself, so they get no press feel of their own
 
-        /// <summary>The hero on its coloured rays ("Rays"), standing out of the window (HeroPop).</summary>
-        static void Picture(Transform panel, float x, float y, float w, float h, float above)
-        {
-            var window = Img(panel, "Window", "Frame/PanelFrame01_Round_Bg", Top, x, y, w, h);
-            var rays = Box(panel, "Rays", Top, x, y, w - 12, h - 12).gameObject.AddComponent<HeroBackdrop>();
-            rays.raycastTarget = false;
-            PopOut(panel, window.rectTransform, above);
+            // ---- the tray of the step that is looked at; the arrow is there twice, like in the boxes' window
+            Color high = Hex("21377f"), low = Hex("14225a");
+            var under = Plate(panel.transform, "Arrow", Top, 0, -384, 50, 50, high, high, 0, 0, 0, 0, 6);
+            under.rectTransform.localEulerAngles = new Vector3(0, 0, 45);
+            var tray = Plate(panel.transform, "Tray", Top, 0, -768, 940, 768, high, low, 0, 0, 0, 0, 6);
+            var over = Plate(tray.transform, "Arrow", Top, 0, 0, 50, 50, high, high, 0, 0, 0, 0, 0);
+            over.rectTransform.localEulerAngles = new Vector3(0, 0, 45);
+            for (int i = 0; i < 2; i++) OptionCard(tray.transform, "O" + i, Middle, i == 0 ? -232 : 232, 0);
+            var or = Box(tray.transform, "Or", Middle, 0, 146, 100, 100);
+            Plate(or, "Plate", Middle, 0, 0, 78, 78, Hex("ffd63a"), Hex("ff9a1f"), 0, 0, 0, 0, 6).rectTransform.localEulerAngles = new Vector3(0, 0, 45);
+            Txt(or, "Label", "OR", 44, Middle, 0, 1, 90, 56);
+            var ulti = Plate(tray.transform, "Ulti", Middle, -212, 296, 178, 64, Hex("ff6fc8"), Hex("c2278c"), 10, 0, 0, 10, 6);
+            Txt(ulti.transform, "Label", "ULTI", 46, Middle, 0, 1, 170, 56);
+            var burst = Box(panel.transform, "Burst", Middle, 0, 0, 100, 100).gameObject.AddComponent<UiBurst>();
+            burst.raycastTarget = false;
+            foreach (var b in panel.GetComponentsInChildren<Button>(true)) if (b.name != "Close") b.transition = Selectable.Transition.None;
+            page.gameObject.SetActive(false);
         }
 
         // ------------------------------------------------------------------ shop
@@ -1305,6 +1387,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 Img(row.transform, "Icon", icons[i], Middle, -358, 8, 116, 112);
                 Txt(row.transform, "Name", names[i], 52, Middle, 60, 34, 640, 60, Color.white, Left);
                 Txt(row.transform, "Note", notes[i], 30, Middle, 60, -22, 640, 38, Soft, Left);
+                Img(row.transform, "Trophy", "IconMisc/Icon_ImageIcon_Trophy_m", Middle, 178, 34, 60, 50);
+                Txt(row.transform, "Reward", "+" + PlayerRank.WinTrophies(i == 1), 48, Middle, 262, 34, 100, 58, Yellow, Left);
             }
             var arena = Frame(panel.transform, "Arena", Top, 0, -632, 900, 150, Row);
             Img(arena.transform, "Icon", "Icon_ItemIcons/128/Icon_Map", Middle, -358, 0, 108, 108);

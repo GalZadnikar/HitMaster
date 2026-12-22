@@ -66,6 +66,7 @@ namespace DawnOfPlay.HitMaster
         void Awake()
         {
             if (!Application.isEditor && !Debug.isDebugBuild && !inAllBuilds && !TestBuild) { Destroy(gameObject); return; }
+            if (menu == null) menu = FindFirstObjectByType<MetaMenu>(FindObjectsInactive.Include); // the menu was built anew since
             _content = R(Content);
             _open = R("Safe/Open");
             _scroll = T("Panel/Safe/Page/Sheet/View").GetComponent<ScrollRect>();

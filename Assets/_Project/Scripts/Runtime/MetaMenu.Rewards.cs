@@ -235,13 +235,13 @@ namespace DawnOfPlay.HitMaster
             }
             if (_tearing) return;
             if (packOpening != null) { StartCoroutine(Tear()); return; }
-            var got = PlayerProfile.OpenPack(Selected, out int spare);
+            var got = PlayerProfile.OpenPack(Selected, out int coins);
             string body = "";
             for (int i = 0; i < got.Length && i < Champions.Count; i++)
                 if (got[i] > 0)
                     body += Champions.Get(i).displayName.ToUpperInvariant() + "   <color=#6FE3FF>+" + got[i] + " cards</color>" +
                             (PlayerProfile.EnoughCards(i) ? "   <color=#4BE06A>UPGRADE!</color>" : "") + "\n";
-            if (spare > 0) body += "Spare cards   <color=#FFD63A>+" + spare + " coins</color>\n";
+            if (coins > 0) body += "Coins   <color=#FFD63A>+" + coins + "</color>\n";
             bool more = PlayerProfile.Packs > 0;
             Popup("PACK OPENED", body.TrimEnd('\n'), more ? "OPEN NEXT" : "GREAT", more ? (Action)OpenPack : null);
         }
@@ -249,15 +249,15 @@ namespace DawnOfPlay.HitMaster
         bool _tearing;
         RewardOpening _opening;
 
-        /// <summary>Opens a pack in the profile and lists what was in it, the biggest last.</summary>
+        /// <summary>Opens a pack in the profile and lists what was in it: the coins, cards for locked heroes, then the player's own, the biggest last.</summary>
         List<RewardOpening.Drop> Unpack()
         {
-            var got = PlayerProfile.OpenPack(Selected, out int spare);
+            var got = PlayerProfile.OpenPack(Selected, out int coins);
             var drops = new List<RewardOpening.Drop>();
             for (int i = 0; i < got.Length && i < Champions.Count; i++)
                 if (got[i] > 0) drops.Add(RewardOpening.Drop.Cards(i, got[i]));
-            drops.Sort((a, b) => a.quantity.CompareTo(b.quantity));
-            if (spare > 0) drops.Insert(0, new RewardOpening.Drop(packOpening.skin.coins, "Coins", spare));
+            drops.Sort((a, b) => a.locked != b.locked ? (a.locked ? -1 : 1) : a.quantity.CompareTo(b.quantity));
+            if (coins > 0) drops.Insert(0, new RewardOpening.Drop(packOpening.skin.coins, "Coins", coins));
             return drops;
         }
 
@@ -287,7 +287,7 @@ namespace DawnOfPlay.HitMaster
             yield return null;
             StopTearing();
             Refresh();
-            if (PlayerProfile.CanUpgrade(Selected)) Toast(Champions.Get(Selected).displayName + " can be upgraded!");
+            if (PlayerProfile.CanUpgrade(Selected)) Toast(Champions.Get(Selected).displayName + (PlayerProfile.NextIsBoost(Selected) ? " can get a power-up!" : " can be upgraded!"));
         }
 
         void ShowMenu(bool on) => GetComponentInParent<Canvas>(true).rootCanvas.enabled = on;

@@ -28,18 +28,8 @@ namespace DawnOfPlay.HitMaster
     public enum PassRewardKind
     {
         Coins, Gems, Pack, Cards,
-        /// <summary>A hero skin. Counted for now, handed out once there are skins.</summary>
+        /// <summary>A hero skin of the player's choice (see PlayerProfile.SkinTickets).</summary>
         Skin,
-    }
-
-    /// <summary>What a hero gains on the way up. Each one is switched on at a hero level (shown as POWER).</summary>
-    public enum BoostKind { Ulti, QuickHands, LightFeet, Supercharge }
-
-    public struct Boost
-    {
-        public BoostKind kind;
-        public int level;
-        public string name, text;
     }
 
     /// <summary>
@@ -75,6 +65,12 @@ namespace DawnOfPlay.HitMaster
             /// <summary>0 = saved before heroes had to be unlocked.</summary>
             public int version;
             public bool[] heroOwned = new bool[0];
+            /// <summary>Boosts picked per hero (two bits per step, see Loadout).</summary>
+            public int[] heroPicks = new int[0];
+            /// <summary>What is in each hero's three boxes (see BoxBonuses.Code), and how many of the choices the player has looked at.</summary>
+            public int[] heroBoxSet = new int[0], heroBoxSeen = new int[0];
+            /// <summary>Ids of the skins the player has, and the one each hero wears (empty = the default one).</summary>
+            public string[] skins = new string[0], worn = new string[0];
             public bool tutorialDone;
             /// <summary>The word about spikes was shown.</summary>
             public bool trapTip;
@@ -84,15 +80,25 @@ namespace DawnOfPlay.HitMaster
         // ---- tuning
         public const int MaxLevel = 10;
         /// <summary>Hero level at which the ulti button appears.</summary>
-        public const int UltiLevel = 2;
-        /// <summary>Health and damage gained per hero level (share of the level 1 value).</summary>
-        public const float StatPerLevel = 0.02f;
+        public static int UltiLevel => Boosts.Levels[Boosts.UltiStep];
+        /// <summary>
+        /// Health and damage gained per hero level (share of the level 1 value): +45% at the top. Two levels more win about 6 of 10
+        /// duels between equal players; a player who is one league better still wins 6 of 10 with two levels less.
+        /// </summary>
+        public const float StatPerLevel = 0.05f;
         /// <summary>Coins for each step from level 1 to 10, the same for every rarity. (Cards per step depend on it, see Rarities.)</summary>
         static readonly int[] CoinCosts = { 50, 100, 150, 200, 300, 400, 600, 800, 1000 };
         /// <summary>Cards of their first hero a new player starts with: enough for the first upgrade.</summary>
         public const int FirstCards = 5;
         public const int FinishCoins = 30, WinCoins = 15, FinishXp = 40, WinXp = 20;
         public const int PackEvery = 3, PackCards = 10, SpareCardCoins = 10;
+        /// <summary>Every pack also has some coins: usually a few, now and then a pile. About 22 on average.</summary>
+        const int PackCoinsFrom = 10, PackCoinsTo = 28, PackPileFrom = 45, PackPileTo = 60;
+        const float PackPileChance = 0.1f;
+        /// <summary>How likely 0, 1, 2, 3 or 4 of a pack's cards are for heroes that are still locked (percent). Two on average.</summary>
+        static readonly int[] LockedCards = { 10, 25, 30, 25, 10 };
+        /// <summary>A locked hero saves up cards for this level at most, so a new hero has a good start but not a finished one.</summary>
+        public const int SavedLevel = 5;
         public const int BundleCards = 5, BundleCoins = 100, BundlesPerDay = 2, GiftCoins = 25;
         public const int PackGems = 30, CoinPileGems = 40, CoinPile = 500;
         public const int XpPerLevel = 250, PassXpPerTier = 100, PassTiers = 12;
@@ -111,11 +117,15 @@ namespace DawnOfPlay.HitMaster
                     _d = string.IsNullOrEmpty(json) ? new Data { version = SaveVersion } : JsonUtility.FromJson<Data>(json) ?? new Data { version = SaveVersion };
                     if (_d.daily == null) _d.daily = new QuestSheet();
                     if (_d.weekly == null) _d.weekly = new QuestSheet();
+                    if (_d.skins == null) _d.skins = new string[0];
                 }
                 int n = Mathf.Max(1, Champions.Count);
                 if (_d.heroLevel.Length < n) Array.Resize(ref _d.heroLevel, n);
                 if (_d.heroCards.Length < n) Array.Resize(ref _d.heroCards, n);
                 if (_d.heroOwned.Length < n) Array.Resize(ref _d.heroOwned, n);
+                if (_d.heroPicks == null || _d.heroPicks.Length < n) Array.Resize(ref _d.heroPicks, n);
+                if (_d.heroBoxSet == null || _d.heroBoxSet.Length < n) Array.Resize(ref _d.heroBoxSet, n);
+                if (_d.heroBoxSeen == null || _d.heroBoxSeen.Length < n) Array.Resize(ref _d.heroBoxSeen, n);
                 for (int i = 0; i < n; i++) _d.heroLevel[i] = Mathf.Clamp(_d.heroLevel[i], 1, MaxLevel);
                 if (_d.version < SaveVersion && Champions.Count > 0)
                 {
@@ -288,6 +298,33 @@ namespace DawnOfPlay.HitMaster
             return -1;
         }
 
+        /// <summary>Cards a hero that is still locked can take until it has saved enough for SavedLevel.</summary>
+        static int SavingRoom(int hero)
+        {
+            int need = 0;
+            for (int l = 1; l < SavedLevel; l++) need += CardCost(hero, l);
+            return Mathf.Max(0, need - Cards(hero));
+        }
+
+        /// <summary>One of the heroes the player doesn't have yet, common ones more often. -1 when none of them needs more cards.</summary>
+        static int DrawLocked()
+        {
+            int all = 0;
+            for (int i = 0; i < Champions.Count; i++) if (!_d.heroOwned[i] && SavingRoom(i) > 0) all += Rarities.Of(i).weight;
+            if (all == 0) return -1;
+            int roll = UnityEngine.Random.Range(0, all);
+            for (int i = 0; i < Champions.Count; i++)
+                if (!_d.heroOwned[i] && SavingRoom(i) > 0 && (roll -= Rarities.Of(i).weight) < 0) return i;
+            return -1;
+        }
+
+        static int LockedCardsInPack()
+        {
+            int roll = UnityEngine.Random.Range(0, 100);
+            for (int n = 0; n < LockedCards.Length; n++) if ((roll -= LockedCards[n]) < 0) return n;
+            return 0;
+        }
+
         // ---- the tutorial: a new player tries a common hero in it and keeps that hero
         public static bool NeedsTutorial => !D.tutorialDone;
         public static void FinishTutorial(int hero)
@@ -312,26 +349,76 @@ namespace DawnOfPlay.HitMaster
         }
 
         public static float StatScale(int level) => 1f + StatPerLevel * (Mathf.Clamp(level, 1, MaxLevel) - 1);
-        public static bool HasUlti(int hero) => Level(hero) >= UltiLevel;
 
-        // ---- power: one number for how strong a hero is. All heroes start at 100; boosts unlock at a power.
+        // ---- power: one number for how strong a hero is. All heroes start at 100; boost steps open at a power.
         public const int BasePower = 100, PowerPerLevel = 25;
         public static int PowerAt(int level) => BasePower + PowerPerLevel * (Mathf.Clamp(level, 1, MaxLevel) - 1);
         public static int Power(int hero) => PowerAt(Level(hero));
 
-        public const float QuickHandsReload = 0.9f, LightFeetSpeed = 1.06f, SuperchargeNeed = 0.8f;
-        public static readonly Boost[] Boosts =
+        // ---- boosts: what they are is in Boosts.cs, here is what the player picked
+        public static Loadout LoadoutOf(int hero)
         {
-            new Boost { kind = BoostKind.Ulti, level = UltiLevel, name = "ULTI", text = "Land hits to charge it, then throw one huge shot." },
-            new Boost { kind = BoostKind.QuickHands, level = 4, name = "QUICK HANDS", text = "Ammo reloads 10% faster." },
-            new Boost { kind = BoostKind.LightFeet, level = 6, name = "LIGHT FEET", text = "Runs 6% faster." },
-            new Boost { kind = BoostKind.Supercharge, level = 8, name = "SUPERCHARGE", text = "The ulti needs 20% less damage to charge." },
-        };
-        public static bool HasBoost(int level, BoostKind kind)
+            bool known = hero >= 0 && hero < D.heroPicks.Length;
+            return new Loadout { level = Level(hero), picks = known ? _d.heroPicks[hero] : 0, boxes = known ? _d.heroBoxSet[hero] : 0 };
+        }
+        public static bool StepOpen(int hero, int step) => Level(hero) >= Boosts.Levels[step];
+
+        /// <summary>Picks an option (1 or 2) on a step that is open. It can be changed at any time, for free.</summary>
+        public static bool PickBoost(int hero, int step, int option)
         {
-            foreach (var b in Boosts) if (b.kind == kind) return level >= b.level;
+            if (!Owned(hero) || !StepOpen(hero, step) || Boosts.Single(Champions.Get(hero), step)) return false;
+            _d.heroPicks[hero] = (_d.heroPicks[hero] & ~(3 << (step * 2))) | (Mathf.Clamp(option, 1, 2) << (step * 2));
+            Save();
+            return true;
+        }
+
+        /// <summary>The first open step of this hero where nothing is picked yet, or -1.</summary>
+        public static int StepToPick(int hero)
+        {
+            if (!Owned(hero)) return -1;
+            var with = LoadoutOf(hero);
+            var def = Champions.Get(hero);
+            for (int step = 0; step < Boosts.Steps; step++) if (StepOpen(hero, step) && Boosts.Chosen(def, with, step) == 0) return step;
+            return -1;
+        }
+        public static bool AnyPick()
+        {
+            for (int i = 0; i < Champions.Count; i++) if (StepToPick(i) >= 0) return true;
             return false;
         }
+
+        /// <summary>The next upgrade of this hero opens a boost step, whether the player can pay for it yet or not.</summary>
+        public static bool NextIsBoost(int hero) => Owned(hero) && Level(hero) < MaxLevel && Boosts.StepAt(Level(hero) + 1) >= 0;
+        /// <summary>A power-up is one tap away: the next upgrade brings one and can be paid, or one is open and nothing is picked yet.</summary>
+        public static bool BoostWaits(int hero) => (NextIsBoost(hero) && CanUpgrade(hero)) || StepToPick(hero) >= 0;
+        public static bool AnyBoostWaits()
+        {
+            for (int i = 0; i < Champions.Count; i++) if (BoostWaits(i)) return true;
+            return false;
+        }
+
+        // ---- the bonus boxes: what may be in them is in BoxBonuses.cs, here is what the player picked
+        /// <summary>Sets up the hero's three boxes. It can be changed at any time, for free.</summary>
+        public static bool PickBoxes(int hero, int[] choices)
+        {
+            var with = LoadoutOf(hero);
+            int code = BoxBonuses.Code(choices[0], choices[1], choices[2]);
+            if (!Owned(hero) || code == 0) return false;
+            foreach (int choice in choices) if (!BoxBonuses.IsOpen(choice, with)) return false;
+            _d.heroBoxSet[hero] = code;
+            Save();
+            return true;
+        }
+
+        /// <summary>A bonus was opened for this hero's boxes and the player has not looked at it yet.</summary>
+        public static bool BoxNews(int hero) => Owned(hero) && BoxBonuses.Open(Champions.Get(hero), LoadoutOf(hero)) > Mathf.Max(BoxBonuses.AtStart, _d.heroBoxSeen[hero]);
+        public static void BoxLookedAt(int hero)
+        {
+            if (!BoxNews(hero)) return;
+            _d.heroBoxSeen[hero] = BoxBonuses.Open(Champions.Get(hero), LoadoutOf(hero));
+            Save();
+        }
+
         public static bool EnoughCards(int hero) => Owned(hero) && Level(hero) < MaxLevel && Cards(hero) >= CardCost(hero, Level(hero));
         public static bool CanUpgrade(int hero) => EnoughCards(hero) && Coins >= CoinCost(Level(hero));
         public static bool AnyUpgrade()
@@ -410,27 +497,32 @@ namespace DawnOfPlay.HitMaster
         }
 
         /// <summary>
-        /// Opens one pack. How many cards the chosen hero gets depends on its rarity; the rest goes to the player's other
-        /// heroes, the common ones more often. Heroes that are still locked get none. Returns cards per hero.
+        /// Opens one pack. How many cards the chosen hero gets depends on its rarity. A few of the others are for heroes that
+        /// are still locked (none to four, by chance): they wait there until the hero is unlocked. The rest goes to the
+        /// player's other heroes, the common ones more often. 'coins' = the coins in the pack, and those for spare cards.
+        /// Returns cards per hero.
         /// </summary>
-        public static int[] OpenPack(int focus, out int spareCoins)
+        public static int[] OpenPack(int focus, out int coins)
         {
-            spareCoins = 0;
+            coins = 0;
             int n = Mathf.Max(1, Champions.Count);
             var got = new int[n];
             if (D.packs <= 0) return got;
             _d.packs--;
             focus = Owned(focus) ? focus : FirstOwned;
+            coins = UnityEngine.Random.value < PackPileChance ? UnityEngine.Random.Range(PackPileFrom, PackPileTo + 1) : UnityEngine.Random.Range(PackCoinsFrom, PackCoinsTo + 1);
             int own = Rarities.Of(focus).packCards;
-            got[focus] += AddCards(focus, own, ref spareCoins);
+            got[focus] += AddCards(focus, own, ref coins);
+            int locked = Mathf.Min(LockedCardsInPack(), PackCards - own);
             for (int i = own; i < PackCards; i++)
             {
-                int hero = DrawHero(focus, true);
+                int hero = i < own + locked ? DrawLocked() : -1;
+                if (hero < 0) hero = DrawHero(focus, true);
                 if (hero < 0) hero = DrawHero(focus, false);
                 if (hero < 0) hero = focus; // the only hero there is
-                got[hero] += AddCards(hero, 1, ref spareCoins);
+                got[hero] += AddCards(hero, 1, ref coins);
             }
-            _d.coins += spareCoins;
+            _d.coins += coins;
             Save();
             return got;
         }

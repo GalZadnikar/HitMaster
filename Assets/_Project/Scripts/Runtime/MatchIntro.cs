@@ -36,7 +36,7 @@ namespace DawnOfPlay.HitMaster
 
         public Test test = Test.OnlyC;
         [Tooltip("Version C: seconds to find a good place before attacks are allowed. The same on every phone.")]
-        [Range(3, 5)] public int moveTime = 4;
+        [Range(2, 5)] public int moveTime = 3;
         public MatchManager match;
         public NetSession net;
         public StageSelector stages;
@@ -231,10 +231,10 @@ namespace DawnOfPlay.HitMaster
             else
             {
                 var court = match.Teams ? match.court : null;
-                Add(PlayerProfile.Name, 0, match.player.ChampionIndex, true, false, true, match.player, PlayerProfile.Flag, match.RankBefore);
-                if (court) Add("", 1, court.ally.ChampionIndex, false, true, true, court.ally);
-                Add("", 2, match.enemy.ChampionIndex, false, true, false, match.enemy);
-                if (court) Add("", 3, court.rival.ChampionIndex, false, true, false, court.rival);
+                Add(PlayerProfile.Name, 0, match.player.Look, true, false, true, match.player, PlayerProfile.Flag, match.RankBefore);
+                if (court) Add("", 1, court.ally.Look, false, true, true, court.ally);
+                Add("", 2, match.enemy.Look, false, true, false, match.enemy);
+                if (court) Add("", 3, court.rival.Look, false, true, false, court.rival);
             }
             // you first in your own team
             _players.Sort((a, b) => a.myTeam != b.myTeam ? (a.myTeam ? -1 : 1) : a.you != b.you ? (a.you ? -1 : 1) : a.seat.CompareTo(b.seat));
@@ -244,9 +244,10 @@ namespace DawnOfPlay.HitMaster
                 var p = _players[i];
                 if (p.bot)
                 {
-                    // bots play at about the player's rank (see EnemyAI.SetDifficulty), so that's what they show
+                    // bots play at about the player's rank (see MatchManager.InviteBots), so that's what they show
                     p.name = BotNames[(name + i) % BotNames.Length];
-                    p.trophies = Mathf.Max(0, match.RankBefore + Random.Range(-4, 5) * 10);
+                    p.trophies = match.Ranked && p.fighter != null && p.fighter.TryGetComponent<EnemyAI>(out var bot) ? bot.trophies
+                        : Mathf.Max(0, match.RankBefore + Random.Range(-4, 5) * 10);
                 }
                 p.speed = p.you ? Random.Range(1.25f, 1.6f) : Random.Range(1.02f, 1.6f);
                 if (p.fighter != null && p.fighter.visual != null) p.rest = p.fighter.visual.localPosition;
@@ -349,7 +350,7 @@ namespace DawnOfPlay.HitMaster
 
         void Dress(Player p, bool small)
         {
-            var def = Champions.Get(p.champion);
+            var def = Skins.Dress(p.champion);
             var card = p.card;
             card.GetComponent<Image>().sprite = p.myTeam ? allyCard : enemyCard;
             HeroBackdrop.On(card.Find("Art/Rays"), p.champion);
@@ -382,11 +383,15 @@ namespace DawnOfPlay.HitMaster
                 p.landed = false;
                 p.tag = Copy("Drop/Tag", layer);
                 Set(p.tag, "Name", p.you ? "YOU" : Short(p.name, 14));
+                var badge = p.tag.Find("Badge") as RectTransform;
+                if (badge != null) badge.GetComponent<Image>().sprite = PlayerRank.Icon(PlayerRank.LeagueIndex(p.trophies));
                 if (!bars)
                 {
                     p.tag.Find("Load").gameObject.SetActive(false);
-                    p.tag.sizeDelta = new Vector2(p.tag.sizeDelta.x * 0.86f, 58f);
-                    ((RectTransform)p.tag.Find("Name")).anchoredPosition = new Vector2(0f, 1f);
+                    p.tag.sizeDelta = new Vector2(p.tag.sizeDelta.x, 62f);
+                    var name = (RectTransform)p.tag.Find("Name");
+                    name.anchoredPosition = new Vector2(name.anchoredPosition.x, 1f);
+                    if (badge != null) badge.anchoredPosition = new Vector2(badge.anchoredPosition.x, 2f);
                     p.tag.localScale = Vector3.zero;
                 }
                 p.tag.GetComponent<UiShape>().color = p.myTeam ? new Color(0.16f, 0.45f, 1f) : new Color(0.95f, 0.27f, 0.3f);
@@ -450,7 +455,7 @@ namespace DawnOfPlay.HitMaster
         {
             var above = p.fighter.transform.position + Vector3.up * (p.landed ? 3.4f : 0.9f);
             if (!UiUtil.WorldToOverlay(_view, layer, above, out var at)) return;
-            float edge = layer.rect.width * 0.5f - 146f;
+            float edge = layer.rect.width * 0.5f - 176f; // half the plate and the rank that stands out at its side
             at.x = Mathf.Clamp(at.x, -edge, edge);
             p.tag.anchoredPosition = now ? at : Vector2.Lerp(p.tag.anchoredPosition, at, 1f - Mathf.Exp(-16f * Time.unscaledDeltaTime));
         }

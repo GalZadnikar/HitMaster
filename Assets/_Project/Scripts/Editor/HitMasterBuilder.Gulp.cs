@@ -45,8 +45,9 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 displayName = LegendName, tagline = "Black hole that drags you in",
                 description = "Throw the orb, then tap fire again: it opens into a black hole that drags the enemy to its middle and snaps shut. Get them out of position, or onto a trap.",
                 kind = ShotKind.Void,
-                damage = 12f, projectileSpeed = 10.5f, range = 14f, windup = 0.16f, maxAmmo = 2, reloadTime = 2.2f, fireInterval = 0.35f,
-                childDamage = 10f, childSpeed = 13f, childRange = 14f,
+                health = 105f, moveSpeed = 3.9f,
+                damage = 24f, projectileSpeed = 12.5f, range = 14f, windup = 0.16f, maxAmmo = 2, reloadTime = 2.2f, fireInterval = 0.35f,
+                childDamage = 24f, childSpeed = 13f, childRange = 14f,
                 bonuses = new[] { BonusType.RapidFire, BonusType.Heal, BonusType.Speed, BonusType.Damage, BonusType.Special },
                 specialLabel = "FEAST", specialAnnouncement = "FEAST!",
             };

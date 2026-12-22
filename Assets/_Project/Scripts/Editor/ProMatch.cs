@@ -28,6 +28,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             BuildBanner(match);
             var chat = Object.FindFirstObjectByType<EmoteChatView>(FindObjectsInactive.Include);
             if (chat) BuildChat(chat);
+            BuildFly(match);
             EditorUtility.SetDirty(match);
             EditorSceneManager.MarkSceneDirty(scene);
         }
@@ -62,7 +63,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var art = Img(card, "Art", "Frame/PanelFrame01_Round_Bg", anchor, x, y, w, h);
             art.gameObject.AddComponent<Mask>().showMaskGraphic = false;
             Rays(art.transform, "Rays", HeroBackdrop.ColorOf(0));
-            Img(art.transform, "Face", null, Bottom, 0, face * .5f, face, face).preserveAspect = true;
+            // wider than the window, so the sides of the picture never show; heads at the top edge
+            Img(art.transform, "Face", null, Top, 0, face * -.43f, face, face).preserveAspect = true;
             return art.transform;
         }
 
@@ -91,7 +93,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             {
                 bool mine = name[0] == 'M';
                 var card = Img(page, name, mine ? "Button/Button01_225_Blue" : "Button/Button01_225_Red", Top, 0, -462, 392, 400);
-                HeroWindow(card.transform, Top, 0, -148, 364, 272, 300);
+                HeroWindow(card.transform, Top, 0, -148, 364, 272, 374);
                 Txt(card.transform, "Name", "HERO", 48, Bottom, 0, 84, 370, 56);
                 Txt(card.transform, "Who", "YOU", 32, Bottom, 0, 44, 370, 40, Yellow);
                 Img(card.transform, "Crown", "Icon_ItemIcons/128/Icon_Crown", Top, 0, 16, 104, 104);
@@ -102,49 +104,75 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Txt(score.transform, "Theirs", "1", 82, Middle, 46, 2, 80, 96, Hex("ff8a78"));
 
             // ---- rank: what this match gave or took, right under the result
-            var rank = Plate(page, "Rank", Top, 0, -786, 1032, 196, Hex("27429f"), Hex("142566"), 0, 0, 8, 8, 6);
+            var rank = Plate(page, "Rank", Top, 0, -780, 1032, 190, Hex("27429f"), Hex("142566"), 0, 0, 8, 8, 6);
             var ranked = Stretch(rank.transform, "Ranked");
             Img(ranked, "Badge", null, Middle, -408, 4, 240, 240).preserveAspect = true;
-            Txt(ranked, "Name", "BRONZE", 50, Middle, -140, 48, 280, 60, Color.white, Left);
-            Img(ranked, "Cup", "IconMisc/Icon_ImageIcon_Trophy_m", Middle, 60, 48, 70, 60);
-            Txt(ranked, "Trophies", "0", 60, Middle, 190, 48, 180, 72, Yellow, Left);
-            var bar = Bar(ranked, "Bar", Middle, -26, -40, 510, 58, "Slider/Slider_Level01_Fill_Yellow", .4f);
+            Txt(ranked, "Name", "BRONZE", 50, Middle, -140, 46, 280, 60, Color.white, Left);
+            Img(ranked, "Cup", "IconMisc/Icon_ImageIcon_Trophy_m", Middle, 60, 46, 70, 60);
+            Txt(ranked, "Trophies", "0", 60, Middle, 190, 46, 180, 72, Yellow, Left);
+            var bar = Bar(ranked, "Bar", Middle, -26, -42, 510, 58, "Slider/Slider_Level01_Fill_Yellow", .4f);
             Txt(bar, "Count", "30 / 50", 34, Middle, -14, 1, 440, 44);
-            var reward = Img(ranked, "Reward", "Frame/BasicFrame_Round20", Middle, 240, -40, 100, 92, Hex("0a1440"));
-            Img(reward.transform, "Icon", "UI_Etc/ResourceBar_Icon_Coin", Middle, 0, 10, 58, 58).preserveAspect = true;
-            Txt(reward.transform, "Amount", "50", 26, Middle, 0, -29, 96, 32);
-            Txt(ranked, "Delta", "+30", 104, Middle, 402, 14, 220, 120);
-            var got = Img(ranked, "Got", "Button/Button01_175_Green", Middle, 240, -98, 230, 52);
+            var reward = Img(ranked, "Reward", "Frame/BasicFrame_Round20", Middle, 240, -38, 100, 94, Hex("0a1440"));
+            var gold = Img(reward.transform, "Gold", "Frame/CardFrame07_Focus", Middle, 0, 0, 130, 124);
+            gold.type = Image.Type.Sliced;
+            gold.preserveAspect = false;
+            Img(reward.transform, "Icon", "UI_Etc/ResourceBar_Icon_Coin", Middle, 0, 11, 60, 60).preserveAspect = true;
+            Txt(reward.transform, "Amount", "50", 28, Middle, 0, -29, 96, 34);
+            Txt(ranked, "Delta", "+30", 104, Middle, 402, 8, 220, 120);
+            // hangs off the lower edge, clear of the reward's amount
+            var got = Img(ranked, "Got", "Button/Button01_175_Green", Middle, 240, -116, 236, 50);
             Txt(got.transform, "Label", "NEW REWARD!", 30, Middle, 0, 3, 220, 38);
             Txt(rank.transform, "Friendly", "FRIENDLY MATCH: NO RANK POINTS", 40, Middle, 0, 0, 960, 50, Soft);
 
-            // ---- the match in numbers
-            var stats = Frame(page, "Stats", Top, 0, -1150, 1032, 460, Navy);
+            // ---- the money: the biggest thing on the page once it is its turn
+            var money = Img(page, "Money", "Button/Button01_225_Yellow", Top, 0, -1076, 1032, 330);
+            money.type = Image.Type.Sliced;
+            money.preserveAspect = false;
+            var window = Img(money.transform, "Window", "Frame/PanelFrame01_Round_Bg", Middle, 0, 7, 1004, 296);
+            window.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+            Rays(window.transform, "Rays", Hex("ff9a1f"));
+            Img(money.transform, "Glow", "Popup/Common_Popup_Glow", Middle, -300, 6, 560, 420, new Color(1, .96f, .6f, .75f)).preserveAspect = false;
+            Img(money.transform, "Pile", "Icon_ShopItems/ShopItem_Coin_3", Middle, -330, 14, 300, 250).preserveAspect = true;
+            Txt(money.transform, "Amount", "+70", 190, Middle, 20, 40, 460, 210);
+            var purse = Plate(money.transform, "Purse", Middle, 20, -98, 330, 66, Hex("5a2a05"), Hex("3d1a02"), 8, 8, 0, 0, 4);
+            Img(purse.transform, "Icon", "UI_Etc/ResourceBar_Icon_Coin", Middle, -118, 1, 66, 70).preserveAspect = true;
+            Txt(purse.transform, "Total", "0", 44, Middle, 26, 1, 220, 56, Yellow);
+            string[] keys = { "Xp", "Pack" };
+            string[] pictures = { "Icon_ItemIcons/128/Icon_Star", "IconMisc/Icon_ChestIcon_Blue02_m" };
+            for (int i = 0; i < 2; i++)
+            {
+                var cell = Frame(money.transform, keys[i], Middle, 374, i == 0 ? 78 : -62, 232, 128, Hex("5a2a05e0"));
+                Img(cell.transform, "Icon", pictures[i], Middle, -62, 0, 96, 96).preserveAspect = true;
+                Txt(cell.transform, "Count", "+20", 46, Middle, 44, i == 0 ? 0 : 10, 140, 58);
+                if (i == 1) Txt(cell.transform, "Note", "PACK", 25, Middle, 44, -30, 140, 34, Soft);
+            }
+            rank.rectTransform.SetAsLastSibling(); // its "new reward" tag hangs over the money
+            // goals and daily wins this match finished, one plate each
+            var bonus = Box(page, "Bonus", Top, 0, -1296, 1032, 96);
+            for (int i = 0; i < 4; i++)
+            {
+                var line = Plate(bonus, "B" + i, Middle, 0, 0, 330, 90, Hex("33b765"), Hex("1b8a4b"), 0, 0, 8, 8, 5);
+                Txt(line.transform, "Name", "DAILY GOAL", 27, Middle, 34, 21, 240, 34);
+                Txt(line.transform, "Amount", "+40", 42, Middle, 34, -16, 240, 50, Yellow);
+                Img(line.transform, "Icon", "UI_Etc/ResourceBar_Icon_Coin", Middle, -116, 0, 78, 78).preserveAspect = true;
+            }
+
+            // ---- the match in numbers: small, last
+            var stats = Box(page, "Stats", Top, 0, -1466, 1032, 216);
             string[] rows = { "DAMAGE", "HITS", "ACCURACY", "BOOSTERS", "DENIED", "TRAPS HIT" };
             string[] icons = { "Icon_Sword", "Icon_Target", "Icon_Star", "Icon_Booster", "Icon_Shield", "Icon_Energy_Yellow" };
             for (int i = 0; i < rows.Length; i++)
             {
-                var row = Frame(stats.transform, "R" + i, Top, 0, -46 - i * 74, 1000, 67, i % 2 == 0 ? Row : Hex("0f1d4af0"));
-                Txt(row.transform, "Mine", "0", 44, Middle, -400, 0, 180, 54);
-                Img(row.transform, "Icon", "Icon_ItemIcons/128/" + icons[i], Middle, -150, 0, 54, 54);
-                Txt(row.transform, "Key", rows[i], 32, Middle, 30, 0, 280, 42, Soft);
-                Txt(row.transform, "Theirs", "0", 44, Middle, 400, 0, 180, 54);
+                var cell = Frame(stats, "R" + i, Middle, (i % 3 - 1) * 348, i < 3 ? 55 : -55, 336, 102, Navy);
+                Img(cell.transform, "Icon", "Icon_ItemIcons/128/" + icons[i], Middle, -126, 0, 62, 62);
+                Txt(cell.transform, "Key", rows[i], 25, Middle, 36, 26, 230, 34, Soft);
+                Txt(cell.transform, "Mine", "0", 40, Middle, -20, -16, 104, 50, Sky, TextAlignmentOptions.Right);
+                Txt(cell.transform, "Dash", ":", 34, Middle, 44, -14, 20, 44, Soft);
+                Txt(cell.transform, "Theirs", "0", 40, Middle, 108, -16, 104, 50, Hex("ff8a78"), Left);
             }
-
-            // ---- earned
-            var earned = Box(page, "Earned", Top, 0, -1452, 1032, 108);
-            string[] keys = { "Coins", "Xp", "Pack" };
-            string[] pictures = { "UI_Etc/ResourceBar_Icon_Coin", "Icon_ItemIcons/128/Icon_Star", "IconMisc/Icon_ChestIcon_Blue02_m" };
-            for (int i = 0; i < 3; i++)
-            {
-                var cell = Frame(earned, keys[i], Middle, (i - 1) * 348, 0, 336, 108, Navy);
-                Img(cell.transform, "Icon", pictures[i], Middle, -92, 0, 80, 80).preserveAspect = true;
-                Txt(cell.transform, "Count", "+20", 48, Middle, 52, 0, 200, 58, Color.white);
-            }
-            var goals = Txt(page, "Goals", "", 32, Top, 0, -1550, 1000, 80, Yellow);
-            goals.textWrappingMode = TextWrappingModes.Normal;
 
             Streak(page, Top, 440, -146, 158);
+            Txt(page, "Hurry", "TAP TO SKIP", 34, Bottom, 0, 120, 600, 46, Soft);
 
             // ---- the same two places as INVITE and PLAY on the home screen
             var menu = Img(page, "Menu", "Button/Button01_175_Blue", Bottom, -342, 138, 348, 190);
@@ -155,6 +183,10 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var repeat = Press(again);
             Txt(again.transform, "Label", "PLAY AGAIN", 88, Middle, 0, 9, 640, 110);
             Shine(again.transform, "Button/Button01_225_Yellow", 13, .6f);
+            // over everything while the rewards come in: a tap jumps to the end
+            var skip = Stretch(panel, "Skip").gameObject.AddComponent<Image>();
+            skip.color = new Color(0, 0, 0, 0);
+            skip.gameObject.AddComponent<Button>().transition = Selectable.Transition.None;
             // ---- a new league: a moment of its own, over everything
             var promo = Stretch(panel, "Promo");
             Rays(promo, "Rays", Hex("33509c")).raycastTarget = true;
@@ -234,7 +266,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
             var card = Img(content, "Card", "Button/Button_Square06_Navy", Middle, 0, 0, 330, 348);
             Press(card);
-            HeroWindow(card.transform, Top, 0, -138, 312, 260, 300);
+            HeroWindow(card.transform, Top, 0, -138, 312, 260, 322);
             Txt(card.transform, "Name", "HERO", 42, Bottom, 0, 44, 310, 50);
             PowerPill(card.transform, TopLeft, 78, -36, 126, 44, 32);
             var selected = Img(card.transform, "Selected", "Frame/CardFrame07_Focus", Middle, 0, 4, 366, 378);
@@ -393,7 +425,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var canvas = match.victory.transform.parent;
             Clear(canvas, "MatchIntro");
             var root = Stretch(canvas, "MatchIntro");
-            root.SetSiblingIndex(match.controlsRoot.transform.GetSiblingIndex() + 1);
+            root.SetAsLastSibling(); // it closes over the menu and the result too
             var intro = root.gameObject.AddComponent<MatchIntro>();
             intro.match = match;
             intro.net = Object.FindFirstObjectByType<NetSession>(FindObjectsInactive.Include);
@@ -415,7 +447,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             cam.SetActive(false);
             intro.introCamera = cam;
 
-            // ---- A: versus cards
+            // ---- A and C: versus cards
             var cards = Stretch(root, "Cards");
             foreach (bool mine in new[] { false, true })
             {
@@ -425,7 +457,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 half.offsetMin = half.offsetMax = Vector2.zero;
                 Rays(half, "Back", mine ? Hex("1f6bff") : Hex("e8323f")).raycastTarget = true;
                 // the row sits in the middle of what is left of the half beside the picture
-                Box(half, "Row", Middle, 0, mine ? -100 : 100, 1040, 560);
+                Box(half, "Row", Middle, 0, mine ? -100 : 100, 1040, 620);
             }
             var stageBand = Box(cards, "Stage", Middle, 0, 0, 1120, 400);
             var window = Img(stageBand, "Window", "Frame/BasicFrame_Square", Middle, 0, 0, 1120, 384, Hex("0a0f26"));
@@ -441,11 +473,11 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var versus = Txt(cards, "Vs", "VS", 210, Middle, 0, 26, 500, 240, Yellow);
             versus.rectTransform.localEulerAngles = new Vector3(0, 0, 5);
 
-            var card = Img(cards, "Card", "Button/Button01_225_Blue", Middle, 0, 0, 440, 560);
+            var card = Img(cards, "Card", "Button/Button01_225_Blue", Middle, 0, 0, 440, 620);
             var art = Img(card.transform, "Art", "Frame/PanelFrame01_Round_Bg", Middle, 0, 0, 0, 0);
             art.rectTransform.anchorMin = Vector2.zero;
             art.rectTransform.anchorMax = Vector2.one;
-            art.rectTransform.offsetMin = new Vector2(16, 190);
+            art.rectTransform.offsetMin = new Vector2(16, 268);
             art.rectTransform.offsetMax = new Vector2(-16, -16);
             art.gameObject.AddComponent<Mask>().showMaskGraphic = false;
             Rays(art.transform, "Rays", HeroBackdrop.ColorOf(0));
@@ -454,20 +486,28 @@ namespace DawnOfPlay.HitMaster.EditorTools
             face.rectTransform.anchorMin = new Vector2(-.04f, 0);
             face.rectTransform.anchorMax = new Vector2(1.04f, 1.06f);
             face.rectTransform.offsetMin = face.rectTransform.offsetMax = Vector2.zero;
-            Wide(Txt(card.transform, "Name", "PLAYER", 50, Bottom, 0, 156, 0, 58), 14, 24);
-            Wide(Txt(card.transform, "Hero", "HERO", 34, Bottom, 0, 112, 0, 42, Yellow), 14, 20);
-            var load = Bar(card.transform, "Load", Bottom, 0, 58, 0, 52, "Slider/Slider_Level01_Fill_White", 0f);
+            Wide(Txt(card.transform, "Name", "PLAYER", 50, Bottom, 0, 234, 0, 58), 14, 24);
+            Wide(Txt(card.transform, "Hero", "HERO", 32, Bottom, 0, 193, 0, 40, Yellow), 14, 20);
+            // rank and power side by side: what you are up against
+            var info = Box(card.transform, "Info", Bottom, 0, 128, 392, 84);
+            var level = Frame(info, "Rank", Middle, -99, 0, 194, 80, Hex("0a1440d8"));
+            Img(level.transform, "Badge", null, Middle, -54, 2, 100, 100).preserveAspect = true;
+            Txt(level.transform, "Number", "0", 42, Middle, 40, 0, 104, 54, Yellow);
+            var power = Frame(info, "Power", Middle, 99, 0, 194, 80, Hex("2b1a5ce6"));
+            Img(power.transform, "Icon", "Icon_ItemIcons/128/Icon_Energy_Yellow", Middle, -56, 0, 72, 72);
+            Txt(power.transform, "Number", "100", 42, Middle, 34, 0, 110, 54);
+            var load = Bar(card.transform, "Load", Bottom, 0, 50, 0, 50, "Slider/Slider_Level01_Fill_White", 0f);
             load.anchorMin = new Vector2(0, 0);
             load.anchorMax = new Vector2(1, 0);
-            load.sizeDelta = new Vector2(-40, 52);
+            load.sizeDelta = new Vector2(-40, 50);
             Txt(load, "Count", "0%", 34, Middle, 0, 1, 260, 44);
             var bot = Plate(card.transform, "Bot", TopRight, -62, -36, 84, 42, Hex("0a0f26"), Hex("0a0f26"), 6, 0, 0, 6, 0);
             Txt(bot.transform, "Label", "BOT", 26, Middle, 0, 0, 80, 34, Soft);
-            PowerPill(card.transform, TopLeft, 84, -38, 126, 46, 34);
+            FlagImg(card.transform, "Flag", TopLeft, 64, -52, 88, 66);
             card.gameObject.SetActive(false);
             cards.gameObject.SetActive(false);
 
-            // ---- B: heroes drop in
+            // ---- B and C: heroes drop in
             var curtain = Stretch(root, "Curtain").gameObject.AddComponent<Image>();
             curtain.color = Hex("0d1752");
             var drop = Stretch(root, "Drop");
@@ -488,8 +528,47 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var count = Txt(root, "Count", "3", 210, Middle, 0, 180, 600, 460, Color.white);
             count.fontSize = 420;
             count.gameObject.SetActive(false);
+
+            // ---- C: the clock in the gap between the islands, and padlocks on the attack buttons
+            var ready = Box(root, "Ready", Middle, 0, 214, 700, 300);
+            var face2 = Box(ready, "Clock", Middle, 0, 30, 190, 190);
+            Img(face2, "Back", "Frame/BasicFrame_Circle77", Middle, 0, 0, 190, 190, Hex("0a0f26"));
+            var ring = Img(face2, "Ring", "Frame/BasicFrame_Circle77", Middle, 0, 0, 172, 172, Yellow);
+            ring.type = Image.Type.Filled;
+            ring.fillMethod = Image.FillMethod.Radial360;
+            ring.fillOrigin = (int)Image.Origin360.Top;
+            ring.fillClockwise = false;
+            Img(face2, "Core", "Frame/BasicFrame_Circle77", Middle, 0, 0, 140, 140, Hex("1b3dba"));
+            Txt(face2, "Number", "4", 110, Middle, 0, 3, 150, 130);
+            var hint = Plate(ready, "Hint", Middle, 0, -98, 470, 60, Hex("0e1b45"), Hex("0a1233"), 0, 0, 14, 14, 5);
+            Txt(hint.transform, "Label", "GET IN POSITION!", 42, Middle, 0, 1, 450, 52, Yellow);
+            ready.gameObject.SetActive(false);
+            var locks = new System.Collections.Generic.List<GameObject>();
+            foreach (string stick in new[] { "AimStick", "UltiStick" })
+            {
+                var at = match.controlsRoot.transform.Find(stick);
+                if (!at) continue;
+                Clear(at, "Lock");
+                float size = stick == "AimStick" ? 104 : 72;
+                var padlock = Img(at, "Lock", "IconMisc/Icon_ImageIcon_Lock01_s", Middle, 0, 0, size * .76f, size);
+                padlock.preserveAspect = true;
+                padlock.gameObject.SetActive(false);
+                locks.Add(padlock.gameObject);
+            }
+            intro.locks = locks.ToArray();
             match.intro = intro;
             EditorUtility.SetDirty(intro);
+        }
+
+        /// <summary>The layer rewards fly in, over all screens.</summary>
+        static void BuildFly(MatchManager match)
+        {
+            var canvas = match.victory.transform.parent;
+            Clear(canvas, "RewardFly");
+            var layer = Stretch(canvas, "RewardFly");
+            layer.SetAsLastSibling();
+            layer.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
+            layer.gameObject.AddComponent<RewardFly>().flash = Spr("Frame/BasicFrame_Round20");
         }
 
         /// <summary>A line of text as wide as its parent that gets smaller when it doesn't fit.</summary>

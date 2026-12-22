@@ -83,7 +83,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>One player of the party on the main screen.</summary>
         public struct PartyMember
         {
-            public string name;
+            public string name, flag;
             public int champion;
             public bool host, you;
         }
@@ -91,8 +91,8 @@ namespace DawnOfPlay.HitMaster
         /// <summary>One fighter of the running match, for the screens before and after it.</summary>
         public struct SeatInfo
         {
-            public string name;
-            public int champion;
+            public string name, flag;
+            public int champion, trophies, level;
             public bool bot, you, myTeam;
             /// <summary>This phone's fighter for the seat.</summary>
             public Fighter fighter;
@@ -107,7 +107,10 @@ namespace DawnOfPlay.HitMaster
             /// <summary>Network id of the phone that plays it (the host plays the bots).</summary>
             public ulong owner;
             public int champion;
-            public string name = "";
+            public string name = "", flag = "";
+            /// <summary>Rank points and the hero's level, to show on the loading screen (friendly matches are even anyway).</summary>
+            public int trophies;
+            public byte level = 1;
             /// <summary>This phone's fighter for the seat.</summary>
             public Fighter fighter;
         }
@@ -117,8 +120,9 @@ namespace DawnOfPlay.HitMaster
         {
             public ulong id;
             public bool ready;
-            public int champion;
-            public string name = "";
+            public int champion, trophies;
+            public byte level = 1;
+            public string name = "", flag = "";
         }
 
         [Header("Scene")]
@@ -159,7 +163,7 @@ namespace DawnOfPlay.HitMaster
         public IReadOnlyList<string> LobbyNames => IsHost ? HostLobbyNames() : _lobbyNames;
         /// <summary>Host: START can be pressed (2v2, at least one friend in the waiting room).</summary>
         public bool CanStart => IsHost && Teams && InLobby && LobbyCount >= 2;
-        public static string LocalName => DeviceName();
+        public static string LocalName => MyName();
 
         /// <summary>The first match starts (all phones).</summary>
         public event Action MatchBegan;
@@ -208,9 +212,9 @@ namespace DawnOfPlay.HitMaster
         void FillHostParty()
         {
             _party.Clear();
-            _party.Add(new PartyMember { name = DeviceName(), champion = Champions.Selected, host = true, you = true });
+            _party.Add(new PartyMember { name = MyName(), flag = PlayerProfile.Flag, champion = Champions.Selected, host = true, you = true });
             foreach (var p in _peers)
-                if (p.ready) _party.Add(new PartyMember { name = p.name, champion = p.champion });
+                if (p.ready) _party.Add(new PartyMember { name = p.name, flag = p.flag, champion = p.champion });
         }
 
         /// <summary>Host: duel or crew battle, shown to everyone in the party.</summary>
@@ -227,6 +231,7 @@ namespace DawnOfPlay.HitMaster
             if (IsHost) { BroadcastLobby(); return; }
             var w = Begin(Op.Hero);
             w.WriteValueSafe((byte)Champions.Selected);
+            w.WriteValueSafe((byte)PlayerProfile.Level(Champions.Selected));
             SendAll(w);
         }
 
@@ -269,7 +274,7 @@ namespace DawnOfPlay.HitMaster
         {
             var list = new List<SeatInfo>();
             for (int i = 0; i < _seats.Length; i++)
-                list.Add(new SeatInfo { name = _seats[i].name, champion = _seats[i].champion, bot = _seats[i].bot, you = i == _mySeat, myTeam = _seats[i].color == MyColor, fighter = _seats[i].fighter });
+                list.Add(new SeatInfo { name = _seats[i].name, flag = _seats[i].flag, trophies = _seats[i].trophies, level = _seats[i].level, champion = _seats[i].champion, bot = _seats[i].bot, you = i == _mySeat, myTeam = _seats[i].color == MyColor, fighter = _seats[i].fighter });
             return list;
         }
         readonly Dictionary<Fighter, int> _seatOf = new Dictionary<Fighter, int>();
@@ -379,6 +384,7 @@ namespace DawnOfPlay.HitMaster
             if (!_connected) return;
             var w = Begin(Op.Rematch);
             w.WriteValueSafe((byte)Champions.Selected);
+            w.WriteValueSafe((byte)PlayerProfile.Level(Champions.Selected));
             SendAll(w);
         }
 
@@ -568,6 +574,9 @@ namespace DawnOfPlay.HitMaster
             ? "Couldn't connect to online game " + JoinAddress + ".\nCheck your internet, and that your friend is still hosting."
             : "Couldn't reach " + JoinAddress + ".\nAre both phones on the same Wi-Fi or hotspot?";
 
+        /// <summary>The name the player chose; until then their device's name, so friends can tell who is who.</summary>
+        static string MyName() => PlayerProfile.Name == PlayerProfile.DefaultName ? DeviceName() : PlayerProfile.Name;
+
         static string DeviceName()
         {
             if (WebPlatform.IsWeb) return BrowserName();
@@ -596,7 +605,7 @@ namespace DawnOfPlay.HitMaster
 
         List<string> HostLobbyNames()
         {
-            var names = new List<string> { DeviceName() };
+            var names = new List<string> { MyName() };
             foreach (var p in _peers) if (p.ready) names.Add(p.name);
             return names;
         }
@@ -687,7 +696,10 @@ namespace DawnOfPlay.HitMaster
             _helloSent = true;
             var w = Begin(Op.Hello);
             w.WriteValueSafe((byte)Champions.Selected);
-            w.WriteValueSafe(DeviceName());
+            w.WriteValueSafe(MyName());
+            w.WriteValueSafe(PlayerProfile.Flag);
+            w.WriteValueSafe(PlayerRank.Trophies);
+            w.WriteValueSafe((byte)PlayerProfile.Level(Champions.Selected));
             SendAll(w);
         }
 
@@ -771,6 +783,7 @@ namespace DawnOfPlay.HitMaster
                 {
                     w.WriteValueSafe(m.name);
                     w.WriteValueSafe((byte)m.champion);
+                    w.WriteValueSafe(m.flag ?? "");
                 }
                 w.WriteValueSafe((byte)place);
                 w.WriteValueSafe(PartyCrew || _party.Count > 2);
@@ -784,10 +797,10 @@ namespace DawnOfPlay.HitMaster
         {
             var humans = new List<Seat>
             {
-                new Seat { owner = _nm.LocalClientId, champion = Champions.Selected, name = DeviceName() }
+                new Seat { owner = _nm.LocalClientId, champion = Champions.Selected, name = MyName(), flag = PlayerProfile.Flag, trophies = PlayerRank.Trophies, level = (byte)PlayerProfile.Level(Champions.Selected) }
             };
             foreach (var p in _peers)
-                if (p.ready) humans.Add(new Seat { owner = p.id, champion = p.champion, name = p.name });
+                if (p.ready) humans.Add(new Seat { owner = p.id, champion = p.champion, name = p.name, flag = p.flag, trophies = p.trophies, level = p.level });
 
             if (!Teams)
             {
@@ -901,8 +914,12 @@ namespace DawnOfPlay.HitMaster
                 foreach (var s in _seats)
                 {
                     if (s.bot) continue;
-                    if (s.owner == _nm.LocalClientId) s.champion = Champions.Selected;
-                    else foreach (var p in _peers) if (p.id == s.owner) s.champion = p.champion;
+                    if (s.owner == _nm.LocalClientId)
+                    {
+                        s.champion = Champions.Selected;
+                        s.level = (byte)PlayerProfile.Level(Champions.Selected);
+                    }
+                    else foreach (var p in _peers) if (p.id == s.owner) { s.champion = p.champion; s.level = p.level; }
                 }
                 PickBotChampions();
             }
@@ -913,6 +930,8 @@ namespace DawnOfPlay.HitMaster
 
             var stages = Arena.Instance != null ? Arena.Instance.GetComponent<StageSelector>() : null;
             byte stage = (byte)(stages != null ? stages.BeginMatch() : 0);
+            // everyone sees the host's version of the loading screen: they don't all take the same time
+            byte version = (byte)(match.intro != null ? match.intro.Decide() : 'A');
             for (int i = 0; i < _seats.Length; i++)
             {
                 var s = _seats[i];
@@ -920,6 +939,7 @@ namespace DawnOfPlay.HitMaster
                 var w = Begin(Op.MatchStart);
                 w.WriteValueSafe(_netMatch);
                 w.WriteValueSafe(stage);
+                w.WriteValueSafe(version);
                 w.WriteValueSafe(Teams);
                 w.WriteValueSafe((byte)i);
                 w.WriteValueSafe((byte)_seats.Length);
@@ -929,6 +949,9 @@ namespace DawnOfPlay.HitMaster
                     w.WriteValueSafe(seat.bot);
                     w.WriteValueSafe((byte)seat.champion);
                     w.WriteValueSafe(seat.name ?? "");
+                    w.WriteValueSafe(seat.flag ?? "");
+                    w.WriteValueSafe(seat.trophies);
+                    w.WriteValueSafe(seat.level);
                 }
                 SendTo(w, s.owner);
             }
@@ -1338,11 +1361,23 @@ namespace DawnOfPlay.HitMaster
                     r.ReadValueSafe(out byte champion);
                     string name = "";
                     if (r.Position < r.Length) r.ReadValueSafe(out name);
+                    string flag = "";
+                    int trophies = 0;
+                    byte level = 1;
+                    if (r.Position < r.Length)
+                    {
+                        r.ReadValueSafe(out flag);
+                        r.ReadValueSafe(out trophies);
+                        r.ReadValueSafe(out level);
+                    }
                     if (!IsHost) return;
                     var peer = _peers.Find(p => p.id == sender);
                     if (peer == null) return;
                     peer.ready = true;
                     peer.champion = champion;
+                    peer.flag = flag;
+                    peer.trophies = trophies;
+                    peer.level = level;
                     peer.name = string.IsNullOrEmpty(name) ? "PLAYER " + (_peers.IndexOf(peer) + 2) : name;
                     if (!Teams)
                     {
@@ -1365,8 +1400,9 @@ namespace DawnOfPlay.HitMaster
                     {
                         r.ReadValueSafe(out string name);
                         r.ReadValueSafe(out byte champion);
+                        r.ReadValueSafe(out string flag);
                         _lobbyNames.Add(name);
-                        _party.Add(new PartyMember { name = name, champion = champion, host = i == 0 });
+                        _party.Add(new PartyMember { name = name, flag = flag, champion = champion, host = i == 0 });
                     }
                     r.ReadValueSafe(out byte place);
                     r.ReadValueSafe(out bool crew);
@@ -1386,9 +1422,11 @@ namespace DawnOfPlay.HitMaster
                 case Op.Hero:
                 {
                     r.ReadValueSafe(out byte champion);
+                    r.ReadValueSafe(out byte level);
                     var peer = IsHost ? _peers.Find(p => p.id == sender) : null;
                     if (peer == null) return;
                     peer.champion = champion;
+                    peer.level = level;
                     if (InLobby) BroadcastLobby();
                     return;
                 }
@@ -1401,6 +1439,7 @@ namespace DawnOfPlay.HitMaster
                 {
                     r.ReadValueSafe(out byte netMatch);
                     r.ReadValueSafe(out byte stage);
+                    r.ReadValueSafe(out byte version);
                     r.ReadValueSafe(out bool teams);
                     r.ReadValueSafe(out byte mySeat);
                     r.ReadValueSafe(out byte seatCount);
@@ -1412,6 +1451,9 @@ namespace DawnOfPlay.HitMaster
                         r.ReadValueSafe(out s.bot);
                         r.ReadValueSafe(out byte champion);
                         r.ReadValueSafe(out s.name);
+                        r.ReadValueSafe(out s.flag);
+                        r.ReadValueSafe(out s.trophies);
+                        r.ReadValueSafe(out s.level);
                         s.champion = champion;
                         seats[i] = s;
                     }
@@ -1423,6 +1465,7 @@ namespace DawnOfPlay.HitMaster
                     _shots.Clear();
                     var stages = Arena.Instance != null ? Arena.Instance.GetComponent<StageSelector>() : null;
                     if (stages != null) stages.Apply(stage);
+                    if (match.intro != null) match.intro.Decide((char)version);
                     BeginLocalMatch(MatchMode.Client);
                     return;
                 }
@@ -1441,7 +1484,11 @@ namespace DawnOfPlay.HitMaster
                     r.ReadValueSafe(out byte champion);
                     if (!IsHost) return;
                     var peer = _peers.Find(p => p.id == sender);
-                    if (peer != null) peer.champion = champion;
+                    if (peer != null)
+                    {
+                        peer.champion = champion;
+                        if (r.Position < r.Length) r.ReadValueSafe(out peer.level);
+                    }
                     if (InMatch && !match.MatchLive && !match.Starting) HostStartMatch();
                     return;
                 }

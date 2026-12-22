@@ -10,8 +10,17 @@ namespace DawnOfPlay.HitMaster
         public int coins, xp, passXp;
         /// <summary>Finishes towards the next pack after this match (0..PackEvery-1) and packs earned by it.</summary>
         public int packProgress, packsEarned;
+        /// <summary>What came on top of the match: daily goals and wins, one line each.</summary>
+        public RewardLine[] bonus;
         /// <summary>Goals this match completed, ready to show ("Finish 2 duels: +1 pack").</summary>
         public string goals;
+    }
+
+    public struct RewardLine
+    {
+        public string name;
+        public PassRewardKind kind;
+        public int amount;
     }
 
     public enum PassRewardKind
@@ -52,6 +61,11 @@ namespace DawnOfPlay.HitMaster
             public bool dayFinishPaid, dayHitsPaid, weekPaid, giftTaken;
             public int passXp, passClaimed, passFree, passPaid, passSkins, roadTaken;
             public bool premium;
+            public string flag = "";
+            /// <summary>Hero whose picture the player shows (-1 = the one they play).</summary>
+            public int avatar = -1;
+            public int matches, wins, bestStreak;
+            public bool dealTaken, starterOwned;
         }
 
         // ---- tuning
@@ -124,7 +138,7 @@ namespace DawnOfPlay.HitMaster
             {
                 _d.day = Today;
                 _d.dayFinishes = _d.dayHits = _d.bundlesBought = _d.dayWins = 0;
-                _d.dayFinishPaid = _d.dayHitsPaid = _d.giftTaken = false;
+                _d.dayFinishPaid = _d.dayHitsPaid = _d.giftTaken = _d.dealTaken = false;
             }
             if (_d.week != ThisWeek)
             {
@@ -139,6 +153,49 @@ namespace DawnOfPlay.HitMaster
 
         // ---- wallet and account
         public static string Name => D.name;
+        public const string DefaultName = "PLAYER";
+        public const int NameMin = 3, NameMax = 12;
+
+        /// <summary>Keeps what the game can show: letters without accents, digits and a few signs, no double spaces.</summary>
+        public static string CleanName(string typed)
+        {
+            var clean = new System.Text.StringBuilder();
+            foreach (char c in (typed ?? "").Normalize(System.Text.NormalizationForm.FormD))
+            {
+                bool fits = c < 128 && (char.IsLetterOrDigit(c) || c == '-' || c == '_' || c == '.' || c == '!');
+                bool space = c == ' ' && clean.Length > 0 && clean[clean.Length - 1] != ' ';
+                if ((fits || space) && clean.Length < NameMax) clean.Append(char.ToUpperInvariant(c));
+            }
+            return clean.ToString().Trim();
+        }
+
+        /// <summary>False when the name is too short; nothing changes then.</summary>
+        public static bool SetName(string typed)
+        {
+            string name = CleanName(typed);
+            if (name.Length < NameMin) return false;
+            D.name = name;
+            Save();
+            return true;
+        }
+
+        /// <summary>Country code of the player's flag ("si"), empty when none is chosen.</summary>
+        public static string Flag
+        {
+            get => D.flag ?? "";
+            set { D.flag = value ?? ""; Save(); }
+        }
+
+        /// <summary>Hero whose picture stands for the player; -1 = always the one they play.</summary>
+        public static int Avatar
+        {
+            get => D.avatar;
+            set { D.avatar = value; Save(); }
+        }
+        public static int AvatarHero => D.avatar >= 0 && D.avatar < Champions.Count ? D.avatar : Champions.Selected;
+        public static int Matches => D.matches;
+        public static int Wins => D.wins;
+        public static int BestStreak => D.bestStreak;
         public static int Coins => D.coins;
         public static int Gems => D.gems;
         public static int Packs => D.packs;
@@ -331,6 +388,10 @@ namespace DawnOfPlay.HitMaster
             }
             r.packProgress = d.packProgress;
 
+            d.matches++;
+            if (won) d.wins++;
+            d.bestStreak = Mathf.Max(d.bestStreak, PlayerRank.Streak);
+            var bonus = new System.Collections.Generic.List<RewardLine>();
             d.dayFinishes++;
             d.weekFinishes++;
             d.dayHits += Mathf.Max(0, hits);
@@ -340,18 +401,21 @@ namespace DawnOfPlay.HitMaster
                 d.dayFinishPaid = true;
                 d.packs++;
                 goals += "Daily goal: +1 pack\n";
+                bonus.Add(new RewardLine { name = "DAILY GOAL", kind = PassRewardKind.Pack, amount = 1 });
             }
             if (!d.dayHitsPaid && d.dayHits >= DailyHitGoal)
             {
                 d.dayHitsPaid = true;
                 d.coins += DailyHitCoins;
                 goals += "Daily goal: +" + DailyHitCoins + " coins\n";
+                bonus.Add(new RewardLine { name = "DAILY GOAL", kind = PassRewardKind.Coins, amount = DailyHitCoins });
             }
             if (!d.weekPaid && d.weekFinishes >= WeeklyFinishGoal)
             {
                 d.weekPaid = true;
                 d.packs += WeeklyPacks;
                 goals += "Weekly goal: +" + WeeklyPacks + " packs\n";
+                bonus.Add(new RewardLine { name = "WEEKLY GOAL", kind = PassRewardKind.Pack, amount = WeeklyPacks });
             }
             if (won && d.dayWins < DailyWinSteps)
             {
@@ -359,8 +423,10 @@ namespace DawnOfPlay.HitMaster
                 Give(kind, amount);
                 d.dayWins++;
                 goals += "Daily win " + d.dayWins + ": " + RewardName(kind, amount) + "\n";
+                bonus.Add(new RewardLine { name = "DAILY WIN " + d.dayWins, kind = kind, amount = amount });
             }
             r.goals = goals.TrimEnd('\n');
+            r.bonus = bonus.ToArray();
             Save();
             return r;
         }
@@ -378,6 +444,8 @@ namespace DawnOfPlay.HitMaster
             return true;
         }
 
+        public static bool NeedsCards(int hero) => Room(hero) > 0;
+
         /// <summary>A known number of cards for one hero, for coins. A few a day.</summary>
         public static bool BuyBundle(int hero)
         {
@@ -391,22 +459,67 @@ namespace DawnOfPlay.HitMaster
             return true;
         }
 
-        public static bool BuyPack()
+        /// <summary>Packs for gems: one, or three a little cheaper.</summary>
+        public const int PackTrio = 3, PackTrioGems = 80;
+        public static bool BuyPacks(int count, int gems)
         {
-            if (D.gems < PackGems) return false;
-            _d.gems -= PackGems;
-            _d.packs++;
+            if (D.gems < gems) return false;
+            _d.gems -= gems;
+            _d.packs += count;
             Save();
             return true;
         }
 
-        public static bool BuyCoins()
+        /// <summary>Coins for gems, small to large.</summary>
+        public static readonly int[] CoinPiles = { CoinPile, 1300, 3000 }, CoinPilePrices = { CoinPileGems, 95, 200 };
+        public static bool BuyCoins(int size)
         {
-            if (D.gems < CoinPileGems) return false;
-            _d.gems -= CoinPileGems;
-            _d.coins += CoinPile;
+            if (D.gems < CoinPilePrices[size]) return false;
+            _d.gems -= CoinPilePrices[size];
+            _d.coins += CoinPiles[size];
             Save();
             return true;
+        }
+
+        /// <summary>The deal of the day: a bigger stack of cards for a hero that changes every day. Once a day.</summary>
+        public const int DealCards = 12, DealCoins = 180;
+        public static int DealHero
+        {
+            get
+            {
+                // never the hero you play: their cards are the bundle beside it
+                int count = Mathf.Max(1, Champions.Count), hero = DateTime.Now.DayOfYear % count;
+                return hero == Champions.Selected ? (hero + 1) % count : hero;
+            }
+        }
+        public static bool DealOpen => !D.dealTaken && Room(DealHero) > 0;
+        public static bool BuyDeal()
+        {
+            if (!DealOpen || D.coins < DealCoins) return false;
+            int spare = 0;
+            _d.coins -= DealCoins;
+            _d.dealTaken = true;
+            AddCards(DealHero, DealCards, ref spare);
+            _d.coins += spare;
+            Save();
+            return true;
+        }
+
+        // ---- the starter pack, for real money once there is a store. Everything here is a placeholder to tune.
+        public const int StarterCoins = 500, StarterGems = 50, StarterPacks = 3, StarterCards = 20, StarterHero = 1;
+        public static bool StarterOwned => D.starterOwned;
+        /// <summary>Call this once the store has confirmed the purchase.</summary>
+        public static void GrantStarter()
+        {
+            if (D.starterOwned) return;
+            int spare = 0;
+            _d.starterOwned = true;
+            _d.coins += StarterCoins;
+            _d.gems += StarterGems;
+            _d.packs += StarterPacks;
+            AddCards(StarterHero, StarterCards, ref spare);
+            _d.coins += spare;
+            Save();
         }
 
         // ---- rank pass (a season track filled by playing; rewards are claimed by hand)

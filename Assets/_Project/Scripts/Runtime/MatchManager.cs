@@ -112,6 +112,7 @@ namespace DawnOfPlay.HitMaster
         void Awake()
         {
 #if !UNITY_WEBGL || UNITY_EDITOR
+            Fighter.HoldFire = false;
             Application.targetFrameRate = 60; // the web build follows the browser's frame loop instead (WebMobileTuning)
 #endif
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
@@ -218,15 +219,18 @@ namespace DawnOfPlay.HitMaster
             else BeginFight();
         }
 
-        /// <summary>Holds everyone while the intro runs. It takes the same time on every phone, so they all start together.</summary>
+        /// <summary>
+        /// Holds everyone while the intro runs. It takes the same time on every phone, so they all start together.
+        /// In version C they may walk before the fight begins; attacks stay blocked (Fighter.HoldFire).
+        /// </summary>
         IEnumerator OpeningRoutine()
         {
-            bool done = false;
+            bool done = false, walk = false;
             SetGameUi(false);
-            StartCoroutine(intro.Play(() => SetGameUi(true), () => done = true));
+            StartCoroutine(intro.Play(() => SetGameUi(true), () => { walk = true; Fighter.HoldFire = true; }, () => done = true));
             while (!done)
             {
-                foreach (var f in Fighter.All) f.controlLocked = true;
+                foreach (var f in Fighter.All) f.controlLocked = !walk;
                 yield return null;
             }
             foreach (var f in Fighter.All)
@@ -240,6 +244,7 @@ namespace DawnOfPlay.HitMaster
 
         void BeginFight()
         {
+            Fighter.HoldFire = false;
             if (director != null && Mode != MatchMode.Client) director.BeginRound();
             MatchLive = true;
             ShowBanner("FIGHT!", Color.white, 0.9f);

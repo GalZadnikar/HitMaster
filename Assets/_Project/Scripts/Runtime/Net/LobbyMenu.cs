@@ -342,7 +342,12 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Result screen: another match with the same opponent.</summary>
         public void PlayAgain()
         {
-            if (match.Mode == MatchMode.Bot || match.Mode == MatchMode.TeamBots) match.StartMatch(match.Mode);
+            if (match.Mode == MatchMode.Bot || match.Mode == MatchMode.TeamBots)
+            {
+                var mode = match.Mode;
+                if (match.intro == null || !match.intro.isActiveAndEnabled) match.StartMatch(mode);
+                else match.intro.Close(() => match.StartMatch(mode));
+            }
             else if (net != null) net.RequestRematch();
         }
 

@@ -130,11 +130,13 @@ namespace DawnOfPlay.HitMaster
         public float Ammo { get; private set; }
         /// <summary>Reload progress of the next shot when empty: 1 = just emptied, 0 = can throw.</summary>
         public float Cooldown01 => Ammo >= 1f ? 0f : 1f - Mathf.Clamp01(Ammo);
-        public bool CanThrow => IsAlive && !controlLocked && !IsWindingUp && !IsStunned && _fireTimer <= 0f && Ammo >= 1f;
+        /// <summary>Before the fight starts everyone may move but nobody may attack (see MatchIntro, version C).</summary>
+        public static bool HoldFire;
+        public bool CanThrow => !HoldFire && IsAlive && !controlLocked && !IsWindingUp && !IsStunned && _fireTimer <= 0f && Ammo >= 1f;
         /// <summary>0..1; at 1 the ulti can be thrown. Kept through a K.O., emptied when a match starts.</summary>
         public float UltiCharge { get; private set; }
         public bool UltiReady => ultiUnlocked && UltiCharge >= 1f;
-        public bool CanUlti => IsAlive && !controlLocked && !IsWindingUp && !IsStunned && UltiReady;
+        public bool CanUlti => !HoldFire && IsAlive && !controlLocked && !IsWindingUp && !IsStunned && UltiReady;
         /// <summary>Hero level for this match (set by the MatchManager before the champion is applied): scales health and damage.</summary>
         [NonSerialized] public int powerLevel = 1;
         /// <summary>False while the hero's level is too low for the ulti: nothing charges and the button is hidden.</summary>

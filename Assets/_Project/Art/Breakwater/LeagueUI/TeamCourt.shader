@@ -38,9 +38,24 @@ Shader "HitMaster/Team Court"
                 half3 sand=half3(.59,.39,.18);
                 if(_Stage==1) sand=half3(.25,.48,.62);
                 if(_Stage==2) sand=half3(.29,.21,.34);
+                if (_Stage == 3)
+                {
+                    // the forest: summer on the blue side, autumn on the red, a level stump in the middle
+                    float patches = sin(p.x*.83+1.7*sin(p.y*.61+1))+sin(p.y*.97+1.5*sin(p.x*.53+2))+.7*sin(p.x*1.9-p.y*1.3+1.2*sin(p.y*1.7));
+                    float warm = step(_Team.b,_Team.r);
+                    sand = lerp(lerp(half3(.045,.14,.07),half3(.10,.255,.08),smoothstep(-.12,.12,patches)),
+                                lerp(half3(.165,.11,.04),half3(.30,.195,.05),smoothstep(-.1,.1,patches)),warm);
+                    float bark = length(p)+.05*sin(atan2(p.y,p.x)*5);
+                    if (bark < 2.03)
+                    {
+                        half ring = abs(frac(bark*3.1)-.5)*2;
+                        sand = lerp(half3(.55,.33,.15),half3(.23,.11,.05),.45*smoothstep(.62,.95,ring)+.4*smoothstep(1.2,2.03,bark));
+                        if (bark > 1.9) sand = half3(.11,.05,.03);
+                    }
+                }
                 if (_Stage > .5)
                 {
-                    half3 rim = _Stage==1 ? half3(.27,.58,.9) : half3(.43,.29,.49);
+                    half3 rim = _Stage==3 ? half3(.42,.52,.55) : _Stage==1 ? half3(.27,.58,.9) : half3(.43,.29,.49);
                     sand *= lerp(rim,1,smoothstep(.65,4.3,edge));
                 }
                 float2 tile=floor(p*1.35);

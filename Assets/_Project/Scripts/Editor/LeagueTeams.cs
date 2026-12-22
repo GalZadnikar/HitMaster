@@ -54,7 +54,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             team.cameraRig=feel.cameraShake;
             team.stages=Object.FindFirstObjectByType<StageSelector>();
             var arena=team.stages.transform;
-            team.scenery=new[]{arena.Find("Palm Keys"),arena.Find("Frost Outcrops"),arena.Find("Forge Outcrops")};
+            team.scenery=new[]{arena.Find("Palm Keys"),arena.Find("Frost Outcrops"),arena.Find("Forge Outcrops"),arena.Find("Wild Grove")};
             var hud=match.hudRoot.transform;
             team.blue=hud.Find("YouLabel").GetComponent<Text>();
             team.red=hud.Find("EnemyLabel").GetComponent<Text>();

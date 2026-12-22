@@ -30,7 +30,7 @@ namespace DawnOfPlay.HitMaster
                 card.name = "Card" + i;
                 card.gameObject.SetActive(true);
                 card.Find("Art/Rays").GetComponent<HeroBackdrop>().color = HeroBackdrop.ColorOf(i);
-                card.Find("Art/Face").GetComponent<Image>().sprite = Art(def);
+                HeroPop.On(card, def);
                 card.GetComponent<Button>().onClick.AddListener(() => Choose(hero));
                 Txt(Cards + "Card" + i + "/Name", def.displayName.ToUpperInvariant());
             }
@@ -63,7 +63,11 @@ namespace DawnOfPlay.HitMaster
 
         void Paint()
         {
-            for (int i = 0; i < Champions.Count; i++) Show(Cards + "Card" + i + "/Selected", i == _choice);
+            for (int i = 0; i < Champions.Count; i++)
+            {
+                Show(Cards + "Card" + i + "/Selected", i == _choice);
+                Show(Cards + "Card" + i + "/Check", i == _choice);
+            }
             var def = Champions.Get(_choice);
             if (def != null) Txt("Safe/Page/Sheet/Text", "<color=#FFD63A>" + def.displayName.ToUpperInvariant() + "</color>   " + def.tagline);
         }

@@ -28,7 +28,9 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Bottom = new Vector2(.5f, 0), Middle = new Vector2(.5f, .5f);
 
         static Color Hex(string v) { ColorUtility.TryParseHtmlString("#" + v, out var c); return c; }
-        static Sprite Spr(string path) => AssetDatabase.LoadAssetAtPath<Sprite>(Sprites + path + ".png");
+        /// <summary>The hero pack's own picture (Tools/draw_hero_pack.py), wherever a pack is a reward.</summary>
+        const string PackArt = "Assets/_Project/Art/Breakwater/HeroPack.png";
+        static Sprite Spr(string path) => AssetDatabase.LoadAssetAtPath<Sprite>(path.StartsWith("Assets/") ? path : Sprites + path + ".png");
 
         static TMP_FontAsset Font(int size)
         {

@@ -127,7 +127,16 @@ namespace DawnOfPlay.HitMaster
                 }
             }
 
-            if (_dodging == null)
+            var falling = _dodging == null ? BoxOverhead(pos) : null;
+            if (falling != null)
+            {
+                Vector3 away = pos - falling.transform.position;
+                away.y = 0f;
+                if (away.sqrMagnitude < 0.04f) away = Arena.Instance.ZoneCenter(fighter.team) - pos + new Vector3(0.1f, 0f, 0f);
+                move = away.normalized;
+                _nextWander = 0f;
+            }
+            else if (_dodging == null)
             {
                 if (Time.time >= _nextWander || (pos - _wanderTarget).sqrMagnitude < 0.16f || StandingInFire(pos))
                 {
@@ -163,6 +172,28 @@ namespace DawnOfPlay.HitMaster
         }
 
         // ------------------------------------------------------------------ moving
+
+        BonusBox _boxSeen;
+        bool _boxMissed;
+
+        /// <summary>A box is about to land here, and this bot noticed (as often as it notices traps).</summary>
+        BonusBox BoxOverhead(Vector3 pos)
+        {
+            for (int i = 0; i < BonusBox.Incoming.Count; i++)
+            {
+                var box = BonusBox.Incoming[i];
+                Vector3 o = box.transform.position - pos;
+                o.y = 0f;
+                if (o.magnitude > box.crushRadius + 0.35f || box.TimeToLand > box.warning) continue;
+                if (box != _boxSeen)
+                {
+                    _boxSeen = box;
+                    _boxMissed = Random.value > trapAwareness;
+                }
+                if (!_boxMissed) return box;
+            }
+            return null;
+        }
 
         Vector3 PickWanderTarget(Vector3 from)
         {

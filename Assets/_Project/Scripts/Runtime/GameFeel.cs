@@ -36,6 +36,9 @@ namespace DawnOfPlay.HitMaster
         [Range(0f, 1f)] public float boxHitShake = 0.18f;
         [Range(0f, 1f)] public float boxBreakShake = 0.4f;
         [Range(0f, 1f)] public float trapShake = 0.45f;
+        [Range(0f, 1f)] public float landingShake = 0.3f;
+        [Tooltip("The dark spot and the ring on the ground under something that falls from the sky (SkyShadow).")]
+        public Material dropShadow, dropRing;
 
         [Header("Team colours")]
         public Color playerColor = new Color(0.25f, 0.65f, 1f);
@@ -226,6 +229,34 @@ namespace DawnOfPlay.HitMaster
             Spawn(missVfx, new Vector3(position.x, 0.05f, position.z), Quaternion.identity, Color.white);
             Popup("DENIED!", position + Vector3.up * 1.8f, denyColor, 1f);
             if (cameraShake != null) cameraShake.AddTrauma(boxBreakShake * 0.6f);
+        }
+
+        /// <summary>A bonus box hits the ground.</summary>
+        public void PlayBoxLanding(Vector3 position, Color color)
+        {
+            position.y = 0.05f;
+            Spawn(missVfx, position, Quaternion.identity, Color.white);
+            Spawn(burstVfx, position, Quaternion.identity, color);
+            if (cameraShake != null) cameraShake.AddTrauma(landingShake);
+        }
+
+        /// <summary>A box came down on somebody.</summary>
+        public void PlayCrush(Fighter victim, Vector3 position)
+        {
+            if (IsLocal(victim)) Haptics.Play(HapticKind.Heavy);
+            Popup("STUNNED!", victim.transform.position + Vector3.up * 2.4f, trapColor, 1f);
+            if (cameraShake != null) cameraShake.AddTrauma(victim.team == Team.Player ? trapShake : trapShake * 0.5f);
+            if (victim.team == Team.Player) HitStop(hitStop);
+        }
+
+        /// <summary>A hero is back on the ground after a K.O.</summary>
+        public void PlayComeback(Fighter fighter)
+        {
+            PlayRespawn(fighter);
+            Spawn(missVfx, fighter.transform.position + Vector3.up * 0.05f, Quaternion.identity, Color.white);
+            if (cameraShake != null) cameraShake.AddTrauma(landingShake * (IsLocal(fighter) ? 1.4f : 1f));
+            if (IsLocal(fighter)) Haptics.Play(HapticKind.Medium);
+            else Popup("BACK!", fighter.transform.position + Vector3.up * 2.4f, ColorOf(fighter.team), 1f);
         }
 
         public void PlayRespawn(Fighter fighter)

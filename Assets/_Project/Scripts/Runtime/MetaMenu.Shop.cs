@@ -40,16 +40,16 @@ namespace DawnOfPlay.HitMaster
             Offer("Daily/Gift", gift, gift ? "FREE" : "TOMORROW", true);
 
             var star = Champions.Get(PlayerProfile.DealHero);
-            Pic(Shelf + "Daily/Deal/Window/Face", star.cardArt != null ? star.cardArt : star.portrait);
+            HeroPop.On(T(Shelf + "Daily/Deal"), star);
             Tint(Shelf + "Daily/Deal/Window/Rays", HeroBackdrop.ColorOf(PlayerProfile.DealHero));
             Txt(Shelf + "Daily/Deal/Title", star.displayName.ToUpperInvariant());
             Offer("Daily/Deal", PlayerProfile.DealOpen, PlayerProfile.DealOpen ? PlayerProfile.DealCoins.ToString() : "SOLD OUT", PlayerProfile.Coins >= PlayerProfile.DealCoins);
 
-            Pic(Shelf + "Daily/Bundle/Window/Face", def.cardArt != null ? def.cardArt : def.portrait);
+            HeroPop.On(T(Shelf + "Daily/Bundle"), def);
             Tint(Shelf + "Daily/Bundle/Window/Rays", HeroBackdrop.ColorOf(hero));
             Txt(Shelf + "Daily/Bundle/Title", def.displayName.ToUpperInvariant());
             int left = PlayerProfile.BundlesLeft;
-            Txt(Shelf + "Daily/Bundle/Tag/Label", left > 0 ? left + " LEFT" : "TOMORROW");
+            Txt(Shelf + "Daily/Bundle/Tag/Label", left > 0 ? left + " LEFT TODAY" : "NEW TOMORROW");
             Offer("Daily/Bundle", left > 0, left > 0 ? PlayerProfile.BundleCoins.ToString() : "SOLD OUT", PlayerProfile.Coins >= PlayerProfile.BundleCoins);
 
             Price("PackRow/Pack0", PlayerProfile.Gems >= PlayerProfile.PackGems);
@@ -64,13 +64,7 @@ namespace DawnOfPlay.HitMaster
             var card = T(path);
             if (card && card.TryGetComponent<CanvasGroup>(out var group)) group.alpha = open ? 1f : 0.55f;
             Txt(path + "/Price/Amount", price);
-            var icon = T(path + "/Price/Icon");
-            if (icon)
-            {
-                icon.gameObject.SetActive(open);
-                var text = T(path + "/Price/Amount") as RectTransform;
-                if (text) text.anchoredPosition = new Vector2(open ? 24f : 0f, text.anchoredPosition.y);
-            }
+            Show(path + "/Price/Icon", open); // the text moves to the middle by itself
             Price(path.Substring(Shelf.Length), affordable);
         }
 

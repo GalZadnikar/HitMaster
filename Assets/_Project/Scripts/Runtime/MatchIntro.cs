@@ -279,7 +279,7 @@ namespace DawnOfPlay.HitMaster
         }
 
         string StageName => stages != null && stages.stages != null && stages.Current < stages.stages.Length ? stages.stages[stages.Current].title.ToUpperInvariant() : "";
-        string ModeName => (match.Teams ? "CREW BATTLE  2v2" : "QUICK DUEL  1v1") + "  \u00b7  " + (match.Ranked ? "FIRST TO " + match.roundsToWin + " K.O.s" : "FRIENDLY, EVEN POWER");
+        string ModeName => (match.Teams ? "CREW BATTLE  2v2" : "QUICK DUEL  1v1") + "  \u00b7  " + (match.Teams ? match.teamRespawns + " RESPAWNS PER TEAM" : match.Ranked ? "FIRST TO " + match.roundsToWin + " K.O.s" : "FRIENDLY, EVEN POWER");
 
         // ------------------------------------------------------------------ A and C: versus cards
 
@@ -353,7 +353,7 @@ namespace DawnOfPlay.HitMaster
             var card = p.card;
             card.GetComponent<Image>().sprite = p.myTeam ? allyCard : enemyCard;
             card.Find("Art/Rays").GetComponent<HeroBackdrop>().color = HeroBackdrop.ColorOf(p.champion);
-            card.Find("Art/Face").GetComponent<Image>().sprite = Art(def);
+            HeroPop.On(card, def);
             Set(card, "Name", p.you && p.name == PlayerProfile.DefaultName ? "YOU" : Short(p.name, small ? 9 : 14));
             Set(card, "Hero", def.displayName.ToUpperInvariant());
             card.Find("Bot").gameObject.SetActive(p.bot);

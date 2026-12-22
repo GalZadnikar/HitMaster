@@ -6,9 +6,9 @@ using UnityEngine.UI;
 namespace DawnOfPlay.HitMaster
 {
     /// <summary>
-    /// The screen after a match, told one thing at a time: who won and the score, then the rank, then the money (the big
-    /// moment), then what else was finished, and the match's numbers small at the end. A tap jumps to the end.
-    /// VictoryScreen shows it and owns its buttons.
+    /// The screen after a match, from top to bottom, one thing at a time: who won and the score, the rank, then the numbers
+    /// row by row (yours on the left, theirs on the right, the better one jumps out in gold), what was earned, and what else
+    /// was finished. A tap jumps to the end. VictoryScreen shows it and owns its buttons.
     /// </summary>
     public class ResultView : UiView
     {
@@ -20,7 +20,7 @@ namespace DawnOfPlay.HitMaster
 
         MatchReward _reward;
         MatchStats.Side _mine, _theirs;
-        int _before, _after, _coins, _purse;
+        int _before, _after, _coins, _landed;
         bool _won, _ranked, _hot, _skip;
         readonly Vector2[] _rest = new Vector2[4];
 
@@ -52,7 +52,7 @@ namespace DawnOfPlay.HitMaster
             Hero("Foe1", pair ? teams.rival.Champion : null, "ENEMY", 404f, pair, !won);
             for (int i = 0; i < Heroes.Length; i++) _rest[i] = R(Page + Heroes[i]).anchoredPosition;
             // four cards leave no room between them: the score goes underneath
-            R(Page + "Score").anchoredPosition = new Vector2(0f, pair ? -616f : -462f);
+            R(Page + "Score").anchoredPosition = new Vector2(0f, pair ? -618f : -462f);
 
             // ---- rank
             Show(Page + "Rank/Friendly", !ranked);
@@ -61,14 +61,13 @@ namespace DawnOfPlay.HitMaster
             Txt(Page + "Streak/Number", PlayerRank.Streak.ToString());
             Show("Promo", false);
 
-            // ---- money: the total starts at what the player had before this match
-            int bonus = 0, lines = reward.bonus != null ? Mathf.Min(reward.bonus.Length, Bonuses) : 0;
+            // ---- earned, and one plate for everything on top of it
+            int lines = reward.bonus != null ? Mathf.Min(reward.bonus.Length, Bonuses) : 0;
             for (int i = 0; i < Bonuses; i++)
             {
                 Show(Page + "Bonus/B" + i, i < lines);
                 if (i >= lines) continue;
                 var line = reward.bonus[i];
-                if (line.kind == PassRewardKind.Coins) bonus += line.amount;
                 float width = lines <= 3 ? 330f : 250f, step = lines <= 3 ? 348f : 262f;
                 var plate = R(Page + "Bonus/B" + i);
                 plate.sizeDelta = new Vector2(width, plate.sizeDelta.y);
@@ -78,17 +77,8 @@ namespace DawnOfPlay.HitMaster
                 Txt(Page + "Bonus/B" + i + "/Amount", (line.kind == PassRewardKind.Pack ? "x" : "+") + line.amount);
                 Pic(Page + "Bonus/B" + i + "/Icon", Icon(line.kind));
             }
-            _coins = 0;
-            _purse = PlayerProfile.Coins - reward.coins - bonus;
-            Show(Page + "Money", reward.granted);
-            Txt(Page + "Money/Xp/Count", "+" + reward.xp);
-            Txt(Page + "Money/Pack/Count", reward.packsEarned > 0 ? "+" + reward.packsEarned : reward.packProgress + "/" + PlayerProfile.PackEvery);
-            Txt(Page + "Money/Pack/Note", reward.packsEarned > 0 ? "NEW PACK" : "TO A PACK");
-            PaintMoney();
-
-            // ---- numbers move up into the space that is not needed
-            float under = !reward.granted ? -1010f : lines == 0 ? -1386f : -1466f;
-            R(Page + "Stats").anchoredPosition = new Vector2(0f, under);
+            _coins = _landed = 0;
+            Show(Page + "Earned", reward.granted);
 
             var skip = T("Skip");
             skip.gameObject.SetActive(true);
@@ -106,13 +96,13 @@ namespace DawnOfPlay.HitMaster
             if (def == null || !card) return;
             card.anchoredPosition = new Vector2(x, pair ? -412f : -462f);
             card.localScale = Vector3.one * (pair ? 0.65f : 1f);
-            Pic(path + "/Art/Face", Art(def));
+            HeroPop.On(card, def);
             var rays = T(path + "/Art/Rays");
             if (rays) rays.GetComponent<HeroBackdrop>().color = HeroBackdrop.ColorOf(IndexOf(def));
             Txt(path + "/Name", def.displayName.ToUpperInvariant());
             Txt(path + "/Who", who);
             Show(path + "/Crown", won);
-            Tint(path + "/Art/Face", won ? Color.white : new Color(0.62f, 0.66f, 0.8f));
+            Tint(path + "/Pop/Face", won ? Color.white : new Color(0.62f, 0.66f, 0.8f));
         }
 
         static int IndexOf(ChampionDef def)
@@ -155,17 +145,16 @@ namespace DawnOfPlay.HitMaster
         IEnumerator Run()
         {
             _skip = false;
-            foreach (string part in new[] { "Title", "Score", "Rank", "Money", "Stats", "Streak" }) Scale(Page + part, 0f);
+            foreach (string part in new[] { "Title", "Score", "Rank", "Stats", "Earned/Coins", "Earned/Xp", "Earned/Pack", "Streak" }) Scale(Page + part, 0f);
             Show(Page + "Menu", false);
             Show(Page + "Again", false);
             for (int i = 0; i < Heroes.Length; i++) R(Page + Heroes[i]).anchoredPosition = _rest[i] + Vector2.right * (i < 2 ? -900f : 900f);
             for (int i = 0; i < Bonuses; i++) Scale(Page + "Bonus/B" + i, 0f);
-            foreach (string part in new[] { "Pile", "Amount", "Purse", "Xp", "Pack" }) Scale(Page + "Money/" + part, 0f);
             Scale(Page + "Rank/Ranked/Delta", 0f);
             Show(Page + "Streak", _hot);
             Show(Page + "Hurry", true);
             PaintRank(_before);
-            for (int i = 0; i < Rows; i++) { Value(i, "Mine", 0f, false); Value(i, "Theirs", 0f, false); }
+            for (int i = 0; i < Rows; i++) { Value(i, "Mine", 0f, false); Value(i, "Theirs", 0f, false); Scale(Page + "Stats/R" + i, 0f); }
             yield return null;
 
             // ---- 1. who won
@@ -175,7 +164,7 @@ namespace DawnOfPlay.HitMaster
             yield return Over(0.26f, t => Scale(Page + "Score", Slam(t)));
             Hit(HapticKind.Light);
             if (_hot) StartCoroutine(Over(0.35f, t => Scale(Page + "Streak", Pop(t))));
-            yield return Wait(0.35f);
+            yield return Wait(0.2f);
 
             // ---- 2. the rank
             yield return Over(0.26f, t => Scale(Page + "Rank", Pop(t)));
@@ -184,7 +173,7 @@ namespace DawnOfPlay.HitMaster
                 yield return Over(0.24f, t => Scale(Page + "Rank/Ranked/Delta", Slam(t)));
                 Hit(HapticKind.Medium);
                 yield return Wait(0.1f);
-                yield return Over(_after == _before ? 0.1f : 0.75f, t => PaintRank(Mathf.RoundToInt(Mathf.Lerp(_before, _after, Ease(t)))));
+                yield return Over(_after == _before ? 0.1f : 0.6f, t => PaintRank(Mathf.RoundToInt(Mathf.Lerp(_before, _after, Ease(t)))));
                 bool got = NewReward() >= 0;
                 if (got)
                 {
@@ -192,31 +181,64 @@ namespace DawnOfPlay.HitMaster
                     yield return Over(0.3f, t => Scale(Page + "Rank/Ranked/Reward", 1f + 0.35f * Mathf.Sin(t * Mathf.PI)));
                 }
                 if (PlayerRank.LeagueIndex(_after) > PlayerRank.LeagueIndex(_before)) yield return RankUp(PlayerRank.LeagueIndex(_after));
-                yield return Wait(0.3f);
+                yield return Wait(0.15f);
             }
 
-            // ---- 3. the money
-            if (_reward.granted) yield return Money();
+            // ---- 3. the numbers, row by row
+            yield return Over(0.22f, t => Scale(Page + "Stats", Pop(t)));
+            float[] mine = { _mine.damage, _mine.hits, _mine.Accuracy, _mine.boosters, _mine.denies, _mine.stuns };
+            float[] theirs = { _theirs.damage, _theirs.hits, _theirs.Accuracy, _theirs.boosters, _theirs.denies, _theirs.stuns };
+            _landed = 0;
+            for (int i = 0; i < Rows; i++)
+            {
+                StartCoroutine(Compare(i, mine[i], theirs[i]));
+                yield return Wait(0.15f);
+            }
+            while (_landed < Rows) yield return null;
+            yield return Wait(0.12f);
 
-            // ---- 4. the numbers, and on to the next match
-            StartCoroutine(Over(0.3f, t => Scale(Page + "Stats", Ease(t))));
+            // ---- 4. what it paid
+            if (_reward.granted) yield return Earned();
+
+            // ---- 5. on to the next match
             Show(Page + "Menu", true);
             Show(Page + "Again", true);
             StartCoroutine(Over(0.3f, t => { Lift("Again", t); Lift("Menu", t); }));
             Show(Page + "Hurry", false);
             Show("Skip", false);
-            float[] mine = { _mine.damage, _mine.hits, _mine.Accuracy, _mine.boosters, _mine.denies, _mine.stuns };
-            float[] theirs = { _theirs.damage, _theirs.hits, _theirs.Accuracy, _theirs.boosters, _theirs.denies, _theirs.stuns };
-            yield return Over(0.7f, t =>
+        }
+
+        /// <summary>One row: it snaps open, both numbers come in from their side and count up, then the better one jumps out.</summary>
+        IEnumerator Compare(int row, float mine, float theirs)
+        {
+            string path = Page + "Stats/R" + row;
+            var left = R(path + "/Mine");
+            var right = R(path + "/Theirs");
+            var icon = R(path + "/Icon");
+            float x = Mathf.Abs(right.anchoredPosition.x), y = left.anchoredPosition.y;
+            // fewer traps is better; for everything else more is better
+            bool lower = row == 5, same = Mathf.Approximately(mine, theirs), won = !same && (mine > theirs) != lower;
+            yield return Over(0.16f, t => R(path).localScale = new Vector3(Mathf.Max(0.001f, Pop(t)), Mathf.Clamp01(t * 2f), 1f));
+            Hit(HapticKind.Light);
+            yield return Over(0.34f, t =>
             {
-                for (int i = 0; i < Rows; i++)
-                {
-                    // fewer traps is better; for everything else more is better
-                    bool lower = i == 5, same = Mathf.Approximately(mine[i], theirs[i]), done = t >= 1f;
-                    Value(i, "Mine", mine[i] * Ease(t), done && !same && (mine[i] > theirs[i]) != lower);
-                    Value(i, "Theirs", theirs[i] * Ease(t), done && !same && (theirs[i] > mine[i]) != lower);
-                }
+                float k = Ease(t), slide = 90f * (1f - k);
+                left.anchoredPosition = new Vector2(-x - slide, y);
+                right.anchoredPosition = new Vector2(x + slide, y);
+                icon.localScale = Vector3.one * (1f + 0.35f * Mathf.Sin(t * Mathf.PI));
+                Value(row, "Mine", mine * k, false);
+                Value(row, "Theirs", theirs * k, false);
             });
+            if (!same)
+            {
+                Value(row, "Mine", mine, won);
+                Value(row, "Theirs", theirs, !won);
+                if (won) Hit(HapticKind.Medium);
+                var best = won ? left : right;
+                yield return Over(0.26f, t => best.localScale = Vector3.one * (1f + 0.6f * Mathf.Sin(t * Mathf.PI)));
+                best.localScale = Vector3.one;
+            }
+            _landed++;
         }
 
         /// <summary>The buttons come up from the bottom edge (their size belongs to the press effect).</summary>
@@ -226,65 +248,61 @@ namespace DawnOfPlay.HitMaster
             r.anchoredPosition = new Vector2(r.anchoredPosition.x, Mathf.LerpUnclamped(-160f, 138f, Pop(t)));
         }
 
-        IEnumerator Money()
+        /// <summary>Coins, XP and pack progress slam in one after the other, then the plates; a daily win's coins fly into the coins.</summary>
+        IEnumerator Earned()
         {
-            yield return Over(0.3f, t => Scale(Page + "Money", Pop(t)));
+            const string cells = Page + "Earned/";
+            PaintEarned(0, 0);
+            Txt(cells + "Pack/Count", _reward.packsEarned > 0 ? "+" + _reward.packsEarned : _reward.packProgress + "/" + PlayerProfile.PackEvery);
+            yield return Over(0.22f, t => Scale(cells + "Coins", Slam(t)));
             Hit(HapticKind.Medium);
-            StartCoroutine(Over(0.3f, t => Scale(Page + "Money/Pile", Pop(t))));
-            yield return Over(0.2f, t => Scale(Page + "Money/Purse", Pop(t)));
-            // it counts up big, then the coins run into the purse
-            StartCoroutine(Over(0.26f, t => Scale(Page + "Money/Amount", Slam(t))));
-            yield return Over(0.6f, t => { _coins = Mathf.RoundToInt(_reward.coins * Ease(t)); PaintMoney(); });
-            Hit(HapticKind.Medium);
-            Pour(PassRewardKind.Coins, _reward.coins, T(Page + "Money/Pile"));
-            yield return Wait(0.35f);
-            yield return Over(0.22f, t => Scale(Page + "Money/Xp", Pop(t)));
+            Pour(_reward.coins, T(Page + "Score"));
+            StartCoroutine(Over(0.22f, t => Scale(cells + "Xp", t <= 0f ? 0f : Slam(t))));
+            yield return Wait(0.2f);
             Hit(HapticKind.Light);
-            yield return Over(0.22f, t => Scale(Page + "Money/Pack", Pop(t)));
-            Hit(HapticKind.Light);
-            yield return Wait(0.45f);
+            yield return Over(0.3f, t => PaintXp(Mathf.RoundToInt(_reward.xp * Ease(t))));
+            yield return Over(0.22f, t => Scale(cells + "Pack", Slam(t)));
+            Hit(_reward.packsEarned > 0 ? HapticKind.Success : HapticKind.Light);
+            if (_reward.packsEarned > 0) yield return Over(0.3f, t => Scale(cells + "Pack", 1f + 0.22f * Mathf.Sin(t * Mathf.PI)));
+            yield return Wait(0.15f);
 
-            // ---- goals and daily wins one by one; their coins join the big number
             int lines = _reward.bonus != null ? Mathf.Min(_reward.bonus.Length, Bonuses) : 0;
             for (int i = 0; i < lines; i++)
             {
                 string plate = Page + "Bonus/B" + i;
                 var line = _reward.bonus[i];
-                yield return Over(0.28f, t => Scale(plate, Pop(t)));
+                yield return Over(0.26f, t => Scale(plate, Slam(t)));
                 Hit(HapticKind.Medium);
-                if (line.kind == PassRewardKind.Coins)
-                {
-                    int from = _coins;
-                    Pour(PassRewardKind.Coins, line.amount, T(plate + "/Icon"));
-                    yield return Wait(0.3f);
-                    yield return Over(0.3f, t => { _coins = from + Mathf.RoundToInt(line.amount * t); PaintMoney(); Scale(Page + "Money/Amount", 1f + 0.14f * Mathf.Sin(t * Mathf.PI)); });
-                }
-                yield return Wait(0.2f);
+                // a finished quest waits on its page to be claimed, a daily win is paid at once
+                if (line.kind == PassRewardKind.Coins && !line.later) Pour(line.amount, T(plate + "/Icon"));
+                yield return Wait(0.3f);
             }
-            yield return Wait(0.15f);
+            yield return Wait(0.2f);
         }
 
-        /// <summary>Coins fly from a picture into the purse, which counts up as they land.</summary>
-        void Pour(PassRewardKind kind, int amount, Transform from)
+        /// <summary>Coins fly from a place into the coins cell, which counts up as they land.</summary>
+        void Pour(int amount, Transform from)
         {
             var fly = RewardFly.Instance;
-            if (fly == null || _skip || from == null) { _purse += amount; PaintMoney(); return; }
+            if (fly == null || _skip || from == null) { PaintEarned(_coins + amount, -1); return; }
             int count = RewardFly.CountFor(amount), rest = amount;
-            fly.Send(Icon(kind), from.position, T(Page + "Money/Purse/Icon"), count, 96f, left =>
+            fly.Send(coinIcon, from.position, T(Page + "Earned/Coins/Icon"), count, 96f, left =>
             {
                 if (this == null) return;
                 int part = left == 0 ? rest : Mathf.Min(rest, Mathf.CeilToInt(amount / (float)count));
                 rest -= part;
-                _purse += part;
-                PaintMoney();
+                PaintEarned(_coins + part, -1);
             });
         }
 
-        void PaintMoney()
+        void PaintEarned(int coins, int xp)
         {
-            Txt(Page + "Money/Amount", "+" + _coins);
-            Txt(Page + "Money/Purse/Total", _purse.ToString("N0"));
+            _coins = coins;
+            Txt(Page + "Earned/Coins/Count", "+" + coins);
+            if (xp >= 0) PaintXp(xp);
         }
+
+        void PaintXp(int xp) => Txt(Page + "Earned/Xp/Count", "+" + xp);
 
         /// <summary>A milestone passed in this match whose reward still waits on the rank road, or -1.</summary>
         int NewReward()
@@ -346,14 +364,14 @@ namespace DawnOfPlay.HitMaster
                 yield return null;
             }
             Show("Promo", false);
-            _skip = false; // the money that follows deserves to be seen
+            _skip = false; // what follows deserves to be seen
         }
 
         void Value(int row, string side, float value, bool better)
         {
             string path = Page + "Stats/R" + row + "/" + side;
             Txt(path, Mathf.RoundToInt(value) + (row == 2 ? "%" : ""));
-            Tint(path, better ? new Color(1f, 0.84f, 0.23f) : side == "Mine" ? new Color(0.55f, 0.9f, 1f) : new Color(1f, 0.66f, 0.6f));
+            Tint(path, better ? new Color(1f, 0.84f, 0.23f) : Color.white);
         }
     }
 }

@@ -8,6 +8,7 @@ Shader "HitMaster/Reward Stage"
     _Royal("Legendary",Float)=0
     _Wave("Shockwave",Float)=0
     _Peak("Crescendo",Float)=0
+    _Flood("Hero colour over the whole screen",Float)=0
     _Clock("Animation",Float)=0
  }
  SubShader {
@@ -20,7 +21,7 @@ Shader "HitMaster/Reward Stage"
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
  CBUFFER_START(UnityPerMaterial)
  float4 _Tint;
- float _Kind, _Clock, _Charge, _Royal, _Wave, _Peak;
+ float _Kind, _Clock, _Charge, _Royal, _Wave, _Peak, _Flood;
  CBUFFER_END
  struct Input {float4 pos:POSITION; float2 uv:TEXCOORD0;};
  struct Output {float4 pos:SV_POSITION; float2 uv:TEXCOORD0;};
@@ -52,6 +53,16 @@ Shader "HitMaster/Reward Stage"
             c+=gold*(ring+shafts*(.28+_Peak*.88)+wave*1.6)+stars;
             c+=float3(.45,.065,.09)*exp(-r*r*4);
         }
+        if(_Flood>.001) {
+            // the revealed hero's colour: wide flat rays, bright in the middle, deep at the edges
+            float wide=smoothstep(-.10,.10,sin(9*(atan2(p.y,p.x+.00001)-t*.06)));
+            float3 deep=accent*float3(.56,.33,.46)+float3(.015,.01,.09);
+            float3 full=lerp(deep,accent*.66+float3(.02,.02,.07),wide);
+            full=lerp(full,saturate(accent*.95+.16),exp(-r*r*9));
+            full*=1-.42*smoothstep(.22,.66,r);
+            c=lerp(c,full,_Flood);
+        }
+        if(_Royal<.5) c+=(accent*.5+.5)*exp(-abs(r-.75*_Wave)*38)*sin(_Wave*3.14159)*.75;
         float2 dots=frac(float2(p.x+p.y,p.x-p.y)*42)-.5;
         c+=.047*step(length(dots),.22)*smoothstep(.29,.64,r);
         return float4(c*c,1);

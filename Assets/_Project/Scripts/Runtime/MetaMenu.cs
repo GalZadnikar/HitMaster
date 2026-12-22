@@ -140,6 +140,7 @@ namespace DawnOfPlay.HitMaster
             Click("Skins/Panel/Close", () => Show("Skins", false));
             for (int i = 1; i < 5; i++) Click("Skins/Panel/S" + i, () => Toast("New skins are coming"));
             WireShop();
+            BuildQuests();
             WirePlayer();
             Click("Home/Rank", () => ShowTab(Rank));
             Click("Rank/Claim", ClaimRoadAll);
@@ -191,8 +192,7 @@ namespace DawnOfPlay.HitMaster
                 card.gameObject.SetActive(true);
                 var rays = card.Find("Art/Rays");
                 if (rays) rays.GetComponent<HeroBackdrop>().color = HeroBackdrop.ColorOf(i);
-                var face = card.Find("Art/Face");
-                if (face) face.GetComponent<Image>().sprite = def.cardArt != null ? def.cardArt : def.portrait;
+                HeroPop.On(card, def);
                 card.GetComponent<Button>().onClick.AddListener(() => ViewHero(hero));
             }
             if (!soon) return;
@@ -244,6 +244,7 @@ namespace DawnOfPlay.HitMaster
             PlayerRank.Changed -= Refresh;
             if (Net != null) Net.LobbyChanged -= PartyChanged;
             ForgetClaims();
+            StopTearing();
             _starting = false;
             if (party != null) party.Close();
             if (lobby != null && lobby.dim != null) lobby.dim.enabled = _dimWas;
@@ -371,7 +372,7 @@ namespace DawnOfPlay.HitMaster
             Show("Modes/Panel/M0/On", !crew);
             Show("Modes/Panel/M1/On", crew);
             Txt("Modes/Panel/M0/Note", together ? "1v1 against your friend" : "1v1  \u00b7  first to 2 K.O.s");
-            Txt("Modes/Panel/M1/Note", !together ? "2v2 with a bot partner" : _partySize == 2 ? "You two against 2 bots" : "2v2, teams are mixed");
+            Txt("Modes/Panel/M1/Note", !together ? "2v2 with a bot, 2 respawns per team" : _partySize == 2 ? "You two against 2 bots" : "2v2, teams are mixed");
             Tint("Modes/Panel/M0", _partySize > 2 ? unavailable : affordable);
         }
 
@@ -421,6 +422,7 @@ namespace DawnOfPlay.HitMaster
             Txt("Top/Back/Title", Titles[_tab]);
             if (_tab == HeroPage) FitPage("Hero", 1580f);
             if (party != null) party.Show(_tab == HeroPage ? NoFriends : _friends);
+            if (_tab == Quests) SortQuests();
             Refresh();
             // a list opens where you are, or at the first reward that waits
             if (_tab == Pass)
@@ -437,6 +439,7 @@ namespace DawnOfPlay.HitMaster
                 ScrollTo("Rank/View", at, PlayerProfile.Road.Length);
             }
             if (_tab == Shop) ScrollTo("Shop/View", 0, 10);
+            if (_tab == Quests) ScrollTo("Quests/View", 0, 10);
         }
 
         void GoBack()
@@ -832,14 +835,12 @@ namespace DawnOfPlay.HitMaster
             PaintShop(hero, def);
             PaintPlayer();
 
-            // ---- quests
-            var until = PlayerProfile.UntilTomorrow;
-            Txt("Quests/Daily", "TODAY   <color=#C9DCFF><size=80%>new in " + until.Hours + "h " + until.Minutes + "m</size></color>");
-            Txt("Quests/Weekly", "THIS WEEK   <color=#C9DCFF><size=80%>" + PlayerProfile.DaysLeftThisWeek + " days left</size></color>");
-            Quest(0, PlayerProfile.DayFinishes, PlayerProfile.DailyFinishGoal, PlayerProfile.DayFinishPaid);
-            Quest(1, PlayerProfile.DayHits, PlayerProfile.DailyHitGoal, PlayerProfile.DayHitsPaid);
-            Quest(2, PlayerProfile.WeekFinishes, PlayerProfile.WeeklyFinishGoal, PlayerProfile.WeekPaid);
-
+            PaintQuests();
+            if (PlayerProfile.LateRewards > 0)
+            {
+                PlayerProfile.LateRewards = 0;
+                Toast("Your unclaimed quest rewards were added");
+            }
             PaintRank(trophies);
             PaintPass();
         }
@@ -911,6 +912,7 @@ namespace DawnOfPlay.HitMaster
                 Txt(card + "/Cards/Count", max ? "MAX" : c + " / " + need);
                 Bar(card + "/Cards/Fill", max ? 1f : c / (float)Mathf.Max(1, need));
                 Show(card + "/Selected", i == hero);
+                Show(card + "/Check", i == hero);
                 Show(card + "/Upgrade", PlayerProfile.CanUpgrade(i));
             }
         }
@@ -980,7 +982,7 @@ namespace DawnOfPlay.HitMaster
             }
             var shown = PlayerProfile.Boosts[Mathf.Clamp(_boost, 0, PlayerProfile.Boosts.Length - 1)];
             bool on = level >= shown.level;
-            Pic("Boost/Panel/Face", def.cardArt != null ? def.cardArt : def.portrait);
+            HeroPop.On(T("Boost/Panel"), def);
             Tint("Boost/Panel/Rays", HeroBackdrop.ColorOf(_viewed));
             Txt("Boost/Panel/Title", def.displayName.ToUpperInvariant());
             Txt("Boost/Panel/Text/Name", shown.name);
@@ -993,7 +995,7 @@ namespace DawnOfPlay.HitMaster
         {
             var def = Champions.Get(_viewed);
             var art = def.cardArt != null ? def.cardArt : def.portrait;
-            Pic("Skins/Panel/Face", art);
+            HeroPop.On(T("Skins/Panel"), def);
             Pic("Skins/Panel/S0/Face", art);
             Tint("Skins/Panel/Rays", HeroBackdrop.ColorOf(_viewed));
             Txt("Skins/Panel/Name", def.displayName.ToUpperInvariant());
@@ -1002,14 +1004,6 @@ namespace DawnOfPlay.HitMaster
         void Stat(int row, string value, string gain)
         {
             Txt("Hero/Power/S" + row + "/Value", value + (string.IsNullOrEmpty(gain) || gain == "0" ? "" : "<size=80%><color=#5CF07A> +" + gain + "</color></size>"));
-        }
-
-        void Quest(int index, int have, int goal, bool paid)
-        {
-            string row = "Quests/Q" + index;
-            Txt(row + "/Bar/Count", paid ? "DONE" : Mathf.Min(have, goal) + " / " + goal);
-            Bar(row + "/Bar/Fill", paid ? 1f : have / (float)goal);
-            Show(row + "/Done", paid);
         }
     }
 }

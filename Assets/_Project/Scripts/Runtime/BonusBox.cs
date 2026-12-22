@@ -4,13 +4,17 @@ using UnityEngine;
 namespace DawnOfPlay.HitMaster
 {
     /// <summary>
-    /// A box with health that appears on an island and carries a bonus for the champion of THAT island.
+    /// A box with health that falls onto an island and carries a bonus for the champion of THAT island. First only its
+    /// shadow is there (SkyShadow); whoever stands under it when it lands is pushed away and stunned.
     /// Anyone's projectile damages it (it also blocks the shot). If the island's own fighter breaks it, they get
     /// the bonus; if the other player breaks it, nobody does - the bonus is denied.
     /// </summary>
     public class BonusBox : MonoBehaviour
     {
+        /// <summary>Boxes on the ground: only these can be hit, picked and bumped into.</summary>
         public static readonly List<BonusBox> All = new List<BonusBox>();
+        /// <summary>Boxes that are still in the air (their shadow is on the ground).</summary>
+        public static readonly List<BonusBox> Incoming = new List<BonusBox>();
 
         [Header("Setup")]
         public Renderer body;
@@ -23,6 +27,18 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("Seconds before an untouched box disappears.")]
         public float lifetime = 14f;
         public float spinSpeed = 25f;
+
+        [Header("Falling in")]
+        [Tooltip("Seconds only the shadow is there: time to step aside.")]
+        public float warning = 0.8f;
+        public float fallTime = 0.34f;
+        public float dropHeight = 14f;
+        [Tooltip("Whoever stands this close to the middle when it lands is hit.")]
+        public float crushRadius = 1f;
+        [Tooltip("Seconds of stun, and how hard the fighter is pushed away.")]
+        public float crushStun = 1.3f, crushPush = 21f;
+        [Tooltip("Ring around the shadow. Not the bonus's own colour: green would look like a good place to stand.")]
+        public Color warningColor = new Color(1f, 0.74f, 0.18f);
 
         /// <summary>Id shared by both phones in a multiplayer match.</summary>
         [System.NonSerialized] public int NetId;
@@ -38,11 +54,25 @@ namespace DawnOfPlay.HitMaster
         Color _color;
         ChampionDef _displayOwner;
         WorldTag _tag;
-        float _age, _flash, _punch;
+        float _age, _flash, _punch, _air;
         bool _gone;
+        SkyShadow _shadow;
 
-        void OnEnable() => All.Add(this);
-        void OnDisable() => All.Remove(this);
+        /// <summary>On the ground.</summary>
+        public bool Landed { get; private set; }
+        public float TimeToLand => Landed ? 0f : _air;
+        /// <summary>Blocks fighters. Not in the very first moment, so whoever was hit slides out from under it.</summary>
+        public bool Solid => Landed && _age > 0.22f;
+
+        void OnEnable() { if (Landed) All.Add(this); else Incoming.Add(this); }
+        void OnDisable() { All.Remove(this); Incoming.Remove(this); }
+
+        public static BonusBox Find(int id)
+        {
+            foreach (var b in All) if (b.NetId == id) return b;
+            foreach (var b in Incoming) if (b.NetId == id) return b;
+            return null;
+        }
 
         public void Init(BonusType type, Team island)
         {
@@ -52,13 +82,66 @@ namespace DawnOfPlay.HitMaster
             _displayOwner = OwnerChampion(island);
             _color = Bonus.Color(type);
 
-            if (visual != null) visual.localScale = Vector3.zero;
+            if (visual != null) visual.gameObject.SetActive(false);
+            _air = warning + fallTime;
+            _shadow = SkyShadow.Show(transform.position, 2.1f, warningColor, _air);
+            RefreshBadge();
+        }
+
+        void Fall(float dt)
+        {
+            _air -= dt;
+            if (visual != null && _air < fallTime)
+            {
+                float k = Mathf.Clamp01(1f - _air / Mathf.Max(0.01f, fallTime));
+                visual.gameObject.SetActive(true);
+                visual.localPosition = Vector3.up * (dropHeight * (1f - k * k));
+                visual.localScale = new Vector3(0.9f, 1.18f, 0.9f);
+                visual.Rotate(0f, 260f * dt, 0f, Space.World);
+            }
+            if (_air <= 0f) Land();
+        }
+
+        void Land()
+        {
+            Landed = true;
+            Incoming.Remove(this);
+            All.Add(this);
+            _age = 0f;
+            _punch = 1f;
+            if (visual != null)
+            {
+                visual.gameObject.SetActive(true);
+                visual.localPosition = Vector3.zero;
+            }
             if (GameFeel.Instance != null)
             {
-                _tag = GameFeel.Instance.CreateTag(transform, Bonus.Label(type, OwnerChampion(island)), _color, new Vector3(0f, 1.7f, 0f));
-                GameFeel.Instance.PlayItemSpawn(transform.position);
+                _tag = GameFeel.Instance.CreateTag(transform, Bonus.Label(Type, OwnerChampion(Island)), _color, new Vector3(0f, 1.7f, 0f));
+                GameFeel.Instance.PlayBoxLanding(transform.position, _color);
             }
             RefreshBadge();
+            Crush();
+        }
+
+        /// <summary>Whoever stood under it. In multiplayer each phone checks the fighters it plays and tells the others.</summary>
+        void Crush()
+        {
+            for (int i = 0; i < Fighter.All.Count; i++)
+            {
+                var f = Fighter.All[i];
+                if (!f.IsAlive || f.controlLocked || f.isRemote || f.IsInvulnerable) continue;
+                Vector3 away = f.transform.position - transform.position;
+                away.y = 0f;
+                if (away.magnitude > crushRadius) continue;
+                // right under it: towards the middle of the island, where there is room
+                if (away.sqrMagnitude < 0.01f && Arena.Instance != null) away = Arena.Instance.ZoneCenter(f.team) - transform.position;
+                away.y = 0f;
+                if (away.sqrMagnitude < 0.01f) away = Vector3.right;
+                f.Shove(away.normalized * crushPush);
+                f.Stun(crushStun, false);
+                if (GameFeel.Instance != null) GameFeel.Instance.PlayCrush(f, transform.position);
+                if (NetGame.Online) NetGame.Session.OnLocalBoxCrush(this, f);
+            }
         }
 
         // An existing chest can outlive a respawn. Show the reward Resolve will actually grant.
@@ -80,6 +163,11 @@ namespace DawnOfPlay.HitMaster
                 RefreshBadge();
             }
             float dt = Time.deltaTime;
+            if (!Landed)
+            {
+                Fall(dt);
+                return;
+            }
             _age += dt;
             if (_flash > 0f)
             {
@@ -90,11 +178,9 @@ namespace DawnOfPlay.HitMaster
 
             if (visual != null)
             {
-                // pop in, wobble when hit, blink away near the end of its life
-                float pop = Mathf.Clamp01(_age / 0.25f);
-                float scale = pop < 1f ? Mathf.Lerp(0f, 1.2f, pop) : Mathf.Lerp(1.2f, 1f, Mathf.Clamp01((_age - 0.25f) / 0.12f));
-                float squash = Mathf.Sin(_punch * Mathf.PI * 3f) * _punch * 0.3f;
-                visual.localScale = new Vector3(scale * (1f + squash), scale * (1f - squash), scale * (1f + squash));
+                // flat from the landing, wobble when hit, blink away near the end of its life
+                float squash = Mathf.Sin(_punch * Mathf.PI * 3f) * _punch * 0.3f + 0.45f * Mathf.Pow(Mathf.Clamp01(1f - _age / 0.16f), 2f);
+                visual.localScale = new Vector3(1f + squash, 1f - squash, 1f + squash);
                 visual.Rotate(0f, spinSpeed * dt, 0f, Space.World);
 
                 float left = lifetime - _age;
@@ -189,6 +275,7 @@ namespace DawnOfPlay.HitMaster
             _gone = true;
             if (puff && GameFeel.Instance != null) GameFeel.Instance.PlayItemSpawn(transform.position);
             if (_tag != null) Destroy(_tag.gameObject);
+            if (_shadow != null) Destroy(_shadow.gameObject);
             Destroy(gameObject);
         }
 

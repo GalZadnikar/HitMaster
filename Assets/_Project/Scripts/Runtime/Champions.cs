@@ -28,6 +28,8 @@ namespace DawnOfPlay.HitMaster
         public Sprite portrait;
         [Tooltip("Bigger picture with the weapon in hand, for the roster and the screens around a match.")]
         public Sprite cardArt;
+        [Range(0.5f, 1f), Tooltip("Where the head ends in that picture (1 = its top edge). Measured by HitMaster > Build Main Menu.")]
+        public float cardHead = 0.85f;
         public Sprite specialIcon;
         public AnimatorOverrideController animations;
         public string shotHint;

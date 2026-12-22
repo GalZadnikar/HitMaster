@@ -78,6 +78,8 @@ namespace DawnOfPlay.HitMaster
             Hero,
             /// <summary>Party: the host went back to the main screen after a match and everyone comes along.</summary>
             ToParty,
+            /// <summary>A box landed on a fighter: stunned (the push shows in its position).</summary>
+            BoxCrush,
         }
 
         /// <summary>One player of the party on the main screen.</summary>
@@ -1129,6 +1131,17 @@ namespace DawnOfPlay.HitMaster
             SendAll(w);
         }
 
+        /// <summary>A box landed on a fighter this phone plays.</summary>
+        public void OnLocalBoxCrush(BonusBox box, Fighter victim)
+        {
+            byte seat = SeatOf(victim);
+            if (seat == NoSeat) return;
+            var w = Begin(Op.BoxCrush);
+            w.WriteValueSafe(seat);
+            w.WriteValueSafe(box.crushStun);
+            SendAll(w);
+        }
+
         /// <summary>Quick chat from a fighter this phone plays (its player, or a bot on the host).</summary>
         public void SendChat(Fighter from, byte kind, byte index)
         {
@@ -1350,7 +1363,7 @@ namespace DawnOfPlay.HitMaster
 
         /// <summary>Messages about a fighter that every phone needs, so the host passes them on.</summary>
         static bool PassedOn(Op op) =>
-            op == Op.ThrowStart || op == Op.Shot || op == Op.ShotEnd || op == Op.Hit || op == Op.Respawn || op == Op.TrapHit || op == Op.Chat;
+            op == Op.ThrowStart || op == Op.Shot || op == Op.ShotEnd || op == Op.Hit || op == Op.Respawn || op == Op.TrapHit || op == Op.Chat || op == Op.BoxCrush;
 
         void Handle(Op op, FastBufferReader r, ulong sender)
         {
@@ -1604,6 +1617,16 @@ namespace DawnOfPlay.HitMaster
                     if (trap != null) trap.Remove();
                     return;
                 }
+                case Op.BoxCrush:
+                {
+                    r.ReadValueSafe(out byte seat);
+                    r.ReadValueSafe(out float stun);
+                    var f = FighterOf(seat);
+                    if (!InMatch || f == null || !f.isRemote) return;
+                    f.Stun(stun, false);
+                    if (GameFeel.Instance != null) GameFeel.Instance.PlayCrush(f, f.transform.position);
+                    return;
+                }
                 case Op.BoxSpawn:
                 {
                     r.ReadValueSafe(out int id);
@@ -1621,8 +1644,8 @@ namespace DawnOfPlay.HitMaster
                     r.ReadValueSafe(out float damage);
                     r.ReadValueSafe(out byte attackerSeat);
                     if (!IsHost || !InMatch) return;
-                    foreach (var b in BonusBox.All)
-                        if (b.NetId == id) { HostDamageBox(b, damage, attackerSeat); break; }
+                    var hit = BonusBox.Find(id);
+                    if (hit != null) HostDamageBox(hit, damage, attackerSeat);
                     return;
                 }
                 case Op.BoxState:
@@ -1635,8 +1658,7 @@ namespace DawnOfPlay.HitMaster
                     r.ReadValueSafe(out byte color);
                     r.ReadValueSafe(out Vector3 position);
                     if (IsHost || !InMatch) return;
-                    BonusBox box = null;
-                    foreach (var b in BonusBox.All) if (b.NetId == id) { box = b; break; }
+                    var box = BonusBox.Find(id);
                     Fighter breaker = FighterOf(breakerSeat) ?? enemy;
                     if (!broken) { if (box != null) box.SetHealth(health); }
                     else if (box != null) box.Break(breaker);

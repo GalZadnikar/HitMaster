@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
@@ -11,7 +12,6 @@ namespace DawnOfPlay.HitMaster
     public sealed partial class RewardOpening : MonoBehaviour
     {
         public Camera lens;
-        public Font lettering;
         public Shader metal, stage;
         public Sprite[] heroes;
         public Sprite coinIcon;
@@ -28,11 +28,24 @@ namespace DawnOfPlay.HitMaster
             public readonly Sprite portrait;
             public readonly string title;
             public readonly int quantity;
-            public Drop(Sprite portrait, string title, int quantity)
+            /// <summary>Whose cards these are (-1 = coins), how many the player had before, and how many the next upgrade takes.</summary>
+            public readonly int hero, had, need;
+            public Drop(Sprite portrait, string title, int quantity, int hero = -1, int had = 0, int need = 0)
             {
                 this.portrait = portrait;
                 this.title = title;
                 this.quantity = quantity;
+                this.hero = hero;
+                this.had = had;
+                this.need = need;
+            }
+
+            /// <summary>Cards of a hero that are already booked in the player's profile.</summary>
+            public static Drop Cards(int hero, int count)
+            {
+                var def = Champions.Get(hero);
+                return new Drop(def.cardArt != null ? def.cardArt : def.portrait, def.displayName, count, hero,
+                    Mathf.Max(0, PlayerProfile.Cards(hero) - count), PlayerProfile.CardCost(PlayerProfile.Level(hero)));
             }
         }
 
@@ -49,11 +62,11 @@ namespace DawnOfPlay.HitMaster
         Func<Tier,IEnumerable<Drop>> chestRoll;
         AudioSource sound, fanfareSource;
         Material sky, wrapper, strip;
-        RectTransform hud, pouch, seal, card, back, row, controls, halo, background, fan;
-        Text heading, hint, counter, status;
+        RectTransform hud, pouch, seal, controls, halo, background, fan;
+        TMP_Text heading, hint, counter, status;
         Image flash;
         readonly Image[] steps = new Image[3];
-        readonly Image[] sparks = new Image[54];
+        readonly Image[] sparks = new Image[72];
         Sprite round;
         static Color Ink(string hex) => ColorUtility.TryParseHtmlString("#"+hex,out var c) ? c : Color.white;
         static readonly Color Navy = Ink("16103C"), Cream = Ink("FFF19A");
@@ -99,25 +112,20 @@ namespace DawnOfPlay.HitMaster
             im.color = color;
             return im;
         }
-        Text Caption(Transform parent,string value,int size,float y,Color color,float width=690)
+        TMP_Text Caption(Transform parent,string value,int size,float y,Color color,float width=690)
         {
-            var txt = Box(parent,"Label",width,size*1.6f,0,y).gameObject.AddComponent<Text>();
-            txt.font = lettering;
-            txt.fontSize = size;
-            txt.alignment = TextAnchor.MiddleCenter;
-            txt.text = value;
-            txt.color = color;
-            txt.resizeTextForBestFit = true;
-            txt.resizeTextMinSize = 10;
-            txt.resizeTextMaxSize = size;
-            var shadow = txt.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = Navy;
-            shadow.effectDistance = new Vector2(0,-size*.072f);
+            // this canvas is 720 wide, the fonts are made for 1080
+            var txt = Letters(parent,value,size,0,y,width,color,size*1.5f);
+            txt.enableAutoSizing = true;
+            txt.fontSizeMin = 10;
+            txt.fontSizeMax = size;
             return txt;
         }
         void Awake()
         {
             sound = gameObject.AddComponent<AudioSource>();
+            // the menu's camera is listening already
+            if(lens.TryGetComponent<AudioListener>(out var ear) && FindObjectsByType<AudioListener>(FindObjectsSortMode.None).Length>1) ear.enabled=false;
             fanfareSource = gameObject.AddComponent<AudioSource>();
             var texture = Own(new Texture2D(64,64,TextureFormat.RGBA32,false));
             for(int y=0;y<64;y++)
@@ -138,17 +146,10 @@ namespace DawnOfPlay.HitMaster
             BuildPack();
             hud = Plane(lens.transform,6,.005f,10);
             halo = Box(hud,"Particles",1,1);
-            for(int i=0;i<sparks.Length;i++) sparks[i]=Tile(halo,Color.white,12,22);
+            for(int i=0;i<sparks.Length;i++) sparks[i]=i%4==0?Tile(halo,Color.white,40,40,0,0,skin.star):Tile(halo,Color.white,12,22);
             fan = Box(hud,"Rising cards",1,1);
-            for(int i=0;i<3;i++)
-            {
-                var outline=Tile(fan,Cream,154,211);
-                Tile(outline.transform,Navy,140,196);
-                Tile(outline.transform,Ink("6649DD"),111,166);
-                Tile(outline.transform,Cream,68,68).transform.localRotation=Quaternion.Euler(0,0,45);
-                Tile(outline.transform,Navy,44,44).transform.localRotation=Quaternion.Euler(0,0,45);
-            }
-            row = Box(hud,"Rewards",1,1);
+            for(int i=0;i<3;i++) Tile(fan,Color.white,186,240,0,0,skin.cardBack);
+            BuildTable();
             heading = Caption(hud,"",78,380,Color.white);
             status = Caption(hud,"",30,460,Cream);
             counter = Caption(hud,"",31,-315,Color.white);
@@ -186,12 +187,15 @@ namespace DawnOfPlay.HitMaster
             seal.gameObject.AddComponent<RawImage>().material = strip;
         }
 
-        public void PresentPack(IEnumerable<Drop> rewards, Action onComplete)
+        /// <summary>'morePacks' = how many are left after this one: then the last page also offers OPEN NEXT (see Again).</summary>
+        public void PresentPack(IEnumerable<Drop> rewards, Action onComplete, int morePacks = 0)
         {
             preview = false;
             finished = onComplete;
+            packsLeft = morePacks;
             ResetStage(true);
             drops.AddRange(rewards);
+            Animate(); // everything in its place before the first picture
         }
         public void PresentChest(Func<Tier,IEnumerable<Drop>> resolve, Action onComplete)
         {
@@ -211,10 +215,6 @@ namespace DawnOfPlay.HitMaster
             return true;
         }
 
-        void ClearCards()
-        {
-            foreach(Transform child in row) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
-        }
         void ResetStage(bool isPack,int fixedRarity=-1)
         {
             fixedTier=fixedRarity;
@@ -225,7 +225,8 @@ namespace DawnOfPlay.HitMaster
             tier=pack?1:Mathf.Max(0,fixedTier);
             taps=index=0;
             drops.Clear();
-            ClearCards();
+            ClearTable();
+            Again=false;
             status.text=pack?"HERO SERIES":FixedChest?"TREASURE CHEST":"UPGRADE CHEST";
             heading.text=pack?"CARD PACK":ranks[tier];
             hint.text=pack?"TAP TO TEAR":FixedChest?"TAP TO OPEN":"TAP TO UPGRADE";
@@ -260,11 +261,11 @@ namespace DawnOfPlay.HitMaster
             }
             else
             {
-                drops.Add(new Drop(coinIcon,"Coins",PlayerProfile.ChestCoins((Tier)tier)));
+                drops.Add(new Drop(skin.coins,"Coins",PlayerProfile.ChestCoins((Tier)tier)));
                 counts[Random.Range(0,counts.Length)]=PlayerProfile.ChestCards((Tier)tier);
             }
             for(int i=0;i<counts.Length;i++)
-                if(counts[i]>0) drops.Add(new Drop(heroes[i],heroes[i].name,counts[i]));
+                if(counts[i]>0) drops.Add(new Drop(heroes[i],heroes[i].name,counts[i],i,i,5));
             if(pack) drops.Sort((a,b)=>a.quantity.CompareTo(b.quantity));
         }
         void Play(AudioClip clip,float pitch=1)
@@ -276,7 +277,7 @@ namespace DawnOfPlay.HitMaster
         {
             if(phase==Phase.Ready)
             {
-                if(hit<.33f) return;
+                if(hit<.33f || age<.3f) return;
                 if(!pack && !FixedChest && taps<3)
                 {
                     taps++;
@@ -303,17 +304,20 @@ namespace DawnOfPlay.HitMaster
                         heading.text="UNAVAILABLE";
                         return;
                     }
-                    drops.Add(new Drop(coinIcon,"Coins",coins));
-                    var def=Champions.Get(hero);
-                    if(count>0) drops.Add(new Drop(def.portrait,def.displayName,count));
+                    drops.Add(new Drop(skin.coins,"Coins",coins));
+                    if(count>0) drops.Add(Drop.Cards(hero,count));
                 }
                 else if(!pack) drops.AddRange(chestRoll((Tier)tier));
                 Play(impact,.8f);
                 sound.PlayOneShot(windup,.65f);
+                Haptics.Play(HapticKind.Medium);
                 if(Legendary) fanfareSource.PlayOneShot(fanfare,.78f);
             }
-            else if(phase==Phase.Reveal && age>.46f)
+            else if(phase==Phase.Reveal)
             {
+                // the first tap jumps to the end of the counting, the next one goes on
+                if(!settled) { if(age>.1f) age=Mathf.Max(age,settleAt); return; }
+                Keep(view,index);
                 if(++index<drops.Count) ShowCard();
                 else Summary();
             }
@@ -330,57 +334,6 @@ namespace DawnOfPlay.HitMaster
                 }
             }
         }
-        RectTransform Face(Drop drop)
-        {
-            var r=Box(row,"Hero",380,510);
-            Tile(r,Navy,380,510);
-            Tile(r,Cream,364,494);
-            Tile(r,Navy,346,476);
-            Tile(r,accents[tier],322,316,0,65);
-            if(drop.portrait) Tile(r,Color.white,312,312,0,63,drop.portrait).preserveAspect=true;
-            Caption(r,drop.title.ToUpperInvariant(),48,-133,Color.white,328);
-            Caption(r,"+"+drop.quantity,58,-197,Cream,320);
-            return r;
-        }
-        void ShowCard()
-        {
-            ClearCards();
-            age=advance=0;
-            phase=Phase.Reveal;
-            back=Box(row,"Card back",380,510);
-            Tile(back,Navy,380,510);
-            Tile(back,accents[tier],358,488);
-            Tile(back,Navy,202,202).transform.localRotation=Quaternion.Euler(0,0,45);
-            Caption(back,"?",155,0,Cream);
-            card=Face(drops[index]);
-            status.text=pack?"CARD PACK":ranks[tier]+" CHEST";
-            heading.text=drops[index].portrait==coinIcon?"COINS":"HERO CARDS";
-            counter.text=$"{index+1}  /  {drops.Count}";
-            hint.text=index+1<drops.Count?"TAP FOR NEXT":"VIEW ALL";
-            Play(chime,.95f+.09f*index);
-        }
-        void Summary()
-        {
-            ClearCards();
-            phase=Phase.Summary;
-            age=0;
-            heading.text="REWARDS";
-            counter.text="";
-            hint.text=preview?"OPEN AGAIN":"CONTINUE";
-            controls.gameObject.SetActive(preview);
-            int cols=drops.Count<=4?2:3;
-            int rows=Mathf.CeilToInt((float)drops.Count/cols);
-            float scale=Mathf.Min(.68f,650f/(cols*400),620f/(Mathf.Max(1,rows)*535));
-            for(int i=0;i<drops.Count;i++)
-            {
-                var r=Face(drops[i]);
-                int line=i/cols, n=Mathf.Min(cols,drops.Count-line*cols);
-                r.anchoredPosition=new Vector2((i%cols-(n-1)*.5f)*400,((rows-1)*.5f-line)*535)*scale;
-                r.localScale=Vector3.one*scale;
-            }
-            Play(burst,1.4f);
-        }
-
         static float Ease(float t)
         {
             t=1-Mathf.Clamp01(t);
@@ -416,11 +369,16 @@ namespace DawnOfPlay.HitMaster
                     if(Mathf.Abs(p.y+480)<36) ResetStage(p.x>0);
                     else if(Mathf.Abs(p.y+559)<36) ResetStage(false,Mathf.FloorToInt((p.x+324)/162));
                 }
-                else Tap();
+                else if(phase!=Phase.Summary || preview) Tap();
+                else
+                {
+                    int button=ButtonAt(p);
+                    if(button>=0) { Again=button==1; Tap(); }
+                }
             }
             if(phase==Phase.Opening)
             {
-                if(age>=Release && age-dt<Release) Play(pack?rip:impact,1.08f);
+                if(age>=Release && age-dt<Release) { Play(pack?rip:impact,1.08f); Haptics.Play(HapticKind.Heavy); }
                 if(age>=FlashStart && age-dt<FlashStart) Play(burst,1.24f);
                 if(age>=RevealStart)
                 {
@@ -448,7 +406,7 @@ namespace DawnOfPlay.HitMaster
             float peak=Legendary ? Mathf.SmoothStep(0,1,(t-.8f)/.47f) : 0;
             float pulse=peak*(1-tear);
             zoom+=.11f*strain-.32f*pulse;
-            sky.SetFloat("_Wave",opening ? Mathf.Clamp01((t-Release)/.57f) : 0);
+            sky.SetFloat("_Wave",opening ? Mathf.Clamp01((t-Release)/.57f) : phase==Phase.Reveal && struck ? Mathf.Clamp01((age-impactAt)/.6f) : 0);
             sky.SetFloat("_Peak",peak);
             sky.SetFloat("_Charge",charge);
             wrapper.SetFloat("_Charge",charge+.54f*strain);
@@ -468,31 +426,25 @@ namespace DawnOfPlay.HitMaster
             lid.localRotation=Quaternion.Euler(112*Bounce((t-Release)/.43f),0,0);
             pouch.localScale=.01f*new Vector3(1-.065f*tension*(1-tear)-.035f*strain,1+.08f*tension*(1-tear)+.044f*strain,1);
             pouch.localPosition=new Vector3(.055f*tremor,bob*.105f-tear*3.4f-.35f*tension,0);
+            float enter=phase==Phase.Ready && pack ? Mathf.Max(.01f,Bounce(age/.42f)) : 1;
+            pouch.localScale*=enter;
             pouch.localRotation=Quaternion.Euler(5,Mathf.Sin(clock*2)*14-zoom*11+33*pull,-5+2*bob+tear*14-9*pull);
             seal.anchoredPosition=new Vector2(tear*347+3*tremor+7*strain,231.84f+tear*633+3*tension+5*strain);
             seal.localRotation=Quaternion.Euler(tear*56,0,-tear*52+strain*2.2f);
-            heading.transform.localScale=Vector3.one*(1+.11f*kick);
+            float pop=phase==Phase.Summary ? Bounce(age/.35f) : phase==Phase.Ready ? enter : 1;
+            heading.transform.localScale=Vector3.one*Mathf.Max(.01f,pop+.11f*kick);
             hint.transform.localScale=Vector3.one*(1+.032f*bob);
+            // on the cards' pages the words keep to the edges of the screen
+            bool cards=phase==Phase.Reveal || phase==Phase.Summary;
+            heading.rectTransform.anchoredPosition=new Vector2(0,cards ? TopEdge/1.5f-128 : 380);
+            status.rectTransform.anchoredPosition=new Vector2(0,cards ? TopEdge/1.5f-62 : 460);
+            hint.rectTransform.anchoredPosition=new Vector2(0,cards && !preview ? LowEdge/1.5f+76 : -404);
             for(int i=0;i<3;i++)
             {
                 steps[i].gameObject.SetActive(!pack&&!FixedChest&&phase==Phase.Ready);
                 steps[i].color=i<taps?Cream:Navy;
             }
-            if(phase==Phase.Reveal)
-            {
-                float turn= Mathf.SmoothStep(0,1,age/.41f);
-                card.gameObject.SetActive(turn>=.5f);
-                back.gameObject.SetActive(turn<.5f);
-                row.localRotation=Quaternion.Euler(0,turn<.5f?180*turn:180*(turn-1),-13*(1-turn));
-                row.localScale=Vector3.one*(.35f+.65f*Bounce(age/.48f));
-                row.anchoredPosition=Vector2.down*(1-Ease(age/.45f))*340;
-            }
-            else
-            {
-                row.localRotation=Quaternion.identity;
-                row.anchoredPosition=Vector2.zero;
-                row.localScale=Vector3.one*(phase==Phase.Summary?Bounce(age/.38f):1);
-            }
+            AnimateCards();
             float rise=Ease((t-Release-.07f)/.48f);
             fan.gameObject.SetActive(rise>0);
             if(rise>0)
@@ -507,8 +459,18 @@ namespace DawnOfPlay.HitMaster
                 }
             }
             float flare=opening?Mathf.SmoothStep(0,1,(t-FlashStart)/.20f):0;
-            if(phase==Phase.Reveal&&index==0) flare=1-Ease(age/.31f);
-            flash.color=new Color(1,1,1,flare);
+            var light=Color.white;
+            if(phase==Phase.Reveal)
+            {
+                if(index==0) flare=1-Ease(age/.31f);
+                if(struck && view!=null)
+                {
+                    flare=Mathf.Max(flare,.62f*(1-Ease((age-impactAt)/.3f)));
+                    light=Color.Lerp(Color.white,view.color,.3f);
+                }
+            }
+            light.a=flare;
+            flash.color=light;
             Particles(Mathf.Min(hit,advance));
         }
 
@@ -524,8 +486,8 @@ namespace DawnOfPlay.HitMaster
                 if(i>=18)
                 {
                     float f=Mathf.Clamp01(since/(.55f+.12f*(i%5)));
-                    radius=Ease(f)*(360+43*(i%6));
-                    size=21*(1-f);
+                    radius=Ease(f)*(400+52*(i%6));
+                    size=25*(1-f);
                     y=-320*f*f;
                 }
                 if(phase==Phase.Opening && i>=18)
@@ -555,7 +517,7 @@ namespace DawnOfPlay.HitMaster
                 s.rectTransform.anchoredPosition=new Vector2(Mathf.Cos(a)*radius,Mathf.Sin(a)*radius*(i<18?.76f:1.3f)+y);
                 s.rectTransform.localRotation=Quaternion.Euler(0,0,i*35+clock*155);
                 s.rectTransform.localScale=Vector3.one*(size/14);
-                s.color=i%3==0?Cream:i%3==1?Color.white:accents[tier];
+                s.color=i%3==0?Cream:i%3==1?Color.white:Color.Lerp(spark,Color.white,.25f);
             }
         }
     }

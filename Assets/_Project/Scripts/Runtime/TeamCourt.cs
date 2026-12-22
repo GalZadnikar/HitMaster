@@ -42,7 +42,7 @@ namespace DawnOfPlay.HitMaster
                 court.SetPropertyBlock(block);
             }
             _duelGoal = match.roundsToWin;
-            match.roundsToWin = 3;
+            match.roundsToWin = 2 + match.teamRespawns; // two fighters, and everyone who comes back
             _homeLabel = blue.text;
             _awayLabel = red.text;
             blue.text = "BLUE";

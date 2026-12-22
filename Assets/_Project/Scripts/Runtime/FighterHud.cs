@@ -60,7 +60,7 @@ namespace DawnOfPlay.HitMaster
         void LateUpdate()
         {
             if (fighter == null) return;
-            if (_floatingGroup != null) _floatingGroup.alpha = fighter.IsAlive ? 1f : 0f;
+            if (_floatingGroup != null) _floatingGroup.alpha = fighter.IsAlive && !fighter.IsDropping ? 1f : 0f;
             if (_cam == null) _cam = Camera.main;
 
             float health = fighter.maxHealth > 0f ? fighter.Health / fighter.maxHealth : 0f;

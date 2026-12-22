@@ -108,6 +108,7 @@ namespace DawnOfPlay.HitMaster
             if (fly == null || cell == null) { Land(c.kind, c.amount); return; }
             var icon = cell.Find("Icon");
             Vector3 from = (icon != null ? icon : cell).position;
+            if (_tab == Quests) PaintQuests(); // there the check mark replaces the reward
             if (window != null)
             {
                 // out of the list's sight: it comes from the nearest edge
@@ -233,8 +234,8 @@ namespace DawnOfPlay.HitMaster
                 return;
             }
             if (_tearing) return;
+            if (packOpening != null) { StartCoroutine(Tear()); return; }
             var got = PlayerProfile.OpenPack(Selected, out int spare);
-            if (packOpening != null) { StartCoroutine(Tear(got, spare)); return; }
             string body = "";
             for (int i = 0; i < got.Length && i < Champions.Count; i++)
                 if (got[i] > 0)
@@ -248,18 +249,21 @@ namespace DawnOfPlay.HitMaster
         bool _tearing;
         RewardOpening _opening;
 
-        IEnumerator Tear(int[] got, int spare)
+        /// <summary>Opens a pack in the profile and lists what was in it, the biggest last.</summary>
+        List<RewardOpening.Drop> Unpack()
         {
-            _tearing = true;
+            var got = PlayerProfile.OpenPack(Selected, out int spare);
             var drops = new List<RewardOpening.Drop>();
             for (int i = 0; i < got.Length && i < Champions.Count; i++)
-            {
-                var def = Champions.Get(i);
-                if (got[i] > 0) drops.Add(new RewardOpening.Drop(def.cardArt != null ? def.cardArt : def.portrait, def.displayName, got[i]));
-            }
-            drops.Sort((a, b) => a.quantity.CompareTo(b.quantity)); // the big one last
-            if (spare > 0) drops.Insert(0, new RewardOpening.Drop(coinIcon, "Coins", spare));
-            var canvas = GetComponentInParent<Canvas>().rootCanvas;
+                if (got[i] > 0) drops.Add(RewardOpening.Drop.Cards(i, got[i]));
+            drops.Sort((a, b) => a.quantity.CompareTo(b.quantity));
+            if (spare > 0) drops.Insert(0, new RewardOpening.Drop(packOpening.skin.coins, "Coins", spare));
+            return drops;
+        }
+
+        IEnumerator Tear()
+        {
+            _tearing = true;
             yield return null; // the tap that opened it must not tear it too
             if (_opening == null)
             {
@@ -267,17 +271,31 @@ namespace DawnOfPlay.HitMaster
                 _opening.preview = false;
                 _opening.startWithPack = true;
             }
-            _opening.gameObject.SetActive(true);
-            yield return null; // it builds itself in its first frame
-            bool done = false;
-            _opening.PresentPack(drops, () => done = true);
-            canvas.enabled = false;
-            while (!done && _opening != null && _opening.gameObject.activeSelf) yield return null;
+            ShowMenu(false);
+            do
+            {
+                bool done = false;
+                var drops = Unpack();
+                _opening.gameObject.SetActive(true);
+                _opening.PresentPack(drops, () => done = true, PlayerProfile.Packs);
+                while (!done && _opening != null && _opening.gameObject.activeSelf) yield return null;
+            }
+            while (_opening != null && _opening.Again && PlayerProfile.Packs > 0);
             yield return null;
-            canvas.enabled = true;
-            _tearing = false;
+            StopTearing();
             Refresh();
             if (PlayerProfile.CanUpgrade(Selected)) Toast(Champions.Get(Selected).displayName + " can be upgraded!");
+        }
+
+        void ShowMenu(bool on) => GetComponentInParent<Canvas>(true).rootCanvas.enabled = on;
+
+        /// <summary>Back to the menu; also when a match starts in the middle of it (the host pressed PLAY).</summary>
+        void StopTearing()
+        {
+            if (!_tearing) return;
+            _tearing = false;
+            if (_opening != null) _opening.gameObject.SetActive(false);
+            ShowMenu(true);
         }
     }
 }

@@ -10,9 +10,9 @@ namespace DawnOfPlay.HitMaster
         public int coins, xp, passXp;
         /// <summary>Finishes towards the next pack after this match (0..PackEvery-1) and packs earned by it.</summary>
         public int packProgress, packsEarned;
-        /// <summary>What came on top of the match: daily goals and wins, one line each.</summary>
+        /// <summary>What came on top of the match: daily wins (already paid) and finished quests (to claim), one line each.</summary>
         public RewardLine[] bonus;
-        /// <summary>Goals this match completed, ready to show ("Finish 2 duels: +1 pack").</summary>
+        /// <summary>The daily win of this match, ready to show ("Daily win 2: +2 cards").</summary>
         public string goals;
     }
 
@@ -21,6 +21,8 @@ namespace DawnOfPlay.HitMaster
         public string name;
         public PassRewardKind kind;
         public int amount;
+        /// <summary>Not paid yet: it waits on the quests page to be claimed.</summary>
+        public bool later;
     }
 
     public enum PassRewardKind
@@ -42,12 +44,12 @@ namespace DawnOfPlay.HitMaster
 
     /// <summary>
     /// Everything the player owns and has done outside a match: coins, gems, hero cards and levels, packs,
-    /// daily and weekly goals, the shop's daily stock and the rank pass. Trophies live in PlayerRank.
+    /// daily and weekly quests, the shop's daily stock and the rank pass. Trophies live in PlayerRank.
     /// Kept on this device (PlayerPrefs, one JSON) until there are accounts and a server to hold it,
     /// so every number here is a playtest value and can be changed freely.
     /// Rewards come from the same matches that count for rank: for now, matches against bots.
     /// </summary>
-    public static class PlayerProfile
+    public static partial class PlayerProfile
     {
         [Serializable]
         class Data
@@ -57,8 +59,12 @@ namespace DawnOfPlay.HitMaster
             public int[] chests = new int[4];
             public int[] heroLevel = new int[0], heroCards = new int[0];
             public string day = "", week = "";
-            public int dayFinishes, dayHits, weekFinishes, bundlesBought, dayWins;
-            public bool dayFinishPaid, dayHitsPaid, weekPaid, giftTaken;
+            public int bundlesBought, dayWins;
+            public bool giftTaken;
+            // the three goals from before there were quests: only read once, to carry their progress over
+            public int dayFinishes, dayHits, weekFinishes;
+            public bool dayFinishPaid, dayHitsPaid, weekPaid;
+            public QuestSheet daily = new QuestSheet(), weekly = new QuestSheet();
             public int passXp, passClaimed, passFree, passPaid, passSkins, roadTaken;
             public bool premium;
             public string flag = "";
@@ -78,7 +84,6 @@ namespace DawnOfPlay.HitMaster
         public const int CoinsPerCard = 10;
         public const int FinishCoins = 30, WinCoins = 15, FinishXp = 40, WinXp = 20;
         public const int PackEvery = 3, PackFocusCards = 6, PackRandomCards = 4, SpareCardCoins = 10;
-        public const int DailyFinishGoal = 2, DailyHitGoal = 8, DailyHitCoins = 50, WeeklyFinishGoal = 10, WeeklyPacks = 2;
         public const int BundleCards = 5, BundleCoins = 100, BundlesPerDay = 2, GiftCoins = 25;
         public const int PackGems = 30, CoinPileGems = 40, CoinPile = 500;
         public const int XpPerLevel = 250, PassXpPerTier = 100, PassTiers = 12;
@@ -95,6 +100,8 @@ namespace DawnOfPlay.HitMaster
                 {
                     string json = PlayerPrefs.GetString(Key, "");
                     _d = string.IsNullOrEmpty(json) ? new Data() : JsonUtility.FromJson<Data>(json) ?? new Data();
+                    if (_d.daily == null) _d.daily = new QuestSheet();
+                    if (_d.weekly == null) _d.weekly = new QuestSheet();
                     if (string.IsNullOrEmpty(json)) _d.heroCards = new[] { CardCosts[0] }; // a new player can make the first upgrade at once
                 }
                 int n = Mathf.Max(1, Champions.Count);
@@ -134,18 +141,20 @@ namespace DawnOfPlay.HitMaster
 
         static void Roll()
         {
-            if (_d.day != Today)
+            bool newDay = _d.day != Today, newWeek = _d.week != ThisWeek;
+            if (newDay)
             {
                 _d.day = Today;
                 _d.dayFinishes = _d.dayHits = _d.bundlesBought = _d.dayWins = 0;
                 _d.dayFinishPaid = _d.dayHitsPaid = _d.giftTaken = _d.dealTaken = false;
             }
-            if (_d.week != ThisWeek)
+            if (newWeek)
             {
                 _d.week = ThisWeek;
                 _d.weekFinishes = 0;
                 _d.weekPaid = false;
             }
+            if (newDay || newWeek || _d.daily.quests.Length == 0 || _d.weekly.quests.Length == 0) RollQuests(newDay, newWeek);
         }
 
         public static TimeSpan UntilTomorrow => DateTime.Now.Date.AddDays(1) - DateTime.Now;
@@ -327,14 +336,6 @@ namespace DawnOfPlay.HitMaster
             return got;
         }
 
-        // ---- matches and goals
-        public static int DayFinishes => D.dayFinishes;
-        public static int DayHits => D.dayHits;
-        public static int WeekFinishes => D.weekFinishes;
-        public static bool DayFinishPaid => D.dayFinishPaid;
-        public static bool DayHitsPaid => D.dayHitsPaid;
-        public static bool WeekPaid => D.weekPaid;
-
         // ---- daily wins: the first wins of a day each pay something
         public const int DailyWinSteps = 5;
         /// <summary>Wins today that paid (0..DailyWinSteps).</summary>
@@ -370,8 +371,9 @@ namespace DawnOfPlay.HitMaster
         public static string RewardName(PassRewardKind kind, int amount) => "+" + amount + " " + (kind == PassRewardKind.Coins ? "coins"
             : kind == PassRewardKind.Gems ? "gems" : kind == PassRewardKind.Pack ? (amount == 1 ? "pack" : "packs") : kind == PassRewardKind.Skin ? "hero skin" : "cards");
 
-        /// <summary>Books a finished match that counts (win or lose): coins, XP, pack progress, goals and pass XP.</summary>
-        public static MatchReward GrantMatch(bool won, int hits)
+        // ---- matches
+        /// <summary>Books a finished match that counts (win or lose): coins, XP, pack progress, pass XP, the daily win and quests.</summary>
+        public static MatchReward GrantMatch(bool won, MatchStats stats, bool crew, int hero)
         {
             var d = D;
             var r = new MatchReward { granted = true };
@@ -392,31 +394,7 @@ namespace DawnOfPlay.HitMaster
             if (won) d.wins++;
             d.bestStreak = Mathf.Max(d.bestStreak, PlayerRank.Streak);
             var bonus = new System.Collections.Generic.List<RewardLine>();
-            d.dayFinishes++;
-            d.weekFinishes++;
-            d.dayHits += Mathf.Max(0, hits);
             string goals = "";
-            if (!d.dayFinishPaid && d.dayFinishes >= DailyFinishGoal)
-            {
-                d.dayFinishPaid = true;
-                d.packs++;
-                goals += "Daily goal: +1 pack\n";
-                bonus.Add(new RewardLine { name = "DAILY GOAL", kind = PassRewardKind.Pack, amount = 1 });
-            }
-            if (!d.dayHitsPaid && d.dayHits >= DailyHitGoal)
-            {
-                d.dayHitsPaid = true;
-                d.coins += DailyHitCoins;
-                goals += "Daily goal: +" + DailyHitCoins + " coins\n";
-                bonus.Add(new RewardLine { name = "DAILY GOAL", kind = PassRewardKind.Coins, amount = DailyHitCoins });
-            }
-            if (!d.weekPaid && d.weekFinishes >= WeeklyFinishGoal)
-            {
-                d.weekPaid = true;
-                d.packs += WeeklyPacks;
-                goals += "Weekly goal: +" + WeeklyPacks + " packs\n";
-                bonus.Add(new RewardLine { name = "WEEKLY GOAL", kind = PassRewardKind.Pack, amount = WeeklyPacks });
-            }
             if (won && d.dayWins < DailyWinSteps)
             {
                 DailyWinReward(d.dayWins, out var kind, out int amount);
@@ -425,6 +403,7 @@ namespace DawnOfPlay.HitMaster
                 goals += "Daily win " + d.dayWins + ": " + RewardName(kind, amount) + "\n";
                 bonus.Add(new RewardLine { name = "DAILY WIN " + d.dayWins, kind = kind, amount = amount });
             }
+            CountQuests(won, stats, crew, hero, bonus);
             r.goals = goals.TrimEnd('\n');
             r.bonus = bonus.ToArray();
             Save();

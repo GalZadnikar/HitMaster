@@ -32,6 +32,9 @@ namespace DawnOfPlay.HitMaster
         public Side player = new Side();
         public Side enemy = new Side();
 
+        /// <summary>Only the player's own, also in 2v2: traps stepped on and ultis thrown (for quests).</summary>
+        [NonSerialized] public int ownTraps, ownUltis;
+
         public Side Of(Team team) => team == Team.Player ? player : enemy;
         Side Other(Team team) => team == Team.Player ? enemy : player;
 
@@ -55,16 +58,19 @@ namespace DawnOfPlay.HitMaster
             f.Damaged -= OnDamaged;
             f.VolleyFired -= OnVolley;
             f.Stunned -= OnStunned;
+            f.UltiFired -= OnUlti;
             if (!on) return;
             f.Damaged += OnDamaged;
             f.VolleyFired += OnVolley;
             f.Stunned += OnStunned;
+            f.UltiFired += OnUlti;
         }
 
         public void ResetAll()
         {
             player = new Side();
             enemy = new Side();
+            ownTraps = ownUltis = 0;
         }
 
         void OnDamaged(Fighter victim, float amount, bool direct)
@@ -75,7 +81,14 @@ namespace DawnOfPlay.HitMaster
         }
 
         void OnVolley(Fighter thrower) => Of(thrower.team).throws++;
-        void OnStunned(Fighter victim) => Of(victim.team).stuns++;
+        void OnStunned(Fighter victim)
+        {
+            if (!victim.StunnedByTrap) return;
+            Of(victim.team).stuns++;
+            if (victim == playerFighter) ownTraps++;
+        }
+
+        void OnUlti(Fighter thrower) { if (thrower == playerFighter) ownUltis++; }
 
         public void AddBooster(Team team) => Of(team).boosters++;
         public void AddDeny(Team team) => Of(team).denies++;

@@ -21,7 +21,9 @@ namespace DawnOfPlay.HitMaster
     }
 
     /// <summary>
-    /// Match flow, best of three: every K.O. is a point, first to 'roundsToWin' (2) wins.
+    /// Match flow. 1v1 is best of three: every K.O. is a point, first to 'roundsToWin' (2) wins.
+    /// 2v2: each team has 'teamRespawns' (2) respawns. The first two of a team to fall come back, whoever falls after that
+    /// stays out, so the fourth K.O. finishes the team.
     /// After a K.O. only the loser comes back - somewhere on their island, blinking and untouchable for a moment,
     /// and they may switch champion while they wait. The other fighter keeps the health they had.
     /// </summary>
@@ -35,6 +37,10 @@ namespace DawnOfPlay.HitMaster
         public Text bannerText;
         [Tooltip("FIGHT!, K.O.!... in the menu's lettering. Used instead of the text above when set.")]
         public TMPro.TMP_Text banner;
+        [Tooltip("The smaller line under the banner: what this K.O. means.")]
+        public TMPro.TMP_Text notice;
+        [Tooltip("2v2: the word beside the respawns a team has left.")]
+        public TMPro.TMP_Text playerLives, enemyLives;
         [Tooltip("Spawns traps and bonus boxes; optional.")]
         public ArenaDirector director;
         [Tooltip("Old setting, no longer used.")]
@@ -45,6 +51,8 @@ namespace DawnOfPlay.HitMaster
         public int roundsToWin = 2;
         [Tooltip("Seconds a fighter stays down before coming back (time to pick another champion).")]
         public float respawnDelay = 5f;
+        [Tooltip("2v2: how often fighters of a team come back, together. After that they stay out.")]
+        public int teamRespawns = 2;
         [Tooltip("Seconds of blinking protection after coming back.")]
         public float respawnInvulnerability = 2f;
         [Tooltip("Seconds between the last K.O. and the result screen.")]
@@ -106,6 +114,29 @@ namespace DawnOfPlay.HitMaster
         [NonSerialized] public Func<Fighter, int> respawnChampionOverride;
 
         int _playerScore, _enemyScore;
+        readonly System.Collections.Generic.Dictionary<Fighter, float> _backAt = new System.Collections.Generic.Dictionary<Fighter, float>();
+        readonly System.Collections.Generic.HashSet<Fighter> _out = new System.Collections.Generic.HashSet<Fighter>();
+
+        /// <summary>2v2: this fighter stays down, their team has no respawns left.</summary>
+        public bool IsOut(Fighter f) => _out.Contains(f);
+        /// <summary>K.O.s this team has taken in this match.</summary>
+        int Fallen(Team team) => team == Team.Player ? _enemyScore : _playerScore;
+        /// <summary>2v2: how many more of this team's fighters come back.</summary>
+        public int RespawnsLeft(Team team) => Mathf.Max(0, teamRespawns - Fallen(team));
+
+        /// <summary>Seconds until a knocked-out fighter is back, and the same as a part of the whole wait (1..0).</summary>
+        public float SecondsDown(Fighter f, out float part)
+        {
+            float left = _backAt.TryGetValue(f, out float at) ? Mathf.Max(0f, at - Time.unscaledTime) : 0f;
+            part = Mathf.Clamp01(left / Mathf.Max(0.1f, respawnDelay));
+            return left;
+        }
+
+        void ForgetFallen()
+        {
+            _backAt.Clear();
+            _out.Clear();
+        }
         bool _resultPlayerWon;
         Coroutine _banner;
 
@@ -170,6 +201,7 @@ namespace DawnOfPlay.HitMaster
                 stages.BeginMatch();
             MatchId++;
             _playerScore = _enemyScore = 0;
+            ForgetFallen();
 
             bool online = mode == MatchMode.Host || mode == MatchMode.Client;
             enemy.isRemote = online;
@@ -263,6 +295,7 @@ namespace DawnOfPlay.HitMaster
             Mode = MatchMode.None;
             Teams = false;
             MatchLive = false;
+            ForgetFallen();
             ClearArena();
             if (GameFeel.Instance != null) GameFeel.Instance.ResetTime();
             enemy.isRemote = false;
@@ -273,6 +306,7 @@ namespace DawnOfPlay.HitMaster
             ResetUltis();
             player.controlLocked = enemy.controlLocked = true;
             if (Banner != null) Banner.gameObject.SetActive(false);
+            if (notice != null) notice.gameObject.SetActive(false);
             if (victory != null) victory.Hide();
             if (respawnPicker != null) respawnPicker.Hide();
             SetGameUi(false);
@@ -347,9 +381,27 @@ namespace DawnOfPlay.HitMaster
                 EndMatch(playerScored);
                 return;
             }
-            ShowBanner(playerScored ? "K.O.!" : "OUCH!", playerScored ? new Color(1f, 0.85f, 0.2f) : new Color(1f, 0.35f, 0.3f), 1.3f);
+            bool back = !Teams || Fallen(loser.team) <= teamRespawns;
+            if (back) _backAt[loser] = Time.unscaledTime + respawnDelay;
+            else _out.Add(loser);
+            ShowBanner(playerScored ? "K.O.!" : loser == player && !back ? "OUT!" : "OUCH!", playerScored ? new Color(1f, 0.85f, 0.2f) : new Color(1f, 0.35f, 0.3f), 2f, Meaning(loser, back), loser == player && back);
             // each phone brings back the fighter it controls
-            if (!loser.isRemote) StartCoroutine(RespawnRoutine(loser));
+            if (back && !loser.isRemote) StartCoroutine(RespawnRoutine(loser));
+            else if (!back && loser == player && controlsRoot != null) controlsRoot.SetActive(false); // watches the rest
+        }
+
+        /// <summary>What a K.O. that does not end the match means, in a few words.</summary>
+        string Meaning(Fighter loser, bool back)
+        {
+            bool foe = loser.team == Team.Enemy;
+            if (!Teams)
+            {
+                int need = roundsToWin - (foe ? _playerScore : _enemyScore);
+                return foe ? (need == 1 ? "ONE MORE K.O. TO WIN" : need + " MORE K.O.s TO WIN") : need == 1 ? "LAST CHANCE!" : "GET BACK IN THERE!";
+            }
+            int left = RespawnsLeft(loser.team);
+            if (back) return (foe ? "THEY HAVE " : "YOUR TEAM HAS ") + (left == 0 ? "NO RESPAWNS LEFT" : left + (left == 1 ? " RESPAWN LEFT" : " RESPAWNS LEFT"));
+            return foe ? "ONE MORE K.O. TO WIN" : loser == player ? "YOUR TEAMMATE FIGHTS ON" : "YOU ARE THE LAST ONE!";
         }
 
         IEnumerator RespawnRoutine(Fighter f)
@@ -389,6 +441,7 @@ namespace DawnOfPlay.HitMaster
         public void ApplyRemoteRespawn(Fighter f, Vector3 position, int champion)
         {
             if (!InMatch || f == null) return;
+            _out.Remove(f); // two fell at the same moment and the phones counted them in a different order: the owner decides
             f.Respawn(position, champion, respawnInvulnerability);
         }
 
@@ -405,7 +458,9 @@ namespace DawnOfPlay.HitMaster
                 ai.enabled = MatchLive || Starting;
                 ai.ResetTimers();
             }
-            if (MatchLive && !f.IsAlive) StartCoroutine(RespawnRoutine(f));
+            if (!MatchLive || f.IsAlive || _out.Contains(f)) return;
+            _backAt[f] = Time.unscaledTime + respawnDelay;
+            StartCoroutine(RespawnRoutine(f));
         }
 
         Vector3 FindRespawnSpot(Team team)
@@ -428,6 +483,8 @@ namespace DawnOfPlay.HitMaster
                 if (Flat(t.transform.position - p) < t.radius + 1.3f) return false;
             foreach (var b in BonusBox.All)
                 if (Flat(b.transform.position - p) < b.radius + 1f) return false;
+            foreach (var b in BonusBox.Incoming)
+                if (Flat(b.transform.position - p) < b.radius + 1.2f) return false;
             foreach (var patch in FirePatch.All)
                 if (patch.Owner != null && patch.Owner.team != team && Flat(patch.transform.position - p) < patch.radius + 0.8f) return false;
             return true;
@@ -454,7 +511,7 @@ namespace DawnOfPlay.HitMaster
         void EndMatch(bool playerWon)
         {
             // a finished match that counts also pays coins, XP and pack progress, win or lose (leaving early pays nothing)
-            if (BookRank(playerWon)) LastReward = PlayerProfile.GrantMatch(playerWon, stats != null ? stats.player.hits : 0);
+            if (BookRank(playerWon)) LastReward = PlayerProfile.GrantMatch(playerWon, stats, Teams, player.ChampionIndex);
             MatchLive = false;
             _resultPlayerWon = playerWon;
             if (director != null) director.StopRound();
@@ -494,37 +551,75 @@ namespace DawnOfPlay.HitMaster
 
         void UpdateScore()
         {
-            SetPips(playerPips, _playerScore, playerPipColor);
-            SetPips(enemyPips, _enemyScore, enemyPipColor);
+            // a duel counts K.O.s up, 2v2 counts each team's respawns down
+            SetPips(playerPips, Teams ? RespawnsLeft(Team.Player) : _playerScore, Teams ? teamRespawns : roundsToWin, playerPipColor);
+            SetPips(enemyPips, Teams ? RespawnsLeft(Team.Enemy) : _enemyScore, Teams ? teamRespawns : roundsToWin, enemyPipColor);
+            SetLives(playerLives, Team.Player);
+            SetLives(enemyLives, Team.Enemy);
         }
 
-        void SetPips(Image[] pips, int won, Color color)
+        void SetLives(TMPro.TMP_Text text, Team team)
+        {
+            if (text == null) return;
+            text.gameObject.SetActive(Teams);
+            bool none = RespawnsLeft(team) == 0;
+            text.text = none ? "LAST STAND" : "RESPAWNS";
+            text.color = none ? new Color(1f, 0.84f, 0.23f) : Color.white;
+        }
+
+        void SetPips(Image[] pips, int won, int all, Color color)
         {
             if (pips == null) return;
             for (int i = 0; i < pips.Length; i++)
             {
                 if (pips[i] == null) continue;
-                pips[i].gameObject.SetActive(i < roundsToWin);
+                pips[i].gameObject.SetActive(i < all);
                 pips[i].color = i < won ? color : emptyPipColor;
             }
         }
 
         Graphic Banner => banner != null ? banner : (Graphic)bannerText;
 
-        void ShowBanner(string text, Color color, float duration)
+        /// <summary>Over the hero picker, in what is left of the screen below the health bars.</summary>
+        Vector2 Lifted(RectTransform rt, Vector2 home)
+        {
+            const float pickerTop = 1130f, hud = 210f;
+            float height = ((RectTransform)rt.parent).rect.height;
+            float middle = Mathf.Max(pickerTop + 175f, (pickerTop + height - hud) * 0.5f + 40f);
+            return new Vector2(home.x, middle - height * 0.5f);
+        }
+
+        /// <summary>'under' = the smaller line below it. 'picking' = the hero picker opens now and covers the lower half.</summary>
+        void ShowBanner(string text, Color color, float duration, string under = null, bool picking = false)
         {
             if (Banner == null) return;
             if (_banner != null) StopCoroutine(_banner);
-            _banner = StartCoroutine(BannerRoutine(text, color, duration));
+            picking |= respawnPicker != null && respawnPicker.root != null && respawnPicker.root.activeSelf;
+            _banner = StartCoroutine(BannerRoutine(text, color, duration, under, picking));
         }
 
-        IEnumerator BannerRoutine(string text, Color color, float duration)
+        Vector2 _bannerHome;
+        float _noticeGap;
+
+        IEnumerator BannerRoutine(string text, Color color, float duration, string under, bool lifted)
         {
             var shown = Banner;
             if (banner != null) banner.text = text;
             else bannerText.text = text;
             shown.gameObject.SetActive(true);
             var rt = shown.rectTransform;
+            if (_bannerHome == Vector2.zero)
+            {
+                _bannerHome = rt.anchoredPosition;
+                if (notice != null) _noticeGap = notice.rectTransform.anchoredPosition.y - _bannerHome.y;
+            }
+            rt.anchoredPosition = lifted ? Lifted(rt, _bannerHome) : _bannerHome;
+            if (notice != null)
+            {
+                notice.rectTransform.anchoredPosition = rt.anchoredPosition + new Vector2(0f, _noticeGap);
+                notice.gameObject.SetActive(!string.IsNullOrEmpty(under));
+                notice.text = under ?? "";
+            }
             float t = 0f;
             while (t < duration)
             {
@@ -535,9 +630,17 @@ namespace DawnOfPlay.HitMaster
                 rt.localScale = Vector3.one * pop;
                 color.a = n < 0.75f ? 1f : 1f - (n - 0.75f) / 0.25f;
                 shown.color = color;
+                if (notice != null)
+                {
+                    // a beat after the big word
+                    float late = Mathf.Clamp01((t - 0.28f) / 0.2f);
+                    notice.rectTransform.localScale = Vector3.one * (late <= 0f ? 0.001f : Mathf.Lerp(1.7f, 1f, late * late));
+                    notice.alpha = Mathf.Min(late, color.a);
+                }
                 yield return null;
             }
             shown.gameObject.SetActive(false);
+            if (notice != null) notice.gameObject.SetActive(false);
             _banner = null;
         }
     }

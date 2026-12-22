@@ -41,6 +41,8 @@ namespace DawnOfPlay.HitMaster
         public int maxTraps = 4;
         public int maxBoxes = 2;
         public float minDistanceFromFighter = 2.2f;
+        [Tooltip("The same for boxes. 0 = they may come down right on top of someone, who sees the shadow first.")]
+        public float boxDistanceFromFighter = 0f;
         public float minDistanceBetweenItems = 1.8f;
         [Tooltip("How far towards the sides of an island things may appear (1 = right up to the shore). Keeps them on screen.")]
         [Range(0.3f, 1f)] public float sideLimit = 0.78f;
@@ -82,6 +84,7 @@ namespace DawnOfPlay.HitMaster
         {
             for (int i = Trap.All.Count - 1; i >= 0; i--) Trap.All[i].Remove();
             for (int i = BonusBox.All.Count - 1; i >= 0; i--) BonusBox.All[i].Remove(false);
+            for (int i = BonusBox.Incoming.Count - 1; i >= 0; i--) BonusBox.Incoming[i].Remove(false);
         }
 
         void Update()
@@ -125,7 +128,7 @@ namespace DawnOfPlay.HitMaster
                 var team = (Team)t;
                 for (int i = 0; i < perIsland; i++)
                 {
-                    if (Count(team, true) >= maxTraps || !FindSpot(team, out Vector3 pos)) break;
+                    if (Count(team, true) >= maxTraps || !FindSpot(team, minDistanceFromFighter, out Vector3 pos)) break;
                     var trap = CreateTrap(team, pos, ++_nextId);
                     TrapSpawned?.Invoke(trap);
                 }
@@ -135,7 +138,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>One box with the given bonus on the given island.</summary>
         public void SpawnBox(Team island, BonusType type)
         {
-            if (Count(island, false) >= maxBoxes || !FindSpot(island, out Vector3 pos)) return;
+            if (Count(island, false) >= maxBoxes || !FindSpot(island, boxDistanceFromFighter, out Vector3 pos)) return;
             var box = CreateBox(island, pos, type, ++_nextId, Random.Range(0f, 360f));
             BoxSpawned?.Invoke(box);
         }
@@ -202,30 +205,36 @@ namespace DawnOfPlay.HitMaster
         {
             int n = 0;
             if (traps) { foreach (var t in Trap.All) if (t.Island == team) n++; }
-            else { foreach (var b in BonusBox.All) if (b.Island == team) n++; }
+            else
+            {
+                foreach (var b in BonusBox.All) if (b.Island == team) n++;
+                foreach (var b in BonusBox.Incoming) if (b.Island == team) n++;
+            }
             return n;
         }
 
-        bool FindSpot(Team team, out Vector3 spot)
+        bool FindSpot(Team team, float fromFighters, out Vector3 spot)
         {
             for (int i = 0; i < 30; i++)
             {
                 spot = Arena.Instance.RandomPointInZone(team);
                 float side = Mathf.Abs(spot.x - Arena.Instance.IslandCenter(team).x);
                 if (side > Arena.Instance.WalkRadius * sideLimit) continue;
-                if (IsFree(spot)) return true;
+                if (IsFree(spot, fromFighters)) return true;
             }
             spot = Vector3.zero;
             return false;
         }
 
-        bool IsFree(Vector3 p)
+        bool IsFree(Vector3 p, float fromFighters)
         {
             foreach (var f in Fighter.All)
-                if (Flat(f.transform.position - p) < minDistanceFromFighter) return false;
+                if (Flat(f.transform.position - p) < fromFighters) return false;
             foreach (var t in Trap.All)
                 if (Flat(t.transform.position - p) < minDistanceBetweenItems) return false;
             foreach (var b in BonusBox.All)
+                if (Flat(b.transform.position - p) < minDistanceBetweenItems) return false;
+            foreach (var b in BonusBox.Incoming)
                 if (Flat(b.transform.position - p) < minDistanceBetweenItems) return false;
             return true;
         }

@@ -120,6 +120,11 @@ namespace DawnOfPlay.HitMaster
         public bool IsAlive => Health > 0f;
         public bool IsWindingUp { get; private set; }
         public bool IsStunned => _stunTimer > 0f;
+        /// <summary>The last stun came from a trap (not from a box falling on the head).</summary>
+        public bool StunnedByTrap { get; private set; }
+        /// <summary>Coming back after a K.O.: the shadow is on the ground, the hero still in the air.</summary>
+        public bool IsDropping => _dropTimer > 0f;
+        const float DropShadowTime = 0.4f, DropFallTime = 0.32f;
         /// <summary>Just respawned: blinking, can't be hit, stunned or burned.</summary>
         public bool IsInvulnerable => _invulnTimer > 0f;
         /// <summary>False during the 'off' part of the respawn blink.</summary>
@@ -132,11 +137,11 @@ namespace DawnOfPlay.HitMaster
         public float Cooldown01 => Ammo >= 1f ? 0f : 1f - Mathf.Clamp01(Ammo);
         /// <summary>Before the fight starts everyone may move but nobody may attack (see MatchIntro, version C).</summary>
         public static bool HoldFire;
-        public bool CanThrow => !HoldFire && IsAlive && !controlLocked && !IsWindingUp && !IsStunned && _fireTimer <= 0f && Ammo >= 1f;
+        public bool CanThrow => !HoldFire && !IsDropping && IsAlive && !controlLocked && !IsWindingUp && !IsStunned && _fireTimer <= 0f && Ammo >= 1f;
         /// <summary>0..1; at 1 the ulti can be thrown. Kept through a K.O., emptied when a match starts.</summary>
         public float UltiCharge { get; private set; }
         public bool UltiReady => ultiUnlocked && UltiCharge >= 1f;
-        public bool CanUlti => !HoldFire && IsAlive && !controlLocked && !IsWindingUp && !IsStunned && UltiReady;
+        public bool CanUlti => !HoldFire && !IsDropping && IsAlive && !controlLocked && !IsWindingUp && !IsStunned && UltiReady;
         /// <summary>Hero level for this match (set by the MatchManager before the champion is applied): scales health and damage.</summary>
         [NonSerialized] public int powerLevel = 1;
         /// <summary>False while the hero's level is too low for the ulti: nothing charges and the button is hidden.</summary>
@@ -193,6 +198,8 @@ namespace DawnOfPlay.HitMaster
         float _stunTimer;
         float _invulnTimer;
         float _burnTimer;
+        float _dropTimer;
+        Vector3 _visualRest;
         float _throwFaceTimer;
         Vector3 _throwDir;
         int _throwId;
@@ -222,6 +229,7 @@ namespace DawnOfPlay.HitMaster
             if (visual != null)
             {
                 _visualBaseScale = visual.localScale;
+                _visualRest = visual.localPosition;
                 // the parts that are on in the scene keep the materials they were given there
                 foreach (var r in visual.GetComponentsInChildren<Renderer>(false))
                     if (r.transform.parent != null && LookGroups.Contains(r.transform.parent.name))
@@ -349,8 +357,10 @@ namespace DawnOfPlay.HitMaster
             if (_invulnTimer > 0f)
             {
                 _invulnTimer -= dt;
-                SetRenderersVisible(_invulnTimer <= 0f || Mathf.Repeat(Time.time * blinkRate, 1f) < 0.6f);
+                SetRenderersVisible(_invulnTimer <= 0f || IsDropping || Mathf.Repeat(Time.time * blinkRate, 1f) < 0.6f);
             }
+
+            if (_dropTimer > 0f) TickDrop(dt);
 
             if (isRemote)
             {
@@ -360,7 +370,7 @@ namespace DawnOfPlay.HitMaster
 
             // --- movement
             Vector3 desired = Vector3.zero;
-            if (IsAlive && !controlLocked && !IsStunned)
+            if (IsAlive && !controlLocked && !IsStunned && !IsDropping)
             {
                 var input = Vector2.ClampMagnitude(MoveInput, 1f);
                 float speed = moveSpeed;
@@ -457,6 +467,7 @@ namespace DawnOfPlay.HitMaster
             for (int i = 0; i < BonusBox.All.Count; i++)
             {
                 var box = BonusBox.All[i];
+                if (!box.Solid) continue;
                 Vector3 o = p - box.transform.position;
                 o.y = 0f;
                 float min = box.radius + bodyRadius;
@@ -773,10 +784,18 @@ namespace DawnOfPlay.HitMaster
             return fresh;
         }
 
-        /// <summary>Freezes the fighter in place: no moving, no throwing (traps).</summary>
-        public void Stun(float seconds)
+        /// <summary>Pushes the fighter: metres per second that die away quickly. Works while stunned.</summary>
+        public void Shove(Vector3 speed)
+        {
+            speed.y = 0f;
+            if (IsAlive) _knockVelocity = speed;
+        }
+
+        /// <summary>Freezes the fighter in place: no moving, no throwing (traps, and boxes that land on them).</summary>
+        public void Stun(float seconds, bool trap = true)
         {
             if (!IsAlive || controlLocked || IsInvulnerable) return;
+            StunnedByTrap = trap;
             _stunTimer = Mathf.Max(_stunTimer, seconds);
             CancelThrow();
             _moveVelocity = Vector3.zero;
@@ -832,7 +851,12 @@ namespace DawnOfPlay.HitMaster
             _throwRoutine = _flashRoutine = _punchRoutine = null;
             SetFlash(false);
             SetRenderersVisible(true);
-            if (visual != null) visual.localScale = _visualBaseScale;
+            _dropTimer = 0f;
+            if (visual != null)
+            {
+                visual.localScale = _visualBaseScale;
+                visual.localPosition = _visualRest;
+            }
             if (stunEffect != null) stunEffect.SetActive(false);
 
             Health = maxHealth;
@@ -859,7 +883,10 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
-        /// <summary>Back after a K.O.: full reset, maybe as another champion, blinking and untouchable for a moment.</summary>
+        /// <summary>
+        /// Back after a K.O.: full reset, maybe as another champion. The hero drops in from the sky onto a shadow, like at the
+        /// start of a match, and then blinks, untouchable for a moment.
+        /// </summary>
         public void Respawn(Vector3 position, int championIndex, float invulnerableSeconds)
         {
             ResetForRound(position);
@@ -868,9 +895,23 @@ namespace DawnOfPlay.HitMaster
                 SetChampion(championIndex); // also applies the level of the hero that comes back
                 Health = maxHealth;
             }
-            _invulnTimer = invulnerableSeconds;
-            Punch(-0.25f, 0.4f);
-            if (GameFeel.Instance != null) GameFeel.Instance.PlayRespawn(this);
+            _dropTimer = DropShadowTime + DropFallTime;
+            _invulnTimer = invulnerableSeconds + _dropTimer;
+            if (visual != null) visual.localPosition = _visualRest + Vector3.up * 90f;
+            if (GameFeel.Instance != null) SkyShadow.Show(position, 2.4f, GameFeel.Instance.ColorOf(team), _dropTimer);
+        }
+
+        void TickDrop(float dt)
+        {
+            _dropTimer -= dt;
+            float fall = Mathf.Clamp01(1f - _dropTimer / DropFallTime);
+            // out of sight while only the shadow is there, then straight down
+            if (visual != null) visual.localPosition = _visualRest + Vector3.up * (_dropTimer > DropFallTime ? 90f : 12f * (1f - fall * fall));
+            if (_dropTimer > 0f) return;
+            _dropTimer = 0f;
+            if (visual != null) visual.localPosition = _visualRest;
+            Punch(0.38f, 0.45f);
+            if (GameFeel.Instance != null) GameFeel.Instance.PlayComeback(this);
         }
 
         // ---------------------------------------------------------------- bonuses

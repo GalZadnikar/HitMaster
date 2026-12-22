@@ -10,12 +10,12 @@ namespace DawnOfPlay.HitMaster.EditorTools
 {
     /// <summary>
     /// Photographs the parts of the opening picture from the real game: the beach of Breakwater, the heroes running at the
-    /// camera (a few frames each), and Bombo on a giant bomb behind them. The raw pictures go to Temp/OpeningArt;
+    /// camera (20 frames of one round each), and Bombo on a giant bomb behind them. The raw pictures go to Temp/OpeningArt;
     /// Tools/pack_opening_art.py trims and packs them into Art/Opening. Works in Play mode in the main menu.
     /// </summary>
     public static class OpeningArt
     {
-        public const int Width = 1560, Height = 1920, Frames = 10;
+        public const int Width = 1560, Height = 1920, Frames = 20;
         const string Raw = "Temp/OpeningArt/";
         const int Photo = 31;
 
@@ -74,11 +74,15 @@ namespace DawnOfPlay.HitMaster.EditorTools
             }
             int frame = -1;
             double next = EditorApplication.timeSinceStartup + 1.2;
+            int drawn = 0;
             void Tick()
             {
                 if (!Application.isPlaying) { EditorApplication.update -= Tick; return; }
-                if (EditorApplication.timeSinceStartup < next) return;
-                next = EditorApplication.timeSinceStartup + .12;
+                // a pose is only there after the game has drawn it: without this wait the first picture of the run was the
+                // standing pose, and every hero twitched once per round
+                if (EditorApplication.timeSinceStartup < next || Time.frameCount < drawn + 3) return;
+                next = EditorApplication.timeSinceStartup + .06;
+                drawn = Time.frameCount;
                 if (frame < 0)
                 {
                     for (int i = 0; i < Names.Length; i++)
@@ -92,10 +96,11 @@ namespace DawnOfPlay.HitMaster.EditorTools
                     Snap("bomb", bomb.GetComponentsInChildren<Renderer>(false), all);
                     frame = 0;
                     Pose(party, 0f);
+                    drawn = Time.frameCount;
                     return;
                 }
                 for (int i = 0; i < Names.Length; i++) Snap(Names[i] + "_" + frame, party.At(i).GetComponentsInChildren<Renderer>(false), all);
-                if (++frame < Frames) { Pose(party, frame / (float)Frames); return; }
+                if (++frame < Frames) { Pose(party, frame / (float)Frames); drawn = Time.frameCount; return; }
                 EditorApplication.update -= Tick;
                 Debug.Log("Opening pictures are in " + Raw + ". Leave Play mode and run Tools/pack_opening_art.py.");
             }
@@ -133,7 +138,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 var a = party.At(i).animator;
                 a.speed = 0f;
                 a.SetFloat("MoveX", 0f);
-                a.SetFloat("MoveZ", 1f);
+                a.SetFloat("MoveZ", Names[i] == "Bombo" ? 0f : 1f);     // he only stands on his bomb and breathes
                 a.Play("Locomotion", 0, (t + i * .23f) % 1f);
             }
         }

@@ -55,6 +55,10 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("The bolt can't be split before it has flown this far.")]
         public float minSplitDistance = 1.5f;
 
+        [Header("Void")]
+        [Tooltip("Opens where the shot is stopped, or where it hits.")]
+        public BlackHole holePrefab;
+
         [Header("Lob")]
         public float lobHeight = 4.5f;
         public float blastRadius = 1.7f;
@@ -88,6 +92,8 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Lobbed shots: the landing point.</summary>
         public Vector3 Target { get; private set; }
         public bool IsReturning => _returning;
+        /// <summary>Shots that wait for a second tap: the bolt that splits, and the orb that becomes a black hole.</summary>
+        public static bool TwoTap(ShotKind kind) => kind == ShotKind.Splitter || kind == ShotKind.Void;
 
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
@@ -311,7 +317,7 @@ namespace DawnOfPlay.HitMaster
                     transform.position = point;
                     DamageBox(box, point);
                     if (kind == ShotKind.Boomerang) StartReturn();
-                    else if (kind == ShotKind.Splitter) SplitOrWait(point);
+                    else if (TwoTap(kind)) SplitOrWait(point);
                     else { ImpactPatch(point); Despawn(); }
                     return;
                 }
@@ -364,7 +370,7 @@ namespace DawnOfPlay.HitMaster
             bool outside = Arena.Instance != null && !Arena.Instance.Contains(to, 0.4f);
             if (_travelled < Range && !outside) return;
             if (kind == ShotKind.Boomerang) StartReturn();
-            else if (kind == ShotKind.Splitter) SplitOrWait(to);
+            else if (TwoTap(kind)) SplitOrWait(to);
             else Expire();
         }
 
@@ -437,10 +443,18 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
-        /// <summary>Fire: burning ground where the shot ended.</summary>
+        /// <summary>Fire: burning ground where the shot ended. Void: the black hole.</summary>
         void ImpactPatch(Vector3 p)
         {
             if (kind == ShotKind.Fire) TryPatch(p, impactPatchScale);
+            else if (kind == ShotKind.Void) OpenHole(p);
+        }
+
+        void OpenHole(Vector3 p)
+        {
+            if (holePrefab == null || Owner == null) return;
+            p.y = 0f;
+            Instantiate(holePrefab, p, Quaternion.identity, transform.parent).Open(Owner, Power, Owner.SecondDamage, Volley);
         }
 
         void TryPatch(Vector3 p, float scale = 1f)
@@ -468,10 +482,10 @@ namespace DawnOfPlay.HitMaster
 
         // ------------------------------------------------------------------ splitter
 
-        /// <summary>Owner pressed fire again. True when the bolt split.</summary>
+        /// <summary>Owner pressed fire again. True when the bolt split (or the black hole opened).</summary>
         public bool TriggerSplit()
         {
-            if (kind != ShotKind.Splitter || _done || _hold > 0f || Owner == null || Owner.isRemote) return false;
+            if (!TwoTap(kind) || _done || _hold > 0f || Owner == null || Owner.isRemote) return false;
             if (_travelled < minSplitDistance) return false;
             Split(transform.position);
             return true;
@@ -494,6 +508,13 @@ namespace DawnOfPlay.HitMaster
         {
             if (_done) return;
             transform.position = point;
+            if (kind == ShotKind.Void)
+            {
+                OpenHole(point);
+                Owner.AnnounceShotEnd(this);
+                Despawn();
+                return;
+            }
             Impact(point);
             if (GameFeel.Instance != null) GameFeel.Instance.PlaySplit(point, Owner.team);
             Owner.SpawnSplitChildren(this, point, Power);
@@ -505,6 +526,12 @@ namespace DawnOfPlay.HitMaster
         {
             if (_done) return;
             transform.position = position;
+            if (kind == ShotKind.Void)
+            {
+                OpenHole(position);
+                Despawn();
+                return;
+            }
             Impact(position);
             if (GameFeel.Instance != null && Owner != null) GameFeel.Instance.PlaySplit(position, Owner.team);
             Despawn();

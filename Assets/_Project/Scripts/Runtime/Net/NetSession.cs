@@ -113,6 +113,8 @@ namespace DawnOfPlay.HitMaster
             /// <summary>Rank points and the hero's level, to show on the loading screen (friendly matches are even anyway).</summary>
             public int trophies;
             public byte level = 1;
+            /// <summary>A pretend friend from the debug panel: shown like a friend, played by a bot here.</summary>
+            public bool pretend;
             /// <summary>This phone's fighter for the seat.</summary>
             public Fighter fighter;
         }
@@ -125,6 +127,8 @@ namespace DawnOfPlay.HitMaster
             public int champion, trophies;
             public byte level = 1;
             public string name = "", flag = "";
+            /// <summary>No phone behind it: a pretend friend from the debug panel. Nothing is ever sent to it.</summary>
+            public bool pretend;
         }
 
         [Header("Scene")]
@@ -276,7 +280,7 @@ namespace DawnOfPlay.HitMaster
         {
             var list = new List<SeatInfo>();
             for (int i = 0; i < _seats.Length; i++)
-                list.Add(new SeatInfo { name = _seats[i].name, flag = _seats[i].flag, trophies = _seats[i].trophies, level = _seats[i].level, champion = _seats[i].champion, bot = _seats[i].bot, you = i == _mySeat, myTeam = _seats[i].color == MyColor, fighter = _seats[i].fighter });
+                list.Add(new SeatInfo { name = _seats[i].name, flag = _seats[i].flag, trophies = _seats[i].trophies, level = _seats[i].level, champion = _seats[i].champion, bot = _seats[i].bot && !_seats[i].pretend, you = i == _mySeat, myTeam = _seats[i].color == MyColor, fighter = _seats[i].fighter });
             return list;
         }
         readonly Dictionary<Fighter, int> _seatOf = new Dictionary<Fighter, int>();
@@ -466,6 +470,11 @@ namespace DawnOfPlay.HitMaster
             if (IsOnline) Debug.Log("[NetSession] Hosting " + (teams ? "2v2" : "1v1") + " online, join code " + JoinCode);
             else Debug.Log("[NetSession] Hosting " + (teams ? "2v2" : "1v1") + " on port " + GamePort + " (" + string.Join(", ", LanDiscovery.LocalAddresses()) + ")");
             if (teams) LobbyChanged?.Invoke();
+            while (_pretendWaiting > 0 && InLobby)
+            {
+                _pretendWaiting--;
+                SeatPretendFriend();
+            }
         }
 
         void Advertise()
@@ -511,6 +520,8 @@ namespace DawnOfPlay.HitMaster
             _hosting = _connected = _joining = _helloSent = _lobbyOpen = _fromParty = false;
             _party.Clear();
             _peers.Clear();
+            _pretendWaiting = 0;
+            _pretendRoom = false;
             _lobbyNames.Clear();
             _seats = new Seat[0];
             _seatOf.Clear();
@@ -768,6 +779,76 @@ namespace DawnOfPlay.HitMaster
             GameFeel.Instance.Popup(text, f.transform.position + Vector3.up * 2.6f, new Color(1f, 0.85f, 0.3f), 0.75f);
         }
 
+        // ================================================================== a pretend friend, to test a party alone (debug panel)
+
+        static readonly string[] PretendNames = { "Bot Mia", "Bot Luka", "Bot Zoe" }, PretendFlags = { "si", "jp", "br" };
+        /// <summary>Far away from the ids the network gives to phones (it counts up from 0).</summary>
+        const ulong PretendId = ulong.MaxValue - 100;
+        int _pretendWaiting;
+        bool _pretendRoom;
+
+        public int PretendFriends => _peers.FindAll(p => p.pretend).Count;
+
+        /// <summary>
+        /// Somebody who isn't there comes into the party, as if they had typed the code. Without a room it opens one on this
+        /// device first. In a match a bot plays their fighter. Null when it worked, otherwise why not.
+        /// </summary>
+        public string AddPretendFriend()
+        {
+            if (InMatch) return "Go back to the main screen first";
+            if (_joining || (!IsHost && _connected)) return "You are in somebody else's party";
+            if (_peers.Count + _pretendWaiting >= MaxTeamPlayers - 1) return "The party is full";
+            if (InLobby) { SeatPretendFriend(); return null; }
+            if (!GoingOnline && _pretendWaiting == 0)
+            {
+                if (WebPlatform.LanAvailable) Host(true);   // works without internet
+                else HostOnline(true);
+                _pretendRoom = true;
+                if (InLobby) { SeatPretendFriend(); return null; }
+            }
+            _pretendWaiting++;  // the room is still being made
+            return null;
+        }
+
+        /// <summary>The last pretend friend leaves. False when there is none.</summary>
+        public bool RemovePretendFriend()
+        {
+            int index = _peers.FindLastIndex(p => p.pretend);
+            if (index < 0 || InMatch) return false;
+            _peers.RemoveAt(index);
+            Debug.Log("[NetSession] Pretend friend left");
+            // a room that was only made for them closes with the last one
+            if (_pretendRoom && _peers.Count == 0)
+            {
+                Leave();
+                LobbyChanged?.Invoke();
+                return true;
+            }
+            Advertise();
+            BroadcastLobby();
+            return true;
+        }
+
+        void SeatPretendFriend()
+        {
+            int n = 0;
+            while (_peers.Exists(p => p.id == PretendId + (ulong)n)) n++;
+            var taken = new List<int> { Champions.Selected };
+            foreach (var p in _peers) taken.Add(p.champion);
+            var free = new List<int>();
+            for (int i = 0; i < Champions.Count; i++) if (!taken.Contains(i)) free.Add(i);
+            _peers.Add(new Peer
+            {
+                id = PretendId + (ulong)n, pretend = true, ready = true,
+                name = PretendNames[n % PretendNames.Length], flag = PretendFlags[n % PretendFlags.Length],
+                champion = free.Count > 0 ? free[Random.Range(0, free.Count)] : 0,
+                trophies = Mathf.Max(0, PlayerRank.Trophies + Random.Range(-40, 80)), level = (byte)Random.Range(1, 5),
+            });
+            if (_peers.Count >= MaxTeamPlayers - 1 && discovery != null) discovery.StopAll();
+            Debug.Log("[NetSession] Pretend friend joined (" + _peers.Count + "/" + (MaxTeamPlayers - 1) + ")");
+            BroadcastLobby();
+        }
+
         // ================================================================== 2v2 waiting room
 
         void BroadcastLobby()
@@ -779,6 +860,7 @@ namespace DawnOfPlay.HitMaster
             {
                 if (!p.ready) continue;
                 place++;
+                if (p.pretend) continue;
                 var w = Begin(Op.Lobby);
                 w.WriteValueSafe((byte)_party.Count);
                 foreach (var m in _party)
@@ -802,7 +884,7 @@ namespace DawnOfPlay.HitMaster
                 new Seat { owner = _nm.LocalClientId, champion = Champions.Selected, name = MyName(), flag = PlayerProfile.Flag, trophies = PlayerRank.Trophies, level = (byte)PlayerProfile.Level(Champions.Selected) }
             };
             foreach (var p in _peers)
-                if (p.ready) humans.Add(new Seat { owner = p.id, champion = p.champion, name = p.name, flag = p.flag, trophies = p.trophies, level = p.level });
+                if (p.ready) humans.Add(new Seat { owner = p.pretend ? _nm.LocalClientId : p.id, bot = p.pretend, pretend = p.pretend, champion = p.champion, name = p.name, flag = p.flag, trophies = p.trophies, level = p.level });
 
             if (!Teams)
             {
@@ -835,15 +917,8 @@ namespace DawnOfPlay.HitMaster
 
         void PickBotChampions()
         {
-            int count = Mathf.Max(1, Champions.Count);
             for (int i = 0; i < _seats.Length; i++)
-            {
-                if (!_seats[i].bot) continue;
-                int mate = (i ^ 1) < _seats.Length ? _seats[i ^ 1].champion : -1;
-                int pick = Random.Range(0, count);
-                if (pick == mate && count > 1) pick = (pick + Random.Range(1, count)) % count;
-                _seats[i].champion = pick;
-            }
+                if (_seats[i].bot && !_seats[i].pretend) _seats[i].champion = Champions.RandomForBot((i ^ 1) < _seats.Length ? _seats[i ^ 1].champion : -1); // not the same as the mate
         }
 
         /// <summary>Which of this phone's fighters plays each seat: you, your teammate, the two opponents.</summary>
@@ -1188,7 +1263,9 @@ namespace DawnOfPlay.HitMaster
 
         void HostDamageBox(BonusBox box, float damage, byte breakerSeat)
         {
+            float before = box.Health;
             bool broken = box.ApplyDamage(damage);
+            float removed = before - box.Health;
             var w = Begin(Op.BoxState);
             w.WriteValueSafe(box.NetId);
             w.WriteValueSafe(box.Health);
@@ -1198,6 +1275,7 @@ namespace DawnOfPlay.HitMaster
             w.WriteValueSafe(ColorOfTeam(box.Island));
             w.WriteValueSafe(Swap(box.transform.position));
             SendAll(w);
+            box.HealFor(FighterOf(breakerSeat), removed);
             if (broken) box.Break(FighterOf(breakerSeat) ?? player);
         }
 
@@ -1245,7 +1323,7 @@ namespace DawnOfPlay.HitMaster
                     return;
                 }
                 _targets.Clear();
-                foreach (var p in _peers) if (p.id != except) _targets.Add(p.id);
+                foreach (var p in _peers) if (p.id != except && !p.pretend) _targets.Add(p.id);
                 if (_targets.Count > 0) _nm.CustomMessagingManager.SendNamedMessage(channel, _targets, w, delivery);
             }
             catch (Exception e)
@@ -1567,6 +1645,7 @@ namespace DawnOfPlay.HitMaster
                     if (!InMatch || victim == null || !victim.isRemote) return;
                     var attacker = FighterOf(attackerSeat);
                     Vector3 d = Swap(dir);
+                    victim.HurtByGround = light && attacker == null;
                     victim.ApplyNetworkHit(damage, d, healthAfter, light);
                     if (!light && attacker != null) attacker.AddUltiCharge(damage); // our hit landed: it fills our ulti
                     if (light)
@@ -1613,8 +1692,8 @@ namespace DawnOfPlay.HitMaster
                     foreach (var t in Trap.All) if (t.NetId == id) { trap = t; break; }
                     float stun = trap != null ? trap.stunDuration : (director != null && director.trapPrefab != null ? director.trapPrefab.stunDuration : 2f);
                     f.Stun(stun);
-                    if (GameFeel.Instance != null) GameFeel.Instance.PlayTrap(f, trap != null ? trap.transform.position : f.transform.position);
-                    if (trap != null) trap.Remove();
+                    if (GameFeel.Instance != null) GameFeel.Instance.PlayTrap(f, trap != null ? trap.transform.position : f.transform.position, trap != null ? trap.kind : HazardKind.Spikes);
+                    if (trap != null) trap.Spring(f);
                     return;
                 }
                 case Op.BoxCrush:
@@ -1660,6 +1739,7 @@ namespace DawnOfPlay.HitMaster
                     if (IsHost || !InMatch) return;
                     var box = BonusBox.Find(id);
                     Fighter breaker = FighterOf(breakerSeat) ?? enemy;
+                    if (box != null) box.HealFor(FighterOf(breakerSeat), box.Health - Mathf.Max(0f, health));
                     if (!broken) { if (box != null) box.SetHealth(health); }
                     else if (box != null) box.Break(breaker);
                     else BonusBox.Resolve(breaker, TeamOfColor(color), (BonusType)type, Swap(position));

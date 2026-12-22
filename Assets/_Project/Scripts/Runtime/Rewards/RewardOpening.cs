@@ -30,6 +30,8 @@ namespace DawnOfPlay.HitMaster
             public readonly int quantity;
             /// <summary>Whose cards these are (-1 = coins), how many the player had before, and how many the next upgrade takes.</summary>
             public readonly int hero, had, need;
+            /// <summary>The hero itself, not cards for it.</summary>
+            public bool Unlock => quantity==0;
             public Drop(Sprite portrait, string title, int quantity, int hero = -1, int had = 0, int need = 0)
             {
                 this.portrait = portrait;
@@ -45,7 +47,14 @@ namespace DawnOfPlay.HitMaster
             {
                 var def = Champions.Get(hero);
                 return new Drop(def.cardArt != null ? def.cardArt : def.portrait, def.displayName, count, hero,
-                    Mathf.Max(0, PlayerProfile.Cards(hero) - count), PlayerProfile.CardCost(PlayerProfile.Level(hero)));
+                    Mathf.Max(0, PlayerProfile.Cards(hero) - count), PlayerProfile.CardCost(hero,PlayerProfile.Level(hero)));
+            }
+
+            /// <summary>A hero that is the player's from now on.</summary>
+            public static Drop NewHero(int hero)
+            {
+                var def = Champions.Get(hero);
+                return new Drop(def.cardArt != null ? def.cardArt : def.portrait, def.displayName, 0, hero);
             }
         }
 
@@ -197,6 +206,18 @@ namespace DawnOfPlay.HitMaster
             drops.AddRange(rewards);
             Animate(); // everything in its place before the first picture
         }
+        /// <summary>A new hero: no pack to tear, its card comes flying and turns over at once. One tap ends it.</summary>
+        public void PresentHero(int hero, Action onComplete)
+        {
+            preview = false;
+            finished = onComplete;
+            packsLeft = 0;
+            ResetStage(true);
+            drops.Add(Drop.NewHero(hero));
+            heading.text=status.text=hint.text=counter.text="";
+            ShowCard();
+            Animate();
+        }
         public void PresentChest(Func<Tier,IEnumerable<Drop>> resolve, Action onComplete)
         {
             preview = false;
@@ -230,7 +251,7 @@ namespace DawnOfPlay.HitMaster
             status.text=pack?"HERO SERIES":FixedChest?"TREASURE CHEST":"UPGRADE CHEST";
             heading.text=pack?"CARD PACK":ranks[tier];
             hint.text=pack?"TAP TO TEAR":FixedChest?"TAP TO OPEN":"TAP TO UPGRADE";
-            counter.text=pack && preview ? (PlayerProfile.PackFocusCards+PlayerProfile.PackRandomCards)+" CARDS" : "";
+            counter.text=pack && preview ? PlayerProfile.PackCards+" CARDS" : "";
             if(FixedChest) counter.text="COINS  +  HERO CARDS";
             controls.gameObject.SetActive(preview);
             int selected=FixedChest?tier+2:pack?1:0;
@@ -256,8 +277,8 @@ namespace DawnOfPlay.HitMaster
             var counts=new int[heroes.Length];
             if(pack)
             {
-                counts[1]=PlayerProfile.PackFocusCards;
-                for(int i=0;i<PlayerProfile.PackRandomCards;i++) counts[Random.Range(0,counts.Length)]++;
+                counts[1]=6;
+                for(int i=6;i<PlayerProfile.PackCards;i++) counts[Random.Range(0,counts.Length)]++;
             }
             else
             {
@@ -317,6 +338,7 @@ namespace DawnOfPlay.HitMaster
             {
                 // the first tap jumps to the end of the counting, the next one goes on
                 if(!settled) { if(age>.1f) age=Mathf.Max(age,settleAt); return; }
+                if(view.drop.Unlock) { Finish(); return; }
                 Keep(view,index);
                 if(++index<drops.Count) ShowCard();
                 else Summary();
@@ -324,15 +346,16 @@ namespace DawnOfPlay.HitMaster
             else if(phase==Phase.Summary && age>.36f)
             {
                 if(preview) ResetStage(pack,fixedTier);
-                else
-                {
-                    gameObject.SetActive(false);
-                    var callback=finished;
-                    finished=null;
-                    chestRoll=null;
-                    callback?.Invoke();
-                }
+                else Finish();
             }
+        }
+        void Finish()
+        {
+            gameObject.SetActive(false);
+            var callback=finished;
+            finished=null;
+            chestRoll=null;
+            callback?.Invoke();
         }
         static float Ease(float t)
         {

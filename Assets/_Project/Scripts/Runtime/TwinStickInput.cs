@@ -76,6 +76,15 @@ namespace DawnOfPlay.HitMaster
         /// <summary>UI that sits where the sticks are (chat button, chat panel): a touch that starts on one of these never reaches the sticks.</summary>
         public static readonly List<RectTransform> Blockers = new List<RectTransform>();
         static float _ignoreNewUntil;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Fresh()
+        {
+            Blockers.Clear();
+            _ignoreNewUntil = 0f;
+            KeyboardAndMouse = false;
+        }
+
         readonly HashSet<int> _blocked = new HashSet<int>();
 
         /// <summary>For a moment, touches that are not already on a stick are ignored (a UI tap that closes a panel over the sticks).</summary>

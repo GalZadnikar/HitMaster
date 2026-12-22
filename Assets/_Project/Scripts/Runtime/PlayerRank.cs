@@ -125,6 +125,24 @@ namespace DawnOfPlay.HitMaster
             Changed?.Invoke();
         }
 
+        // ---- for the debug panel
+
+        /// <summary>These trophies, also as the most ever: a lower rank than before is possible.</summary>
+        public static void Force(int trophies)
+        {
+            PlayerPrefs.SetInt(BestKey, Mathf.Max(0, trophies));
+            Set(trophies);
+        }
+
+        public static void ForceStreak(int wins)
+        {
+            PlayerPrefs.SetInt(StreakKey, Mathf.Max(0, wins));
+            Set(Trophies);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Fresh() => Changed = null;
+
         /// <summary>How good the bots are for this player, 0 (beginner) .. 1 (full strength).</summary>
         public static float BotSkill => Mathf.Clamp01(Trophies / (float)FullBotSkillTrophies);
     }

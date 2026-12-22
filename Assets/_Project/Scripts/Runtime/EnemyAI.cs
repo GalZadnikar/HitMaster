@@ -148,12 +148,29 @@ namespace DawnOfPlay.HitMaster
                 if (to.sqrMagnitude > 0.04f) move = to.normalized;
             }
 
+            // the same way out of a black hole and out of lava
+            var hole = HoleToLeave(pos);
+            var lava = hole == null && _dodging == null ? Trap.LavaAt(pos) : null;
+            if (hole != null || lava != null)
+            {
+                Vector3 away = pos - (hole != null ? hole.transform.position : lava.transform.position);
+                away.y = 0f;
+                if (away.sqrMagnitude < 0.04f) away = Arena.Instance.ZoneCenter(fighter.team) - pos + new Vector3(0.1f, 0f, 0f);
+                // the shore is in the way: slide along it
+                Vector3 probe = pos + away.normalized;
+                Vector3 back = Arena.Instance.Clamp(fighter.team, probe) - probe;
+                back.y = 0f;
+                if (back.sqrMagnitude > 0.1f) away = away.normalized + back.normalized * 0.9f + new Vector3(away.z, 0f, -away.x).normalized * 0.8f;
+                move = away.normalized;
+                _nextWander = 0f;
+            }
+
             fighter.MoveInput = new Vector2(move.x, move.z);
 
             if (target == null || !target.IsAlive)
             {
                 // nobody to shoot at (they are down): use the time to break a box
-                var free = Time.time >= _nextThrow && fighter.CanThrow && fighter.Kind != ShotKind.Splitter ? PickBox(pos) : null;
+                var free = Time.time >= _nextThrow && fighter.CanThrow && !Projectile.TwoTap(fighter.Kind) ? PickBox(pos) : null;
                 if (free != null)
                 {
                     Vector3 toBox = free.transform.position - pos;
@@ -163,7 +180,7 @@ namespace DawnOfPlay.HitMaster
                 return;
             }
 
-            if (fighter.Kind == ShotKind.Splitter && fighter.ActiveBolts.Count > 0)
+            if (Projectile.TwoTap(fighter.Kind) && fighter.ActiveBolts.Count > 0)
             {
                 TrySplit(target);
                 return;
@@ -172,6 +189,24 @@ namespace DawnOfPlay.HitMaster
         }
 
         // ------------------------------------------------------------------ moving
+
+        BlackHole _holeSeen;
+        bool _holeMissed;
+        float _holeReactAt;
+
+        /// <summary>The black hole this bot is caught in, once it has noticed (good bots nearly always do, and faster).</summary>
+        BlackHole HoleToLeave(Vector3 pos)
+        {
+            var hole = BlackHole.Around(pos, fighter.team, 0.2f);
+            if (hole == null) return null;
+            if (hole != _holeSeen)
+            {
+                _holeSeen = hole;
+                _holeMissed = Random.value > 0.35f + 0.65f * dodgeChance;
+                _holeReactAt = Time.time + reactionTime * 1.8f;
+            }
+            return _holeMissed || Time.time < _holeReactAt ? null : hole;
+        }
 
         BonusBox _boxSeen;
         bool _boxMissed;
@@ -285,13 +320,16 @@ namespace DawnOfPlay.HitMaster
         BonusBox PickBox(Vector3 pos)
         {
             BonusBox best = null;
-            float bestDistance = fighter.range - 0.5f;
+            float bestDistance = float.MaxValue;
             for (int i = 0; i < BonusBox.All.Count; i++)
             {
                 Vector3 to = BonusBox.All[i].transform.position - pos;
                 to.y = 0f;
-                if (to.magnitude >= bestDistance) continue;
-                bestDistance = to.magnitude;
+                float far = to.magnitude;
+                if (far >= fighter.range - 0.5f) continue;
+                if (BonusBox.All[i].Blocker) far += 5f; // a box with something in it first
+                if (far >= bestDistance) continue;
+                bestDistance = far;
                 best = BonusBox.All[i];
             }
             return best;
@@ -339,6 +377,8 @@ namespace DawnOfPlay.HitMaster
         void TrySplit(Fighter target)
         {
             float reach = fighter.Champion != null ? fighter.Champion.childRange : 8f;
+            bool hole = fighter.Kind == ShotKind.Void;
+            if (hole) reach = 1.36f; // close enough to be dragged in properly
             var bolts = fighter.ActiveBolts;
             for (int i = 0; i < bolts.Count; i++)
             {
@@ -348,7 +388,7 @@ namespace DawnOfPlay.HitMaster
                 rel.y = 0f;
                 float along = Vector3.Dot(rel, bolt.Direction);
                 float lateral = Mathf.Abs(rel.x * bolt.Direction.z - rel.z * bolt.Direction.x);
-                if (along <= 0.3f && along > -1.5f && lateral <= reach && lateral > 0.9f)
+                if (along <= 0.3f && along > -1.5f && lateral <= reach && (hole || lateral > 0.9f))
                 {
                     fighter.TriggerSplit();
                     return;

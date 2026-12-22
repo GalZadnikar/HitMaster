@@ -40,6 +40,22 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("Ring around the shadow. Not the bonus's own colour: green would look like a good place to stand.")]
         public Color warningColor = new Color(1f, 0.74f, 0.18f);
 
+        [Header("Blockers (beach): no bonus, they stay until somebody breaks them")]
+        [Tooltip("The different things that can fall down.")]
+        public GameObject[] looks = new GameObject[0];
+        [Tooltip("Colour of the pieces when one breaks.")]
+        public Color[] lookColors = new Color[0];
+
+        /// <summary>Types from here on are not a bonus but a thing that is in the way; what it looks like is in the number.</summary>
+        const int FirstBlocker = 100;
+        public static BonusType BlockerType(int look) => (BonusType)(FirstBlocker + look);
+        static bool IsBlocker(BonusType type) => (int)type >= FirstBlocker;
+        /// <summary>A stone or pineapple on the beach: it only takes away room, and blocks shots.</summary>
+        public bool Blocker => IsBlocker(Type);
+        int Look => Mathf.Clamp((int)Type - FirstBlocker, 0, Mathf.Max(0, looks.Length - 1));
+        /// <summary>Colour of its effects.</summary>
+        public Color Tint => !Blocker ? Bonus.Color(Type) : lookColors.Length > Look ? lookColors[Look] : Color.white;
+
         /// <summary>Id shared by both phones in a multiplayer match.</summary>
         [System.NonSerialized] public int NetId;
 
@@ -48,7 +64,7 @@ namespace DawnOfPlay.HitMaster
         public float Health { get; private set; }
 
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-        static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor"), FlashId = Shader.PropertyToID("_Flash");
 
         MaterialPropertyBlock _mpb;
         Color _color;
@@ -79,8 +95,13 @@ namespace DawnOfPlay.HitMaster
             Type = type;
             Island = island;
             Health = maxHealth;
-            _displayOwner = OwnerChampion(island);
-            _color = Bonus.Color(type);
+            _displayOwner = Blocker ? null : OwnerChampion(island);
+            _color = Tint;
+            if (Blocker)
+            {
+                for (int i = 0; i < looks.Length; i++) looks[i].SetActive(i == Look);
+                if (looks.Length > 0) body = looks[Look].GetComponentInChildren<Renderer>(true);
+            }
 
             if (visual != null) visual.gameObject.SetActive(false);
             _air = warning + fallTime;
@@ -113,8 +134,13 @@ namespace DawnOfPlay.HitMaster
             {
                 visual.gameObject.SetActive(true);
                 visual.localPosition = Vector3.zero;
+                if (Blocker) visual.localRotation = Quaternion.identity;
             }
-            if (GameFeel.Instance != null)
+            if (Blocker)
+            {
+                if (GameFeel.Instance != null) GameFeel.Instance.PlayBlockerLanding(transform.position);
+            }
+            else if (GameFeel.Instance != null)
             {
                 _tag = GameFeel.Instance.CreateTag(transform, Bonus.Label(Type, OwnerChampion(Island)), _color, new Vector3(0f, 1.7f, 0f));
                 GameFeel.Instance.PlayBoxLanding(transform.position, _color);
@@ -147,6 +173,7 @@ namespace DawnOfPlay.HitMaster
         // An existing chest can outlive a respawn. Show the reward Resolve will actually grant.
         void RefreshBadge()
         {
+            if (Blocker) { if (_flash <= 0f) ApplyColor(_color); return; }
             BonusType reward = _displayOwner != null && !_displayOwner.Allows(Type) ? BonusType.Special : Type;
             _color = reward == BonusType.Special && _displayOwner?.specialIcon != null
                 ? _displayOwner.color : Bonus.Color(reward);
@@ -156,7 +183,7 @@ namespace DawnOfPlay.HitMaster
 
         void Update()
         {
-            var owner = OwnerChampion(Island);
+            var owner = Blocker ? null : OwnerChampion(Island);
             if (_displayOwner != owner)
             {
                 _displayOwner = owner;
@@ -181,20 +208,23 @@ namespace DawnOfPlay.HitMaster
                 // flat from the landing, wobble when hit, blink away near the end of its life
                 float squash = Mathf.Sin(_punch * Mathf.PI * 3f) * _punch * 0.3f + 0.45f * Mathf.Pow(Mathf.Clamp01(1f - _age / 0.16f), 2f);
                 visual.localScale = new Vector3(1f + squash, 1f - squash, 1f + squash);
+                if (Blocker) return;    // it stays where and as it is
                 visual.Rotate(0f, spinSpeed * dt, 0f, Space.World);
 
                 float left = lifetime - _age;
                 if (body != null) body.enabled = left > 2.5f || Mathf.Repeat(left * 5f, 1f) > 0.35f;
             }
 
-            if (_age >= lifetime) Remove(true);
+            if (_age >= lifetime && !Blocker) Remove(true);
         }
 
         /// <summary>Single player: damage, feedback, and the bonus for whoever breaks it.</summary>
         public void TakeHit(float amount, Fighter attacker, Vector3 direction, Vector3 point)
         {
             if (_gone) return;
+            float before = Health;
             bool destroyed = ApplyDamage(amount);
+            HealFor(attacker, before - Health);
             Wobble();
             if (GameFeel.Instance != null) GameFeel.Instance.PlayBoxHit(this, attacker, point, direction, destroyed);
             if (destroyed) Break(attacker, false);
@@ -208,6 +238,18 @@ namespace DawnOfPlay.HitMaster
             if (GameFeel.Instance != null) GameFeel.Instance.PlayBoxHit(this, attacker, point, direction, false);
         }
 
+        /// <summary>
+        /// A heal box gives some of it with every hit: 'removed' = health this hit took off the box. Only for the fighters of
+        /// its own island, like every bonus; the rest comes when it breaks.
+        /// </summary>
+        public void HealFor(Fighter hitter, float removed)
+        {
+            if (Type != BonusType.Heal || removed <= 0f || hitter == null || hitter.team != Island) return;
+            if (hitter.Champion != null && !hitter.Champion.Allows(BonusType.Heal)) return;
+            float got = hitter.Heal(removed * hitter.healPerBoxDamage);
+            if (got > 0f && GameFeel.Instance != null) GameFeel.Instance.PlayHeal(hitter, got, false, transform.position);
+        }
+
         /// <summary>Takes health off. True when that breaks the box (it is not removed yet).</summary>
         public bool ApplyDamage(float amount)
         {
@@ -219,6 +261,12 @@ namespace DawnOfPlay.HitMaster
         public void SetHealth(float value)
         {
             Health = Mathf.Clamp(value, 0f, maxHealth);
+            // a blocker shows its bar once somebody works on it
+            if (Blocker && Landed && _tag == null && Health < maxHealth && Health > 0f && GameFeel.Instance != null)
+            {
+                _tag = GameFeel.Instance.CreateTag(transform, "", new Color(1f, 0.85f, 0.35f), new Vector3(0f, 1.75f, 0f));
+                if (_tag != null) _tag.OnlyBar();
+            }
             if (_tag != null) _tag.SetFill(Health / maxHealth);
         }
 
@@ -234,7 +282,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>What breaking a box means, without needing the box itself (the other phone may have lost it already).</summary>
         public static void Resolve(Fighter breaker, Team island, BonusType type, Vector3 position)
         {
-            if (breaker == null) return;
+            if (breaker == null || IsBlocker(type)) return;
             if (breaker.team == island)
             {
                 GiveBonus(breaker, type);
@@ -249,6 +297,13 @@ namespace DawnOfPlay.HitMaster
             if (winner == null || !winner.IsAlive) return;
             // a box left over from before a champion switch may carry something this champion can't use
             if (winner.Champion != null && !winner.Champion.Allows(type)) type = BonusType.Special;
+            if (type == BonusType.Heal)
+            {
+                float got = winner.Heal(winner.healOnBreak);
+                if (GameFeel.Instance != null) GameFeel.Instance.PlayHeal(winner, got, true, winner.transform.position);
+                if (MatchStats.Instance != null) MatchStats.Instance.AddBooster(winner.team);
+                return;
+            }
             winner.ApplyBonus(type);
             if (GameFeel.Instance != null) GameFeel.Instance.PlayBonus(winner, type);
             if (MatchStats.Instance != null) MatchStats.Instance.AddBooster(winner.team);
@@ -284,6 +339,7 @@ namespace DawnOfPlay.HitMaster
             if (body == null) return;
             _mpb ??= new MaterialPropertyBlock();
             body.GetPropertyBlock(_mpb);
+            _mpb.SetFloat(FlashId, _flash > 0f ? 0.75f : 0f);   // blockers are painted, they only light up
             _mpb.SetColor(BaseColorId, color);
             _mpb.SetColor(EmissionColorId, color * 0.45f);
             body.SetPropertyBlock(_mpb);

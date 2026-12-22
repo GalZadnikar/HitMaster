@@ -33,7 +33,8 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Calm: 0.55
+    - _Calm: 0.12
+    - _Cosmic: 0
     - _Floor: 0
     - _Hall: 0
     - _Pattern: 0.06

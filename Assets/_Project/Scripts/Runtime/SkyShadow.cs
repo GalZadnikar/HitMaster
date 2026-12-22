@@ -36,20 +36,27 @@ namespace DawnOfPlay.HitMaster
             return shadow;
         }
 
-        MeshRenderer Part(string label, Material material, float height)
+        /// <summary>A square of one metre lying on the ground.</summary>
+        internal static Mesh Quad
         {
-            if (_quad == null)
+            get
             {
+                if (_quad != null) return _quad;
                 _quad = new Mesh { name = "Ground quad", hideFlags = HideFlags.DontSave };
                 _quad.vertices = new[] { new Vector3(-0.5f, 0f, -0.5f), new Vector3(-0.5f, 0f, 0.5f), new Vector3(0.5f, 0f, 0.5f), new Vector3(0.5f, 0f, -0.5f) };
                 _quad.uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right };
                 _quad.normals = new[] { Vector3.up, Vector3.up, Vector3.up, Vector3.up };
                 _quad.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+                return _quad;
             }
+        }
+
+        MeshRenderer Part(string label, Material material, float height)
+        {
             var go = new GameObject(label);
             go.transform.SetParent(transform, false);
             go.transform.localPosition = Vector3.up * height;
-            go.AddComponent<MeshFilter>().sharedMesh = _quad;
+            go.AddComponent<MeshFilter>().sharedMesh = Quad;
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = material;
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;

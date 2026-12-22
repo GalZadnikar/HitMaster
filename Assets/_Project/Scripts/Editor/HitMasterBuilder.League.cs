@@ -15,11 +15,12 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 "Hit on the <color=#FFDF69>way out</color> and on the <color=#FFDF69>way back</color>.",
                 "<color=#FFDF69>Tap fire again</color> to split the shot sideways.",
                 "Lob a bomb over cover. <color=#FFDF69>Misses bounce</color>.",
-                "<color=#69DFFF>Blue ammo</color> leaves a slowing ice trail."
+                "<color=#69DFFF>Blue ammo</color> leaves a slowing ice trail.",
+                "<color=#FFDF69>Tap fire again</color> to open a black hole."
             };
             string[] upgrades = {
                 "Wider cleavers", "Larger, longer-lasting pool", "Larger boomerang",
-                "Four shards instead of two", "Bigger blast radius", "Wider, longer-lasting ice"
+                "Four shards instead of two", "Bigger blast radius", "Wider, longer-lasting ice", "Bigger hole that swallows shots"
             };
             if(controller is AnimatorOverrideController variant) controller=variant.runtimeAnimatorController;
             foreach(var def in roster.list)

@@ -18,13 +18,14 @@ namespace DawnOfPlay.HitMaster.EditorTools
             { "Azure", new[] { "0c2a66", "1c7cff", "5fc4ff", "cdf2ff", "ffffff" } },
             { "Flare", new[] { "5a0d18", "e8343a", "ff7a5c", "ffd3b0", "ffffff" } },
             { "Leaf", new[] { "0b4636", "169a6c", "49dfad", "c3ff5a", "f6ffd2" } },
+            { "Void", SpellColors[3] },
             { "Fuse", new[] { "46210a", "c8500f", "ff9a24", "ffe06a", "fffbe0" } },
         };
 
         static readonly string[] ShotPrefabs =
         {
             ChampDir + "/Projectile_Fireball.prefab", ChampDir + "/Projectile_Frostball.prefab", ChampDir + "/Projectile_Bolt.prefab",
-            ChampDir + "/Projectile_Shard.prefab", ChampDir + "/Projectile_Bomb.prefab", ChampDir + "/Projectile_Boomerang.prefab",
+            ChampDir + "/Projectile_Shard.prefab", ChampDir + "/Projectile_Void.prefab", ChampDir + "/Projectile_Spit.prefab", ChampDir + "/Projectile_Bomb.prefab", ChampDir + "/Projectile_Boomerang.prefab",
             "Assets/_Project/Art/Breakwater/Azure Throw.prefab", "Assets/_Project/Art/Breakwater/Flare Throw.prefab",
         };
 
@@ -206,6 +207,16 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 p.trail = Ribbon(t, "Trail", TrailMaterial("Arcane", .5f, 3f, .45f), shard ? .2f : .28f, shard ? .44f : .58f, Vector3.zero);
                 p.sparkles = Wake(t, "Sparkles", "sparkle2", Rgb("ffd6ff"), Rgb("d07bff"), shard ? .24f : .32f, .5f, shard ? 2.2f : 3f, .22f);
                 p.impactVfx = BuildImpact("Arcane", "sparkle2", 1, "ffd6ff", "b445ff", "8a3fd0", shard ? .7f : .95f);
+            }
+            else if (name.Contains("Void") || name.Contains("Spit"))
+            {
+                bool spit = name.Contains("Spit");
+                spin.localScale = Vector3.one;
+                p.spinSpeed = 0;
+                Orb(spin, "Void", 3, null, spit ? 1.05f : 1.55f, 1);
+                p.trail = Ribbon(t, "Trail", TrailMaterial("Void", .6f, 3f, .5f), spit ? .22f : .34f, spit ? .42f : .66f, Vector3.zero);
+                p.sparkles = Wake(t, "Sparkles", "sparkle2", Rgb("ffe08a"), Rgb("ff6cc8"), spit ? .24f : .36f, .6f, spit ? 2.2f : 3.4f, .3f);
+                p.impactVfx = BuildImpact("Spit", "sparkle2", 1, "fff3c4", "ff4fb8", "6a2bd0", spit ? .75f : .9f);
             }
             else if (name.Contains("Bomb"))
             {

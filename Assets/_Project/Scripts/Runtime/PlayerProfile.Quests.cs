@@ -145,10 +145,14 @@ namespace DawnOfPlay.HitMaster
             var rest = new List<int>();
             bool ulti = false;
             foreach (int level in _d.heroLevel) ulti |= level >= UltiLevel;
+            int heroes = 0;
+            foreach (bool own in _d.heroOwned) if (own) heroes++;
             for (int i = 0; i < pool.Length; i++)
             {
                 if (i < always) picked.Add(i);
-                else if (pool[i].goal != QuestGoal.Ultis || ulti) rest.Add(i); // nobody can throw one yet
+                else if (pool[i].goal == QuestGoal.Ultis && !ulti) continue;      // nobody can throw one yet
+                else if (pool[i].goal == QuestGoal.Hero && heroes < 2) continue;  // no other hero to play
+                else rest.Add(i);
             }
             var dice = new System.Random(seed);
             while (picked.Count < count && rest.Count > 0)
@@ -167,14 +171,15 @@ namespace DawnOfPlay.HitMaster
         static Quest Read(QuestSheet sheet, Quest[] pool, int index)
         {
             var q = pool[Mathf.Clamp(sheet.quests[index], 0, pool.Length - 1)];
-            if (q.goal != QuestGoal.Hero) return q;
-            if (sheet.hero < 0 && Champions.Count > 0)
+            if (q.goal != QuestGoal.Hero)
             {
-                // a hero other than the one you play: a reason to try them
-                sheet.hero = (DateTime.Now.DayOfYear * 5 + 2) % Champions.Count;
-                if (sheet.hero == Champions.Selected) sheet.hero = (sheet.hero + 1) % Champions.Count;
+                if (q.kind == PassRewardKind.Cards) q.amount = CardAmount(q.amount, FocusHero);
+                return q;
             }
+            // one of your heroes other than the one you play: a reason to try them
+            if (sheet.hero < 0 && Champions.Count > 0) sheet.hero = HeroOfDay(DateTime.Now.DayOfYear * 5 + 2, Champions.Selected);
             q.hero = sheet.hero;
+            if (q.kind == PassRewardKind.Cards && q.hero >= 0) q.amount = CardAmount(q.amount, q.hero);
             return q;
         }
 

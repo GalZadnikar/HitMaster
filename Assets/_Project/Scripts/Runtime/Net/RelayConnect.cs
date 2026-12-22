@@ -37,6 +37,10 @@ namespace DawnOfPlay.HitMaster
 
         static Task _ready;
 
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Fresh() => _ready = null;
+
+
         /// <summary>Starts Unity Services and signs in anonymously (once; later calls reuse it).</summary>
         public static Task Ready()
         {

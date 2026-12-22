@@ -43,6 +43,13 @@ namespace DawnOfPlay.HitMaster
 
         static float _next;
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Fresh()
+        {
+            _next = 0f;
+            Played = 0;
+        }
+
         // milliseconds and strength (1..255) per kind, for Android and the browser
         static readonly int[] Millis = { 12, 22, 38, 0, 140 };
         static readonly int[] Strength = { 70, 140, 255, 0, 255 };

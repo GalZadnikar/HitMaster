@@ -31,11 +31,11 @@ namespace DawnOfPlay.HitMaster
             for (int i = 0; i < 4; i++) mesh.AddVert(p[i], i == 0 || i == 3 ? low : color, Vector2.zero);
             mesh.AddTriangle(0, 1, 2);
             mesh.AddTriangle(0, 2, 3);
-            Color rim = outline > 0f ? edge : (Color)color;
-            if (outline > 0f) Ring(mesh, Grow(p, 0f), Grow(p, outline), edge, edge);
-            var fade = rim;
-            fade.a = 0f;
-            Ring(mesh, Grow(p, outline), Grow(p, outline + Soft), rim, fade);
+            // the soft edge of a plate without an outline follows its gradient: with one colour all around, two plates on top
+            // of each other had a line between them
+            Color high = outline > 0f ? edge : color, deep = outline > 0f ? edge : low;
+            if (outline > 0f) Ring(mesh, Grow(p, 0f), Grow(p, outline), edge, edge, 1f);
+            Ring(mesh, Grow(p, outline), Grow(p, outline + Soft), high, deep, 0f);
         }
 
         /// <summary>The corners moved out so that every side is 'by' further away.</summary>
@@ -52,13 +52,15 @@ namespace DawnOfPlay.HitMaster
             return grown;
         }
 
-        static void Ring(VertexHelper mesh, Vector2[] inner, Vector2[] outer, Color inside, Color outside)
+        static void Ring(VertexHelper mesh, Vector2[] inner, Vector2[] outer, Color high, Color deep, float outside)
         {
             int first = mesh.currentVertCount;
             for (int i = 0; i < 4; i++)
             {
-                mesh.AddVert(inner[i], inside, Vector2.zero);
-                mesh.AddVert(outer[i], outside, Vector2.zero);
+                var tint = i == 0 || i == 3 ? deep : high;
+                mesh.AddVert(inner[i], tint, Vector2.zero);
+                tint.a *= outside;
+                mesh.AddVert(outer[i], tint, Vector2.zero);
             }
             for (int i = 0; i < 4; i++)
             {

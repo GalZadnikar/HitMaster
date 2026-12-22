@@ -14,6 +14,8 @@ namespace DawnOfPlay.HitMaster
     {
         public Color winBack = new Color(0.13f, 0.42f, 1f), loseBack = new Color(0.42f, 0.2f, 0.52f);
         public Sprite coinIcon, gemIcon, packIcon, cardIcon;
+        [Tooltip("How fast the whole screen builds up. 1 = the first version (about 6 s for a ranked win), 1.6 = about 4 s. The order stays the same.")]
+        public float pace = 1.6f;
         const string Page = "Safe/Page/";
         const int Rows = 6, Bonuses = 4;
         static readonly string[] Heroes = { "Me0", "Me1", "Foe0", "Foe1" };
@@ -97,8 +99,8 @@ namespace DawnOfPlay.HitMaster
             card.anchoredPosition = new Vector2(x, pair ? -412f : -462f);
             card.localScale = Vector3.one * (pair ? 0.65f : 1f);
             HeroPop.On(card, def);
-            var rays = T(path + "/Art/Rays");
-            if (rays) rays.GetComponent<HeroBackdrop>().color = HeroBackdrop.ColorOf(IndexOf(def));
+            HeroBackdrop.On(T(path + "/Art/Rays"), IndexOf(def));
+            RarityFrame.On(card, IndexOf(def));
             Txt(path + "/Name", def.displayName.ToUpperInvariant());
             Txt(path + "/Who", who);
             Show(path + "/Crown", won);
@@ -118,7 +120,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Runs 'step' from 0 to 1 over this many seconds; after a tap it is at 1 at once.</summary>
         IEnumerator Over(float seconds, Action<float> step)
         {
-            for (float t = 0f; t < 1f && !_skip; t += Time.unscaledDeltaTime / seconds)
+            for (float t = 0f; t < 1f && !_skip; t += Time.unscaledDeltaTime * Mathf.Max(0.1f, pace) / seconds)
             {
                 step(t);
                 yield return null;
@@ -128,7 +130,7 @@ namespace DawnOfPlay.HitMaster
 
         IEnumerator Wait(float seconds)
         {
-            for (float t = 0f; t < seconds && !_skip; t += Time.unscaledDeltaTime) yield return null;
+            for (float t = 0f; t < seconds && !_skip; t += Time.unscaledDeltaTime * Mathf.Max(0.1f, pace)) yield return null;
         }
 
         void Scale(string path, float scale)
@@ -331,7 +333,7 @@ namespace DawnOfPlay.HitMaster
             Show(Page + "Rank/Ranked/Reward", shown >= 0);
             Show(Page + "Rank/Ranked/Reward/Gold", got);
             if (shown < 0) return;
-            var step = PlayerProfile.Road[shown];
+            var step = PlayerProfile.RoadAt(shown);
             Pic(Page + "Rank/Ranked/Reward/Icon", Icon(step.kind));
             Txt(Page + "Rank/Ranked/Reward/Amount", step.kind == PassRewardKind.Pack ? "x" + step.amount : step.amount.ToString());
         }

@@ -45,6 +45,16 @@ namespace DawnOfPlay.HitMaster
             LateUpdate();
         }
 
+        /// <summary>Nothing but the bar: for things without a name.</summary>
+        public void OnlyBar()
+        {
+            foreach (string part in new[] { "Badge", "Label", "Power" })
+            {
+                var t = transform.Find(part);
+                if (t != null) t.gameObject.SetActive(false);
+            }
+        }
+
         public void SetFill(float value01)
         {
             if (fill != null) fill.anchorMax = new Vector2(Mathf.Clamp01(value01), 1f);

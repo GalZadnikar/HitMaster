@@ -80,6 +80,9 @@ namespace DawnOfPlay.HitMaster
         /// <summary>The aim is locked onto a box or an opponent right now.</summary>
         public bool AimLocked => _lockBox != null || _lockFighter != null;
 
+        /// <summary>The last throw was a tap, so it aimed by itself.</summary>
+        public bool LastWasTap { get; private set; }
+
         void OnEnable()
         {
             if (sticks == null) return;
@@ -297,7 +300,7 @@ namespace DawnOfPlay.HitMaster
                     Vector3 to = box.transform.position - me;
                     to.y = 0f;
                     if (to.sqrMagnitude < 0.04f) continue;
-                    float angle = Vector3.Angle(dir, to);
+                    float angle = Vector3.Angle(dir, to) + (box.Blocker ? 10f : 0f); // boxes before stones
                     if (box == _lockBox) angle -= 12f; // stay on the box we already have
                     if (angle < bestAngle)
                     {
@@ -328,7 +331,7 @@ namespace DawnOfPlay.HitMaster
             for (int i = 0; i < BonusBox.All.Count; i++)
             {
                 var box = BonusBox.All[i];
-                if (box == null) continue;
+                if (box == null || (box.Blocker && box.Island != fighter.team)) continue; // their stones don't pull the aim away from them
                 Vector3 to = box.transform.position - me;
                 to.y = 0f;
                 if (!LobReaches(to.magnitude, blast + box.radius)) continue;
@@ -538,6 +541,7 @@ namespace DawnOfPlay.HitMaster
             _histCount = 0;
             _stickAiming = false;
             ClearLock();
+            LastWasTap = false;
             Fire(dir, distance, ulti);
         }
 
@@ -546,6 +550,7 @@ namespace DawnOfPlay.HitMaster
         {
             Assist(ref dir, ref distance, false);
             ClearLock();
+            LastWasTap = false;
             Fire(dir, distance, ulti);
         }
 
@@ -570,11 +575,12 @@ namespace DawnOfPlay.HitMaster
         {
             if (fighter == null) return;
             if (ulti && !fighter.UltiReady) return;
+            LastWasTap = true;
             Vector3 dir = fighter.opponent != null && fighter.opponent.IsAlive
                 ? fighter.opponent.transform.position - fighter.transform.position
                 : Arena.Forward(fighter.team);
             dir.y = 0f;
-            bool splitting = !ulti && fighter.Kind == ShotKind.Splitter && fighter.ActiveBolts.Count > 0;
+            bool splitting = !ulti && Projectile.TwoTap(fighter.Kind) && fighter.ActiveBolts.Count > 0;
             // lobbed shots land on the opponent (distance -1 = the fighter works it out)
             if (Fire(dir, fighter.opponent != null && fighter.opponent.IsAlive ? dir.magnitude : -1f, ulti)
                 && indicator != null && !splitting && fighter.Kind != ShotKind.Lob)

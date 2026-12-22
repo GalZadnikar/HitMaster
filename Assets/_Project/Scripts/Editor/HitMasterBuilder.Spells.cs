@@ -71,7 +71,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
         static readonly string[][] SpellColors = {
             new[] { "3a0714", "e0290c", "ff7612", "ffcf2b", "fffbd2" },
             new[] { "10245e", "1f6fe0", "43b4ff", "a8eaff", "ffffff" },
-            new[] { "2a0750", "7a1fd6", "b445ff", "f08cff", "fff4ff" }
+            new[] { "2a0750", "7a1fd6", "b445ff", "f08cff", "fff4ff" },
+            new[] { "1c0633", "6a1fd0", "ff4fb8", "ffb72e", "fff6d2" }
         };
 
         /// <summary>The solid orb in the middle of a held spell (shader HitMaster/Hand Spell), 'size' metres across.</summary>

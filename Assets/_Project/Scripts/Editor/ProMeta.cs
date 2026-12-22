@@ -431,7 +431,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
             // ---- the season as wide as INVITE below it, the daily wins centred over PLAY
             SeasonBadge(home);
-            var daily = Box(home, "Daily", Bottom, 184, 454, 640, 108);
+            var daily = Box(home, "Daily", Bottom, 184, 468, 640, 108);    // its bottom edge is on one line with the season button
             var tab = Plate(daily, "Tab", Middle, 0, 77, 320, 54, Hex("0a0f26"), Hex("0a0f26"), 22, 22, 0, 0, 5);
             var title = Txt(tab.transform, "Title", "DAILY WINS", 38, Middle, 0, 1, 300, 48, Yellow);
             var bar = Plate(daily, "Bar", Middle, 0, 0, 640, 104, Hex("2f63ee"), Hex("1b3dba"), 0, 0, 10, 10, 6);
@@ -493,9 +493,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             rays.color = Hex("ff3fa4");
             rays.raycastTarget = false;
             // the hero stands out over the top edge; the dark band below hides where the picture ends
-            var hero = Img(badge.transform, "Hero", null, Middle, -84, 60, 214, 214);
-            hero.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(CardArt + "Blaze.png");
-            hero.preserveAspect = true;
+            SeasonHero(badge.transform);
             var ticket = Img(badge.transform, "Ticket", "IconMisc/Icon_ImageIcon_Pass02", Middle, 80, 38, 136, 110);
             ticket.gameObject.AddComponent<UiFloat>();
             Img(badge.transform, "Band", "Frame/BasicFrame_Round20", Bottom, 0, 52, w - 18, 84, Hex("2a0f55"));
@@ -513,6 +511,46 @@ namespace DawnOfPlay.HitMaster.EditorTools
             alive.on = false;
         }
 
+        /// <summary>Blaze on the season button: his picture with an empty hand, the living fire, and the claws in front of it.</summary>
+        static void SeasonHero(Transform badge)
+        {
+            const float size = 214;
+            var old = badge.Find("Hero");
+            int place = old ? old.GetSiblingIndex() : badge.childCount;
+            if (old) Object.DestroyImmediate(old.gameObject);
+            var hero = Img(badge, "Hero", null, Middle, -84, 60, size, size);
+            hero.transform.SetSiblingIndex(place);
+            hero.preserveAspect = true;
+            AsSprite(HeroCards.SeasonFolder + "Blaze.png");
+            AsSprite(HeroCards.SeasonFolder + "Claws.png");
+            hero.sprite = Spr(HeroCards.SeasonFolder + "Blaze.png");
+
+            var at = JsonUtility.FromJson<HeroCards.FirePlace>(System.IO.File.ReadAllText(HeroCards.SeasonFolder + "fire.json"));
+            var fire = Box(hero.transform, "Fire", Middle, (at.x - .5f) * size, (at.y - .5f) * size, at.size * size, at.size * size).gameObject.AddComponent<RawImage>();
+            fire.raycastTarget = false;
+            string path = HeroCards.SeasonFolder + "Fire.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (!mat)
+            {
+                mat = new Material(Shader.Find("HitMaster/UI Fire"));
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            fire.material = mat;
+            var claws = Img(hero.transform, "Claws", null, Middle, 0, 0, size, size);
+            claws.sprite = Spr(HeroCards.SeasonFolder + "Claws.png");
+            claws.preserveAspect = true;
+        }
+
+        /// <summary>Puts new season pictures on the button without building the whole menu again.</summary>
+        [MenuItem("HitMaster/Refresh Season Button")]
+        public static void RefreshSeason()
+        {
+            var menu = Object.FindFirstObjectByType<MetaMenu>(FindObjectsInactive.Include);
+            if (Application.isPlaying || !menu) { Debug.LogWarning("Open " + GameScene + " (not in Play mode) first."); return; }
+            SeasonHero(menu.transform.Find("Home/Season"));
+            EditorSceneManager.MarkSceneDirty(menu.gameObject.scene);
+        }
+
         /// <summary>All heroes in a list that scrolls. MetaMenu makes one card per champion from the two templates.</summary>
         static void MenuRoster(Transform page)
         {
@@ -525,7 +563,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             content.anchorMax = new Vector2(1, 1);
             content.pivot = new Vector2(.5f, 1);
             var grid = content.gameObject.AddComponent<GridLayoutGroup>();
-            grid.cellSize = new Vector2(336, 400);
+            grid.cellSize = new Vector2(336, 446);
             grid.spacing = new Vector2(12, 48);      // room for the heads
             grid.padding = new RectOffset(0, 0, 60, 60);
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
@@ -540,17 +578,25 @@ namespace DawnOfPlay.HitMaster.EditorTools
             scroll.scrollSensitivity = 40;
 
             var card = CardBase(content, "Card", out var window);
+            card.sprite = Spr("Button/Button01_225_Green");
+            // the name and the numbers stand on a dark foot, whatever the frame's colour
+            Img(card.transform, "Foot", "Frame/BasicFrame_Round20", Bottom, 0, 92, 312, 164, Hex("0b1640"));
             var rays = Stretch(window, "Rays").gameObject.AddComponent<HeroBackdrop>();
             rays.color = HeroBackdrop.ColorOf(0);
             rays.raycastTarget = false;
             PopOut(card.transform, (RectTransform)window, 42);
-            Txt(card.transform, "Name", "HERO", 44, Bottom, 0, 78, 312, 52);
-            var bar = Bar(card.transform, "Cards", Bottom, 0, 36, 288, 38, "Slider/Slider_Level01_Fill_Blue", .5f);
+            Txt(card.transform, "Name", "HERO", 44, Bottom, 0, 106, 304, 52);
+            var bar = Bar(card.transform, "Cards", Bottom, 0, 49, 284, 40, "Slider/Slider_Level01_Fill_Blue", .5f);
             Txt(bar, "Count", "0 / 5", 26, Middle, 0, 1, 220, 32);
-            PowerPill(card.transform, TopLeft, 76, -248, 126, 46, 34);   // at the feet: faces and weapons stay free
-            var up = Img(card.transform, "Upgrade", "Button/Button01_175_Green", Bottom, 134, 42, 58, 58);
+            PowerPill(card.transform, TopLeft, 76, -229, 126, 46, 34);   // at the feet: faces and weapons stay free
+            var up = Img(card.transform, "Upgrade", "Button/Button01_175_Green", Bottom, 130, 54, 58, 58);
             Img(up.transform, "Arrow", "IconMisc/Icon_PictoIcon_Next01", Middle, 0, 3, 15, 27).rectTransform.localEulerAngles = new Vector3(0, 0, 90);
-            var selected = Img(card.transform, "Selected", "Frame/CardFrame07_Focus", Middle, 0, 4, 374, 430);
+            RarityLook(card.transform, card, Top, 0, -277, 238, 40, 30);
+            // a hero that is still locked: a padlock, and what it costs in the place of its cards
+            Img(card.transform, "Lock", "IconMisc/Icon_ImageIcon_Lock01_m", TopRight, -44, -214, 54, 82).preserveAspect = true;
+            var cost = Img(card.transform, "Price", "Button/Button01_175_Green", Bottom, 0, 46, 286, 60);
+            Centred(cost.transform, "UI_Etc/ResourceBar_Icon_Coin", 40, "900", 38, Color.white, 4);
+            var selected = Img(card.transform, "Selected", "Frame/CardFrame07_Focus", Middle, 0, 4, 374, 476);
             selected.type = Image.Type.Sliced;
             selected.rectTransform.SetAsFirstSibling();   // the hero stands in front of it
             Img(card.transform, "Check", "UI_Etc/Toggle01_Check_Green", TopRight, -42, -236, 74, 74);
@@ -563,18 +609,50 @@ namespace DawnOfPlay.HitMaster.EditorTools
             gloom.raycastTarget = false;
             Txt(dark, "Mark", "?", 190, Middle, 0, 4, 300, 240, Hex("8fa6e8"));
             Img(soon.transform, "Lock", "IconMisc/Icon_ImageIcon_Lock01_m", TopRight, -48, -56, 46, 70);
-            Txt(soon.transform, "Name", "COMING SOON", 36, Bottom, 0, 60, 312, 46, Soft);
+            Txt(soon.transform, "Name", "COMING SOON", 36, Bottom, 0, 84, 312, 46, Soft);
             soon.gameObject.SetActive(false);
         }
 
         static Image CardBase(Transform parent, string name, out Transform window)
         {
-            var card = Img(parent, name, "Button/Button_Square06_Navy", Middle, 0, 0, 336, 400);
+            var card = Img(parent, name, "Button/Button_Square06_Navy", Middle, 0, 0, 336, 446);
             Press(card);
             var art = Img(card.transform, "Art", "Frame/PanelFrame01_Round_Bg", Top, 0, -141, 318, 264);
             art.gameObject.AddComponent<Mask>().showMaskGraphic = false;
             window = art.transform;
             return card;
+        }
+
+        static readonly string[] RarityFrames = { "Green", "Blue", "Purple", "Yellow" };
+
+        /// <summary>
+        /// The rarity of the hero on a card: the frame's colour (if 'frame' is the card's own picture), a plate with the word,
+        /// and for legendary heroes a light that slides over the card and stars along its edge.
+        /// </summary>
+        static RarityFrame RarityLook(Transform card, Image frame, Vector2 anchor, float x, float y, float w, float h, int size, bool stars = true)
+        {
+            var look = card.gameObject.AddComponent<RarityFrame>();
+            look.frame = frame;
+            if (frame)
+            {
+                look.frames = new Sprite[RarityFrames.Length];
+                for (int i = 0; i < RarityFrames.Length; i++) look.frames[i] = Spr("Button/Button01_225_" + RarityFrames[i]);
+            }
+            look.plate = Plate(card, "Rarity", anchor, x, y, w, h, Color.white, Color.white, 10, 0, 0, 10, 4);
+            look.label = Txt(look.plate.transform, "Label", "COMMON", size, Middle, 0, 1, w - 14, h);
+            look.label.enableAutoSizing = true;
+            look.label.fontSizeMin = 14;
+            look.label.fontSizeMax = size;
+            if (!stars) return look;
+            var shine = Shine(card, frame ? "Button/Button01_225_Yellow" : "Frame/PanelFrame01_Round_Bg", 0, .42f);
+            shine.every = 2.8f;
+            shine.width = .26f;
+            var glitter = Stretch(card, "Stars").gameObject.AddComponent<UiTwinkle>();
+            glitter.color = Hex("fff3c4");
+            glitter.size = Mathf.Clamp(((RectTransform)card).sizeDelta.x * .085f, 14, 34);
+            glitter.raycastTarget = false;
+            look.legendary = new[] { shine.transform.parent.gameObject, glitter.gameObject };
+            return look;
         }
 
         static readonly string[] BoostIcons = { "Icon_Star_Red", "Icon_Hourglass", "Icon_Boots", "Icon_Booster" };
@@ -591,6 +669,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
             // ---- who it is
             Txt(page, "Name", "CHOPPER", 104, Top, 0, -232, 700, 116);
+            var rare = Box(page, "Rarity", TopLeft, 150, -226, 236, 58);
+            RarityLook(rare, null, Middle, 0, 0, 236, 58, 40, false);
             var trait = Txt(page, "Trait", "RAPID FIRE", 40, Top, 0, -310, 600, 48, Yellow);
             Img(trait.transform, "Icon", null, Middle, -170, 0, 52, 52, Yellow).preserveAspect = true;
             var shot = Txt(page, "Shot", "", 30, Top, 0, -374, 620, 76, Color.white);
@@ -750,7 +830,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var once = Plate(starter, "Once", Middle, 206, 92, 330, 46, Hex("3b0f5e"), Hex("2a0a45"), 12, 12, 0, 0, 4);
             Txt(once.transform, "Label", "ONE TIME ONLY", 32, Middle, 0, 1, 320, 42);
             string[] what = { "UI_Etc/ResourceBar_Icon_Coin", "UI_Etc/ResourceBar_Icon_Gem_Purple", PackArt, "Icon_ItemIcons/128/Icon_Cards" };
-            string[] many = { PlayerProfile.StarterCoins.ToString(), PlayerProfile.StarterGems.ToString(), "x" + PlayerProfile.StarterPacks, "x" + PlayerProfile.StarterCards };
+            string[] many = { PlayerProfile.StarterCoins.ToString(), PlayerProfile.StarterGems.ToString(), "x" + PlayerProfile.StarterPacks, "HERO" };
             for (int i = 0; i < 4; i++)
             {
                 var item = Frame(starter, "I" + i, Middle, 206 + (i - 1.5f) * 144, -9, 136, 142, Hex("260a45"));
@@ -791,7 +871,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                         Img(pack, "Side" + side, PackArt, Middle, side * 128, 160, 232, 232).rectTransform.localEulerAngles = new Vector3(0, 0, 7 - side * 13); // the picture itself leans 7 degrees
                 var front = Img(pack, "Icon", PackArt, Middle, 0, 172, 272, 272);
                 if (!one) front.rectTransform.localEulerAngles = new Vector3(0, 0, 7);
-                Get(pack, 510, cards, "x" + (PlayerProfile.PackFocusCards + PlayerProfile.PackRandomCards) * (one ? 1 : PlayerProfile.PackTrio) + " <size=68%>CARDS</size>");
+                Get(pack, 510, cards, "x" + PlayerProfile.PackCards * (one ? 1 : PlayerProfile.PackTrio) + " <size=68%>CARDS</size>");
                 PriceTag(pack, 510, (one ? PlayerProfile.PackGems : PlayerProfile.PackTrioGems).ToString(), gem, "Green");
             }
 

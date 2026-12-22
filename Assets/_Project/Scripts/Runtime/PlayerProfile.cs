@@ -72,7 +72,14 @@ namespace DawnOfPlay.HitMaster
             public int avatar = -1;
             public int matches, wins, bestStreak;
             public bool dealTaken, starterOwned;
+            /// <summary>0 = saved before heroes had to be unlocked.</summary>
+            public int version;
+            public bool[] heroOwned = new bool[0];
+            public bool tutorialDone;
+            /// <summary>The word about spikes was shown.</summary>
+            public bool trapTip;
         }
+        const int SaveVersion = 1;
 
         // ---- tuning
         public const int MaxLevel = 10;
@@ -80,10 +87,12 @@ namespace DawnOfPlay.HitMaster
         public const int UltiLevel = 2;
         /// <summary>Health and damage gained per hero level (share of the level 1 value).</summary>
         public const float StatPerLevel = 0.02f;
-        static readonly int[] CardCosts = { 5, 10, 15, 20, 30, 40, 60, 80, 100 };
-        public const int CoinsPerCard = 10;
+        /// <summary>Coins for each step from level 1 to 10, the same for every rarity. (Cards per step depend on it, see Rarities.)</summary>
+        static readonly int[] CoinCosts = { 50, 100, 150, 200, 300, 400, 600, 800, 1000 };
+        /// <summary>Cards of their first hero a new player starts with: enough for the first upgrade.</summary>
+        public const int FirstCards = 5;
         public const int FinishCoins = 30, WinCoins = 15, FinishXp = 40, WinXp = 20;
-        public const int PackEvery = 3, PackFocusCards = 6, PackRandomCards = 4, SpareCardCoins = 10;
+        public const int PackEvery = 3, PackCards = 10, SpareCardCoins = 10;
         public const int BundleCards = 5, BundleCoins = 100, BundlesPerDay = 2, GiftCoins = 25;
         public const int PackGems = 30, CoinPileGems = 40, CoinPile = 500;
         public const int XpPerLevel = 250, PassXpPerTier = 100, PassTiers = 12;
@@ -99,15 +108,22 @@ namespace DawnOfPlay.HitMaster
                 if (_d == null)
                 {
                     string json = PlayerPrefs.GetString(Key, "");
-                    _d = string.IsNullOrEmpty(json) ? new Data() : JsonUtility.FromJson<Data>(json) ?? new Data();
+                    _d = string.IsNullOrEmpty(json) ? new Data { version = SaveVersion } : JsonUtility.FromJson<Data>(json) ?? new Data { version = SaveVersion };
                     if (_d.daily == null) _d.daily = new QuestSheet();
                     if (_d.weekly == null) _d.weekly = new QuestSheet();
-                    if (string.IsNullOrEmpty(json)) _d.heroCards = new[] { CardCosts[0] }; // a new player can make the first upgrade at once
                 }
                 int n = Mathf.Max(1, Champions.Count);
                 if (_d.heroLevel.Length < n) Array.Resize(ref _d.heroLevel, n);
                 if (_d.heroCards.Length < n) Array.Resize(ref _d.heroCards, n);
+                if (_d.heroOwned.Length < n) Array.Resize(ref _d.heroOwned, n);
                 for (int i = 0; i < n; i++) _d.heroLevel[i] = Mathf.Clamp(_d.heroLevel[i], 1, MaxLevel);
+                if (_d.version < SaveVersion && Champions.Count > 0)
+                {
+                    // from before heroes had to be unlocked: whoever played then keeps all of those heroes
+                    for (int i = 0; i < n; i++) _d.heroOwned[i] = Champions.Get(i).rarity != Rarity.Legendary;
+                    _d.tutorialDone = true;
+                    _d.version = SaveVersion;
+                }
                 Roll();
                 return _d;
             }
@@ -215,9 +231,86 @@ namespace DawnOfPlay.HitMaster
         // ---- heroes
         public static int Level(int hero) => hero >= 0 && hero < D.heroLevel.Length ? D.heroLevel[hero] : 1;
         public static int Cards(int hero) => hero >= 0 && hero < D.heroCards.Length ? D.heroCards[hero] : 0;
-        /// <summary>Cards for the step from this level to the next (0 at the top level).</summary>
-        public static int CardCost(int level) => level >= 1 && level < MaxLevel ? CardCosts[level - 1] : 0;
-        public static int CoinCost(int level) => CardCost(level) * CoinsPerCard;
+        /// <summary>Cards for the step from this level to the next (0 at the top level). Rarer heroes need fewer, but get far fewer.</summary>
+        public static int CardCost(int hero, int level) => level >= 1 && level < MaxLevel ? Rarities.Of(hero).cards[level - 1] : 0;
+        public static int CoinCost(int level) => level >= 1 && level < MaxLevel ? CoinCosts[level - 1] : 0;
+
+        // ---- which heroes the player has
+        public static bool Owned(int hero) => hero >= 0 && hero < D.heroOwned.Length && _d.heroOwned[hero];
+        public static int OwnedCount
+        {
+            get
+            {
+                int n = 0;
+                foreach (bool own in D.heroOwned) if (own) n++;
+                return n;
+            }
+        }
+        public static int FirstOwned => Mathf.Max(0, Array.IndexOf(D.heroOwned, true));
+        public static int UnlockCost(int hero) => Rarities.Of(hero).unlock;
+        public static bool CanUnlock(int hero) => !Owned(hero) && Coins >= UnlockCost(hero);
+
+        /// <summary>There is a locked hero the player can afford.</summary>
+        public static bool AnyUnlock()
+        {
+            for (int i = 0; i < Champions.Count; i++) if (CanUnlock(i)) return true;
+            return false;
+        }
+
+        public static bool Unlock(int hero)
+        {
+            if (!CanUnlock(hero)) return false;
+            D.coins -= UnlockCost(hero);
+            _d.heroOwned[hero] = true;
+            Save();
+            return true;
+        }
+
+        /// <summary>A number of cards as it is meant for a common hero, for this one: rarer heroes get fewer (and need fewer).</summary>
+        public static int CardAmount(int amount, int hero) =>
+            Mathf.Max(1, Mathf.RoundToInt(amount * Rarities.Of(hero).packCards / (float)Rarities.Of(Rarity.Common).packCards));
+
+        /// <summary>One of the player's heroes at random, common ones more often. 'except' = never this one (-1 = any). -1 when there is none.</summary>
+        static int DrawHero(int except, bool withRoom)
+        {
+            int all = 0;
+            for (int turn = 0; turn < 2; turn++)
+            {
+                int roll = turn == 0 ? 0 : UnityEngine.Random.Range(0, all);
+                for (int i = 0; i < Champions.Count; i++)
+                {
+                    if (i == except || !_d.heroOwned[i] || (withRoom && Room(i) <= 0)) continue;
+                    if (turn == 0) all += Rarities.Of(i).weight;
+                    else if ((roll -= Rarities.Of(i).weight) < 0) return i;
+                }
+                if (all == 0) return -1;
+            }
+            return -1;
+        }
+
+        // ---- the tutorial: a new player tries a common hero in it and keeps that hero
+        public static bool NeedsTutorial => !D.tutorialDone;
+        public static void FinishTutorial(int hero)
+        {
+            if (D.tutorialDone) return;
+            _d.tutorialDone = true;
+            hero = Mathf.Clamp(hero, 0, Mathf.Max(0, Champions.Count - 1));
+            _d.heroOwned[hero] = true;
+            _d.heroCards[hero] += FirstCards;
+            _d.focusHero = hero;
+            Champions.Selected = hero;
+            Save();
+        }
+
+        /// <summary>True once: a new player meets spikes for the first time.</summary>
+        public static bool TakeTrapTip()
+        {
+            if (D.trapTip || _d.matches >= 3) return false;
+            _d.trapTip = true;
+            Save();
+            return true;
+        }
+
         public static float StatScale(int level) => 1f + StatPerLevel * (Mathf.Clamp(level, 1, MaxLevel) - 1);
         public static bool HasUlti(int hero) => Level(hero) >= UltiLevel;
 
@@ -239,7 +332,7 @@ namespace DawnOfPlay.HitMaster
             foreach (var b in Boosts) if (b.kind == kind) return level >= b.level;
             return false;
         }
-        public static bool EnoughCards(int hero) => Level(hero) < MaxLevel && Cards(hero) >= CardCost(Level(hero));
+        public static bool EnoughCards(int hero) => Owned(hero) && Level(hero) < MaxLevel && Cards(hero) >= CardCost(hero, Level(hero));
         public static bool CanUpgrade(int hero) => EnoughCards(hero) && Coins >= CoinCost(Level(hero));
         public static bool AnyUpgrade()
         {
@@ -252,7 +345,7 @@ namespace DawnOfPlay.HitMaster
         {
             if (!CanUpgrade(hero)) return false;
             int level = Level(hero);
-            D.heroCards[hero] -= CardCost(level);
+            D.heroCards[hero] -= CardCost(hero, level);
             _d.coins -= CoinCost(level);
             _d.heroLevel[hero] = level + 1;
             Save();
@@ -263,7 +356,7 @@ namespace DawnOfPlay.HitMaster
         static int Room(int hero)
         {
             int need = 0;
-            for (int l = Level(hero); l < MaxLevel; l++) need += CardCost(l);
+            for (int l = Level(hero); l < MaxLevel; l++) need += CardCost(hero, l);
             return Mathf.Max(0, need - Cards(hero));
         }
 
@@ -301,9 +394,9 @@ namespace DawnOfPlay.HitMaster
             hero = -1;
             if (Champions.Count == 0 || ChestCount(tier) <= 0) return false;
             _d.chests[(int)tier]--;
-            hero = UnityEngine.Random.Range(0, Champions.Count);
+            hero = Mathf.Max(0, DrawHero(-1, false));
             coins = ChestCoins(tier);
-            cards = AddCards(hero, ChestCards(tier), ref coins);
+            cards = AddCards(hero, CardAmount(ChestCards(tier), hero), ref coins);
             _d.coins += coins;
             Save();
             return true;
@@ -312,11 +405,14 @@ namespace DawnOfPlay.HitMaster
         // ---- packs
         public static int FocusHero
         {
-            get => Mathf.Clamp(D.focusHero, 0, Mathf.Max(0, Champions.Count - 1));
+            get => Owned(D.focusHero) ? _d.focusHero : FirstOwned;
             set { D.focusHero = value; Save(); }
         }
 
-        /// <summary>Opens one pack: most cards go to the chosen hero, the rest to random heroes. Returns cards per hero.</summary>
+        /// <summary>
+        /// Opens one pack. How many cards the chosen hero gets depends on its rarity; the rest goes to the player's other
+        /// heroes, the common ones more often. Heroes that are still locked get none. Returns cards per hero.
+        /// </summary>
         public static int[] OpenPack(int focus, out int spareCoins)
         {
             spareCoins = 0;
@@ -324,11 +420,14 @@ namespace DawnOfPlay.HitMaster
             var got = new int[n];
             if (D.packs <= 0) return got;
             _d.packs--;
-            focus = Mathf.Clamp(focus, 0, n - 1);
-            got[focus] += AddCards(focus, PackFocusCards, ref spareCoins);
-            for (int i = 0; i < PackRandomCards; i++)
+            focus = Owned(focus) ? focus : FirstOwned;
+            int own = Rarities.Of(focus).packCards;
+            got[focus] += AddCards(focus, own, ref spareCoins);
+            for (int i = own; i < PackCards; i++)
             {
-                int hero = UnityEngine.Random.Range(0, n);
+                int hero = DrawHero(focus, true);
+                if (hero < 0) hero = DrawHero(focus, false);
+                if (hero < 0) hero = focus; // the only hero there is
                 got[hero] += AddCards(hero, 1, ref spareCoins);
             }
             _d.coins += spareCoins;
@@ -345,7 +444,7 @@ namespace DawnOfPlay.HitMaster
             switch (step)
             {
                 case 0: kind = PassRewardKind.Coins; amount = 20; break;
-                case 1: kind = PassRewardKind.Cards; amount = 2; break;
+                case 1: kind = PassRewardKind.Cards; amount = CardAmount(2, FocusHero); break;
                 case 2: kind = PassRewardKind.Gems; amount = 3; break;
                 case 3: kind = PassRewardKind.Coins; amount = 40; break;
                 default: kind = PassRewardKind.Pack; amount = 1; break;
@@ -424,6 +523,8 @@ namespace DawnOfPlay.HitMaster
         }
 
         public static bool NeedsCards(int hero) => Room(hero) > 0;
+        public static int BundleAmount(int hero) => CardAmount(BundleCards, hero);
+        public static int DealAmount => CardAmount(DealCards, DealHero);
 
         /// <summary>A known number of cards for one hero, for coins. A few a day.</summary>
         public static bool BuyBundle(int hero)
@@ -432,7 +533,7 @@ namespace DawnOfPlay.HitMaster
             int spare = 0;
             _d.coins -= BundleCoins;
             _d.bundlesBought++;
-            AddCards(hero, BundleCards, ref spare);
+            AddCards(hero, BundleAmount(hero), ref spare);
             _d.coins += spare;
             Save();
             return true;
@@ -466,11 +567,22 @@ namespace DawnOfPlay.HitMaster
         {
             get
             {
-                // never the hero you play: their cards are the bundle beside it
-                int count = Mathf.Max(1, Champions.Count), hero = DateTime.Now.DayOfYear % count;
-                return hero == Champions.Selected ? (hero + 1) % count : hero;
+                // one of your heroes, but not the one you play: their cards are the bundle beside it
+                return HeroOfDay(DateTime.Now.DayOfYear, Champions.Selected);
             }
         }
+        /// <summary>One of the player's heroes, another one every day; not 'except' unless it is the only one.</summary>
+        static int HeroOfDay(int day, int except)
+        {
+            int n = Mathf.Max(1, Champions.Count);
+            for (int i = 0; i < n; i++)
+            {
+                int hero = (day + i) % n;
+                if (hero != except && hero < _d.heroOwned.Length && _d.heroOwned[hero]) return hero;
+            }
+            return except;
+        }
+
         public static bool DealOpen => !D.dealTaken && Room(DealHero) > 0;
         public static bool BuyDeal()
         {
@@ -478,7 +590,7 @@ namespace DawnOfPlay.HitMaster
             int spare = 0;
             _d.coins -= DealCoins;
             _d.dealTaken = true;
-            AddCards(DealHero, DealCards, ref spare);
+            AddCards(DealHero, DealAmount, ref spare);
             _d.coins += spare;
             Save();
             return true;
@@ -496,7 +608,9 @@ namespace DawnOfPlay.HitMaster
             _d.coins += StarterCoins;
             _d.gems += StarterGems;
             _d.packs += StarterPacks;
-            AddCards(StarterHero, StarterCards, ref spare);
+            // the hero itself, or cards for players who have it already
+            if (!Owned(StarterHero)) _d.heroOwned[StarterHero] = true;
+            else AddCards(StarterHero, CardAmount(StarterCards, StarterHero), ref spare);
             _d.coins += spare;
             Save();
         }
@@ -549,8 +663,14 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
-        /// <summary>The reward of a tier (1..PassTiers) in the free or the premium column.</summary>
+        /// <summary>The reward of a tier (1..PassTiers) in the free or the premium column. Cards: as many as the hero you play gets.</summary>
         public static void PassReward(int tier, bool premium, out PassRewardKind kind, out int amount)
+        {
+            BasePassReward(tier, premium, out kind, out amount);
+            if (kind == PassRewardKind.Cards) amount = CardAmount(amount, FocusHero);
+        }
+
+        static void BasePassReward(int tier, bool premium, out PassRewardKind kind, out int amount)
         {
             if (premium)
             {
@@ -630,6 +750,14 @@ namespace DawnOfPlay.HitMaster
             return -1;
         }
 
+        /// <summary>A milestone with its cards counted for the hero you play.</summary>
+        public static Milestone RoadAt(int index)
+        {
+            var step = Road[index];
+            if (step.kind == PassRewardKind.Cards) step.amount = CardAmount(step.amount, FocusHero);
+            return step;
+        }
+
         public static bool RoadTaken(int index) => (D.roadTaken >> index & 1) == 1;
         public static bool RoadReady(int index) => index >= 0 && index < Road.Length && PlayerRank.Best >= Road[index].trophies && !RoadTaken(index);
         public static int RoadToClaim
@@ -645,7 +773,8 @@ namespace DawnOfPlay.HitMaster
         public static bool ClaimRoad(int index)
         {
             if (!RoadReady(index)) return false;
-            Give(Road[index].kind, Road[index].amount);
+            var step = RoadAt(index);
+            Give(step.kind, step.amount);
             _d.roadTaken |= 1 << index;
             Save();
             return true;

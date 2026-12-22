@@ -63,7 +63,11 @@ namespace DawnOfPlay.HitMaster
             Pic(Sheet + "Card/Avatar", Champions.Get(PlayerProfile.AvatarHero).portrait);
             Flag(Sheet + "Card/Flag/Picture", PlayerProfile.Flag);
             Show(Sheet + "Card/Flag/None", Flags.IndexOf(PlayerProfile.Flag) < 0);
-            for (int i = 0; i < Champions.Count; i++) Show(Sheet + "Faces/Content/F" + i + "/On", i == PlayerProfile.AvatarHero);
+            for (int i = 0; i < Champions.Count; i++)
+            {
+                Show(Sheet + "Faces/Content/F" + i, PlayerProfile.Owned(i));
+                Show(Sheet + "Faces/Content/F" + i + "/On", i == PlayerProfile.AvatarHero);
+            }
 
             int trophies = PlayerRank.Trophies, best = PlayerRank.Best;
             Pic(Sheet + "S0/Icon", PlayerRank.Icon(PlayerRank.LeagueIndex(trophies)));

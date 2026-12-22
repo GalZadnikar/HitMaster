@@ -1,0 +1,150 @@
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+
+namespace DawnOfPlay.HitMaster.EditorTools
+{
+    /// <summary>
+    /// Photographs every hero, weapon in hand, on a transparent background for the cards on the heroes page.
+    /// Works in Play mode while the menu is open, so the pose, outfit and weapon are the real ones.
+    /// Run HitMaster > Build Main Menu afterwards to put new pictures on the cards.
+    /// </summary>
+    public static class HeroCards
+    {
+        const string Folder = "Assets/_Project/Art/Breakwater/HeroCards/";
+        const int Size = 512, Photo = 31;
+
+        static double _busyUntil;
+
+        /// <summary>A second start while the pictures are being taken would mix up the heroes.</summary>
+        internal static bool Busy(float seconds)
+        {
+            if (EditorApplication.timeSinceStartup < _busyUntil) return true;
+            _busyUntil = EditorApplication.timeSinceStartup + seconds;
+            return false;
+        }
+
+        [MenuItem("HitMaster/Art/Photograph heroes for the cards (Play mode)")]
+        public static void Shoot() => Shoot(0);
+
+        /// <summary>Only the legendary: his card and his small portrait.</summary>
+        [MenuItem("HitMaster/Art/Photograph Gulp only (Play mode)")]
+        public static void ShootLegend() => Shoot(HitMasterBuilder.LegendIndex);
+
+        static void Shoot(int hero)
+        {
+            if (Busy(9f)) return;
+            var match = Object.FindFirstObjectByType<MatchManager>();
+            if (!Application.isPlaying || match == null || match.InMatch)
+            {
+                Debug.LogWarning("Press Play and stay in the main menu, then run this again.");
+                return;
+            }
+            Directory.CreateDirectory(Folder);
+            int before = match.player.ChampionIndex;
+            float ready = 0f;
+            void Tick()
+            {
+                if (!Application.isPlaying) { EditorApplication.update -= Tick; return; }
+                if (ready == 0f) { match.player.SetChampion(hero); ready = Time.time + 1f; return; }
+                if (Time.time < ready) return;
+                File.WriteAllBytes(Folder + Champions.Get(hero).displayName + ".png", Take(match.player, hero == 5));
+                if (hero == HitMasterBuilder.LegendIndex)
+                    File.WriteAllBytes("Assets/_Project/Art/Breakwater/LeagueUI/" + Champions.Get(hero).displayName + ".png", Portrait(match.player));
+                ready = 0f;
+                if (++hero < Champions.Count) return;
+                EditorApplication.update -= Tick;
+                match.player.SetChampion(before);
+                AssetDatabase.Refresh();
+                foreach (string file in Directory.GetFiles(Folder, "*.png"))
+                {
+                    var importer = (TextureImporter)AssetImporter.GetAtPath(file);
+                    importer.textureType = TextureImporterType.Sprite;
+                    importer.spriteImportMode = SpriteImportMode.Single;
+                    importer.mipmapEnabled = true;
+                    importer.alphaIsTransparency = true;
+                    importer.SaveAndReimport();
+                }
+                Debug.Log("Hero card pictures saved in " + Folder);
+            }
+            EditorApplication.update += Tick;
+        }
+
+        static byte[] Take(Fighter fighter, bool leftHanded)
+        {
+            if (fighter.ChampionIndex == HitMasterBuilder.LegendIndex)
+            {
+                // the legendary floats and has horns: the whole of him, more from the front so the orb leaves his face free
+                var parts = new System.Collections.Generic.List<Renderer>(fighter.GetComponentsInChildren<Renderer>(false));
+                parts.RemoveAll(p => p.name == "Vortex" || p.GetComponentInParent<HeroOrbit>());
+                Vector3 middle = fighter.transform.position + new Vector3(-0.16f, 1.36f, 0f);
+                return Snap(parts.ToArray(), middle + new Vector3(0.25f, 0.2f, -4.9f), middle, 22.5f, Size, 2.4f);
+            }
+            // chest up, from the side of the weapon and slightly below the eyes
+            float side = leftHanded ? 1f : -1f;
+            Vector3 look = fighter.transform.position + new Vector3(side * 0.2f, 1.08f, 0f);
+            return Snap(fighter.GetComponentsInChildren<Renderer>(false), look + new Vector3(side * 1.5f, 0.35f, -4.7f), look, 20f, Size, 2.4f);
+        }
+
+        /// <summary>Head and shoulders from the front, empty hands: the small round picture beside names and in lists.</summary>
+        static byte[] Portrait(Fighter fighter)
+        {
+            var parts = new System.Collections.Generic.List<Renderer>();
+            foreach (var part in fighter.visual.GetComponentsInChildren<Renderer>(false))
+                if (!(part is ParticleSystemRenderer) && part.name != "Vortex" && !part.GetComponentInParent<HeroOrbit>()) parts.Add(part);
+            Vector3 look = fighter.transform.position + new Vector3(0f, 1.5f, 0f);
+            return Snap(parts.ToArray(), look + new Vector3(0f, 0.15f, -6f), look, 14f, 320, 2.4f);
+        }
+
+        /// <summary>A picture of these renderers alone, on a transparent background. 'ink' = outline thickness.</summary>
+        static byte[] Snap(Renderer[] renderers, Vector3 from, Vector3 look, float view, int Size, float ink)
+        {
+            var layers = new int[renderers.Length];
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                layers[i] = renderers[i].gameObject.layer;
+                if (renderers[i].name != "TeamRing" && renderers[i].name != "Contact") renderers[i].gameObject.layer = Photo;
+            }
+            var go = new GameObject("Hero photo");
+            var cam = go.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Color.clear;
+            cam.cullingMask = 1 << Photo;
+            cam.allowHDR = false;
+            cam.fieldOfView = view;
+            cam.enabled = false;
+            go.AddComponent<UniversalAdditionalCameraData>().renderPostProcessing = false;
+            cam.transform.position = from;
+            cam.transform.LookAt(look);
+            var target = new RenderTexture(Size * 2, Size * 2, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = 4 };
+            cam.targetTexture = target;
+            Shader.SetGlobalFloat("_InkScale", ink);    // the heroes fill the picture, so their outlines have to grow with them
+            cam.Render();
+            Shader.SetGlobalFloat("_InkScale", 0f);
+            var small = RenderTexture.GetTemporary(Size, Size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            Graphics.Blit(target, small);
+            RenderTexture.active = small;
+            var picture = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
+            picture.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
+            RenderTexture.active = null;
+            var pixels = picture.GetPixels();
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                // the picture was drawn on black: divide the black back out of soft edges
+                float a = pixels[i].a;
+                if (a <= 0.004f) { pixels[i] = Color.clear; continue; }
+                pixels[i] = new Color(Mathf.Min(1f, pixels[i].r / a), Mathf.Min(1f, pixels[i].g / a), Mathf.Min(1f, pixels[i].b / a), a);
+            }
+            picture.SetPixels(pixels);
+            byte[] png = picture.EncodeToPNG();
+            for (int i = 0; i < renderers.Length; i++) renderers[i].gameObject.layer = layers[i];
+            cam.targetTexture = null;
+            RenderTexture.ReleaseTemporary(small);
+            Object.Destroy(target);
+            Object.Destroy(picture);
+            Object.Destroy(go);
+            return png;
+        }
+    }
+}

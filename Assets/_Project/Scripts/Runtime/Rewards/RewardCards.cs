@@ -87,6 +87,8 @@ namespace DawnOfPlay.HitMaster
             return im;
         }
 
+        /// <summary>The card's frame shows the rarity, the light around it the hero.</summary>
+        static Color FrameOf(Drop drop) => Color.Lerp(drop.hero >= 0 ? Rarities.Of(drop.hero).color : Gold, Color.white, .1f);
         static Color ColorOf(Drop drop) => drop.hero >= 0 ? HeroBackdrop.ColorOf(drop.hero) : Gold;
 
         void BuildTable()
@@ -107,12 +109,13 @@ namespace DawnOfPlay.HitMaster
             v.root = Box(parent, "Card", CardW, CardH);
             v.body = Box(v.root, "Body", CardW, CardH);
             v.front = Box(v.body, "Front", CardW, CardH);
-            Art(v.front, "Frame", skin.frame, CardW, CardH, 0, 0, Color.Lerp(v.color, Color.white, .1f));
+            Art(v.front, "Frame", skin.frame, CardW, CardH, 0, 0, FrameOf(drop));
             const float low = -76, tall = 452, wide = 572;
             var window = Art(v.front, "Window", skin.window, wide, tall, 0, low + tall / 2, Color.white);
             window.gameObject.AddComponent<Mask>().showMaskGraphic = false;
             var back = Box(window.transform, "Rays", wide, tall).gameObject.AddComponent<HeroBackdrop>();
             back.color = v.color;
+            if (drop.hero >= 0) back.Show(drop.hero);
             back.raycastTarget = false;
             Art(window.transform, "Light", skin.glow, 620, 620, 0, 0, new Color(1, 1, 1, .32f));
             // the picture is as wide as the window, so only the head stands out of the card
@@ -121,14 +124,33 @@ namespace DawnOfPlay.HitMaster
             v.face.pivot = new Vector2(.5f, 0);
             v.face.anchoredPosition = new Vector2(0, hero ? low : low + 16);
             Art(v.front, "Foot", skin.plate, wide, 286, 0, low - 143, Deep);
-            v.title = Box(v.front, "Title", wide, 100, 0, low - 58);
+            v.title = Box(v.front, "Title", wide, 100, 0, low - (hero ? 72 : 58));
             var name = Letters(v.title, drop.title.ToUpperInvariant(), 92, 0, 0, wide - 30, Color.white);
             name.enableAutoSizing = true;
             name.fontSizeMin = 40;
             name.fontSizeMax = 92;
-            v.get = Box(v.front, "Get", wide, 170, 0, low - 194);
+            v.get = Box(v.front, "Get", wide, 170, 0, low - (hero ? 200 : 194));
             v.icon = Art(v.get, "Icon", hero ? skin.cards : coinIcon, 124, 124, 0, 0, Color.white).rectTransform;
             v.amount = Letters(v.get, "", 150, 0, 0, 400, Ink("FFD63A"));
+            if (hero)
+            {
+                // how rare the hero is, on the seam between its picture and its name
+                var info = Rarities.Of(drop.hero);
+                var plate = Box(v.front, "Rarity", 330, 58, 0, low + 2).gameObject.AddComponent<UiShape>();
+                plate.topLeft = plate.bottomRight = 14;
+                plate.color = info.color;
+                plate.bottom = Color.Lerp(info.color, info.dark, .55f);
+                plate.raycastTarget = false;
+                Letters(plate.transform, info.name, 44, 0, 1, 320, Color.white);
+                if (Champions.Get(drop.hero).rarity == Rarity.Legendary)
+                {
+                    var stars = Box(v.front, "Stars", CardW, CardH).gameObject.AddComponent<UiTwinkle>();
+                    stars.color = Ink("FFF3C4");
+                    stars.count = 11;
+                    stars.size = 54;
+                    stars.raycastTarget = false;
+                }
+            }
             var gloss = Art(v.front, "Gloss", skin.frame, CardW, CardH, 0, 0, Color.white);
             gloss.gameObject.AddComponent<Mask>().showMaskGraphic = false;
             var shine = Box(gloss.transform, "Shine", CardW, CardH).gameObject.AddComponent<UiShine>();
@@ -165,7 +187,13 @@ namespace DawnOfPlay.HitMaster
         {
             if (v.shown == count) return;
             v.shown = count;
-            v.amount.text = "+" + count.ToString("N0");
+            v.amount.text = v.drop.Unlock ? "NEW HERO!" : "+" + count.ToString("N0");
+            if (v.drop.Unlock)
+            {
+                v.icon.gameObject.SetActive(false);
+                v.amount.fontSize = 100;
+                return;
+            }
             float w = v.amount.preferredWidth, all = w + 124 + 18;
             v.icon.anchoredPosition = new Vector2(62 - all / 2, 0);
             v.amount.rectTransform.anchoredPosition = new Vector2(all / 2 - w / 2, 0);
@@ -209,11 +237,12 @@ namespace DawnOfPlay.HitMaster
         /// <summary>The card just seen shrinks back into its place, now face up.</summary>
         void Keep(CardView v, int slot)
         {
-            var mini = Art(tray, "Seen", skin.frame, SlotW, SlotH, 0, 0, Color.Lerp(v.color, Color.white, .1f));
+            var mini = Art(tray, "Seen", skin.frame, SlotW, SlotH, 0, 0, FrameOf(v.drop));
             var window = Art(mini.transform, "Window", skin.window, SlotW - 14, SlotH - 24, 0, 5, Color.white);
             window.gameObject.AddComponent<Mask>().showMaskGraphic = false;
             var back = Box(window.transform, "Rays", SlotW, SlotH).gameObject.AddComponent<HeroBackdrop>();
             back.color = v.color;
+            if (v.drop.hero >= 0) back.Show(v.drop.hero);
             Art(window.transform, "Face", v.drop.portrait, 140, 140, 0, 6, Color.white);
             Letters(mini.transform, "+" + v.drop.quantity, 44, 0, -SlotH / 2 + 24, SlotW + 30, Ink("FFD63A"));
             minis.Add(mini.rectTransform);
@@ -232,7 +261,7 @@ namespace DawnOfPlay.HitMaster
             phase = Phase.Reveal;
             view = Build(grid, drops[index], true);
             // the best one comes last and keeps you waiting a moment
-            lastBig = drops.Count > 1 && index == drops.Count - 1;
+            lastBig = (drops.Count > 1 && index == drops.Count - 1) || view.drop.Unlock;
             arriveFor = .3f;
             flipAt = arriveFor + (lastBig ? .7f : .06f);
             impactAt = flipAt + .15f;
@@ -280,7 +309,7 @@ namespace DawnOfPlay.HitMaster
             view.face.localScale = new Vector3(Mathf.Max(.01f, .55f + .45f * jump), Mathf.Max(.01f, jump * (1 + .012f * Mathf.Sin(clock * 3))), 1);
             view.title.localScale = Vector3.one * Mathf.Max(.01f, Bounce((after - .12f) / .26f));
             float counted = Mathf.Clamp01((after - .3f) / countFor);
-            int show = after < .3f ? 0 : Mathf.Clamp(Mathf.CeilToInt(view.drop.quantity * counted), 1, view.drop.quantity);
+            int show = after < .3f ? 0 : view.drop.Unlock ? 1 : Mathf.Clamp(Mathf.CeilToInt(view.drop.quantity * counted), 1, view.drop.quantity);
             if (show != view.shown)
             {
                 bool tick = show > 0 && bump > .06f;

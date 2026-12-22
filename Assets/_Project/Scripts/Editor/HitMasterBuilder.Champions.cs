@@ -195,6 +195,10 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 def.animations = AssetDatabase.LoadAssetAtPath<AnimatorOverrideController>(
                     LeaguePath + def.displayName + ".overrideController");
 
+            AddLegend(roster);
+            SetRarities(roster);
+            defs = roster.list;
+
             // ---------------------------------------------------------------- fighters: team materials for switched-on parts
             foreach (var f in new[] { player, enemy })
             {

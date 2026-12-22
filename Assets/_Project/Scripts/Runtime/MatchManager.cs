@@ -18,6 +18,8 @@ namespace DawnOfPlay.HitMaster
         Client,
         /// <summary>2v2 on this phone: your team (you + a bot) against two bots.</summary>
         TeamBots,
+        /// <summary>The first lesson: the Tutorial decides what happens; no rank, no rewards, one K.O. wins.</summary>
+        Tutorial,
     }
 
     /// <summary>
@@ -119,6 +121,10 @@ namespace DawnOfPlay.HitMaster
 
         /// <summary>2v2: this fighter stays down, their team has no respawns left.</summary>
         public bool IsOut(Fighter f) => _out.Contains(f);
+        /// <summary>K.O.s that win this match.</summary>
+        int Goal => Mode == MatchMode.Tutorial ? 1 : roundsToWin;
+        /// <summary>The hero a new player tries in the tutorial.</summary>
+        [NonSerialized] public int TutorialHero;
         /// <summary>K.O.s this team has taken in this match.</summary>
         int Fallen(Team team) => team == Team.Player ? _enemyScore : _playerScore;
         /// <summary>2v2: how many more of this team's fighters come back.</summary>
@@ -154,6 +160,7 @@ namespace DawnOfPlay.HitMaster
             if (court) { court.ally.Died += OnDied; court.rival.Died += OnDied; }
             player.Died += OnDied;
             enemy.Died += OnDied;
+            if (director != null) director.HazardAppeared += OnHazard;
         }
 
         void Start()
@@ -174,6 +181,7 @@ namespace DawnOfPlay.HitMaster
             if (court) { court.ally.Died -= OnDied; court.rival.Died -= OnDied; }
             if (player != null) player.Died -= OnDied;
             if (enemy != null) enemy.Died -= OnDied;
+            if (director != null) director.HazardAppeared -= OnHazard;
         }
 
         // ------------------------------------------------------------------ match
@@ -193,12 +201,17 @@ namespace DawnOfPlay.HitMaster
             StopAllCoroutines();
             _banner = null;
             Mode = mode;
-            bool bots = mode == MatchMode.Bot || mode == MatchMode.TeamBots;
+            bool lesson = mode == MatchMode.Tutorial;
+            bool bots = mode == MatchMode.Bot || mode == MatchMode.TeamBots || lesson;
+            int hero = lesson ? TutorialHero : Champions.Selected;
             Teams = court != null && (mode == MatchMode.TeamBots || teams);
             if (court) court.Close(this);
             if (bots && Arena.Instance != null &&
                 Arena.Instance.TryGetComponent<StageSelector>(out var stages))
-                stages.BeginMatch();
+            {
+                if (lesson) stages.Apply(0);
+                else stages.BeginMatch();
+            }
             MatchId++;
             _playerScore = _enemyScore = 0;
             ForgetFallen();
@@ -217,8 +230,8 @@ namespace DawnOfPlay.HitMaster
             ClearArena();
             LastReward = default;
             // hero levels: the player's own hero, and bots at the same level so the fight stays even
-            _botLevel = PlayerProfile.Level(Champions.Selected);
-            SetPower(player, Champions.Selected);
+            _botLevel = PlayerProfile.Level(hero);
+            SetPower(player, hero);
             SetPower(enemy, 0);
             if (court)
             {
@@ -227,8 +240,8 @@ namespace DawnOfPlay.HitMaster
             }
             if (Champions.Count > 0)
             {
-                player.SetChampion(Champions.Selected);
-                enemy.SetChampion(enemyChampion >= 0 ? enemyChampion : Random.Range(0, Champions.Count));
+                player.SetChampion(hero);
+                enemy.SetChampion(enemyChampion >= 0 ? enemyChampion : Champions.RandomForBot());
             }
             ResetFighters();
             ResetUltis();
@@ -246,7 +259,7 @@ namespace DawnOfPlay.HitMaster
             if (stats != null) stats.ResetAll();
             if (enemyAI != null && bots) enemyAI.ResetTimers();
             MatchLive = false;
-            Starting = intro != null && intro.isActiveAndEnabled;
+            Starting = !lesson && intro != null && intro.isActiveAndEnabled;
             if (Starting) StartCoroutine(OpeningRoutine());
             else BeginFight();
         }
@@ -277,8 +290,9 @@ namespace DawnOfPlay.HitMaster
         void BeginFight()
         {
             Fighter.HoldFire = false;
-            if (director != null && Mode != MatchMode.Client) director.BeginRound();
             MatchLive = true;
+            if (Mode == MatchMode.Tutorial) return; // it brings its own boxes and traps, and says when the fight begins
+            if (director != null && Mode != MatchMode.Client) director.BeginRound();
             ShowBanner("FIGHT!", Color.white, 0.9f);
         }
 
@@ -327,6 +341,7 @@ namespace DawnOfPlay.HitMaster
             }
             for (int i = Projectile.Active.Count - 1; i >= 0; i--) Projectile.Active[i].Despawn();
             FirePatch.ClearAll();
+            BlackHole.ClearAll();
         }
 
         void ResetFighters()
@@ -351,7 +366,7 @@ namespace DawnOfPlay.HitMaster
                 ulti = level >= PlayerProfile.UltiLevel;
             }
             f.powerLevel = level;
-            f.ultiUnlocked = ulti;
+            f.ultiUnlocked = ulti && Mode != MatchMode.Tutorial;
         }
 
         /// <summary>Every fighter starts a match with an empty ulti (it is kept through K.O.s).</summary>
@@ -376,7 +391,7 @@ namespace DawnOfPlay.HitMaster
             if (stats != null) stats.AddKill(playerScored ? Team.Player : Team.Enemy);
             UpdateScore();
 
-            if (_playerScore >= roundsToWin || _enemyScore >= roundsToWin)
+            if (_playerScore >= Goal || _enemyScore >= Goal)
             {
                 EndMatch(playerScored);
                 return;
@@ -427,7 +442,7 @@ namespace DawnOfPlay.HitMaster
             if (respawnChampionOverride != null) champion = respawnChampionOverride(f);
             else if (human && respawnPicker != null) champion = respawnPicker.Choice;
             else if (!human && f.TryGetComponent<EnemyAI>(out var bot) && bot.enabled && Champions.Count > 1 && Random.value < botSwitchChance)
-                champion = Random.Range(0, Champions.Count);
+                champion = Champions.RandomForBot();
             if (f == player) Champions.Selected = champion;
 
             Vector3 position = FindRespawnSpot(f.team);
@@ -485,6 +500,7 @@ namespace DawnOfPlay.HitMaster
                 if (Flat(b.transform.position - p) < b.radius + 1f) return false;
             foreach (var b in BonusBox.Incoming)
                 if (Flat(b.transform.position - p) < b.radius + 1.2f) return false;
+            if (BlackHole.Around(p, team, 0.6f) != null) return false;
             foreach (var patch in FirePatch.All)
                 if (patch.Owner != null && patch.Owner.team != team && Flat(patch.transform.position - p) < patch.radius + 0.8f) return false;
             return true;
@@ -506,6 +522,33 @@ namespace DawnOfPlay.HitMaster
             RankBefore = PlayerRank.Trophies;
             RankDelta = PlayerRank.Apply(playerWon);
             return true;
+        }
+
+        /// <summary>Debug panel: the match is decided now (not online: there the host decides).</summary>
+        public void DecideNow(bool playerWon)
+        {
+            if (!MatchLive || Mode == MatchMode.Host || Mode == MatchMode.Client || Mode == MatchMode.Tutorial) return;
+            if (playerWon) _playerScore = Goal; else _enemyScore = Goal;
+            UpdateScore();
+            EndMatch(playerWon);
+        }
+
+        /// <summary>Debug panel: another hero right where the fighter stands.</summary>
+        public void ChangeHero(Fighter f, int hero)
+        {
+            SetPower(f, hero);
+            f.SetChampion(hero);
+        }
+
+        int _hazardTold = -1;
+
+        /// <summary>The first time in a match the arena joins in, a banner says what it does. Old spikes only once, to a new player.</summary>
+        void OnHazard(HazardKind kind)
+        {
+            if (!MatchLive || _hazardTold == MatchId) return;
+            if (kind == HazardKind.Spikes && !((Mode == MatchMode.Bot || Mode == MatchMode.TeamBots) && PlayerProfile.TakeTrapTip())) return;
+            _hazardTold = MatchId;
+            ShowBanner(Hazards.Title(kind), Hazards.Tint(kind), 2f, Hazards.Line(kind));
         }
 
         void EndMatch(bool playerWon)
@@ -544,6 +587,8 @@ namespace DawnOfPlay.HitMaster
             if (enemyAI != null) enemyAI.enabled = false;
             player.controlLocked = enemy.controlLocked = true;
             for (int i = Projectile.Active.Count - 1; i >= 0; i--) Projectile.Active[i].Despawn();
+            BlackHole.ClearAll();
+            if (Mode == MatchMode.Tutorial) yield break; // it goes on to the name and the first hero
             if (victory != null) victory.Show(_resultPlayerWon, _playerScore, _enemyScore, stats, player.Champion, enemy.Champion, Teams ? court : null, Ranked, RankBefore, RankDelta, LastReward);
         }
 
@@ -552,8 +597,8 @@ namespace DawnOfPlay.HitMaster
         void UpdateScore()
         {
             // a duel counts K.O.s up, 2v2 counts each team's respawns down
-            SetPips(playerPips, Teams ? RespawnsLeft(Team.Player) : _playerScore, Teams ? teamRespawns : roundsToWin, playerPipColor);
-            SetPips(enemyPips, Teams ? RespawnsLeft(Team.Enemy) : _enemyScore, Teams ? teamRespawns : roundsToWin, enemyPipColor);
+            SetPips(playerPips, Teams ? RespawnsLeft(Team.Player) : _playerScore, Teams ? teamRespawns : Goal, playerPipColor);
+            SetPips(enemyPips, Teams ? RespawnsLeft(Team.Enemy) : _enemyScore, Teams ? teamRespawns : Goal, enemyPipColor);
             SetLives(playerLives, Team.Player);
             SetLives(enemyLives, Team.Enemy);
         }

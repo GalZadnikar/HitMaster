@@ -112,6 +112,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 bool mine = name[0] == 'M';
                 var card = Img(page, name, mine ? "Button/Button01_225_Blue" : "Button/Button01_225_Red", Top, 0, -462, 392, 400);
                 HeroWindow(card.transform, Top, 0, -143, 364, 262, 46);
+                RarityLook(card.transform, null, Top, 0, -272, 210, 36, 28);
                 Txt(card.transform, "Name", "HERO", 48, Bottom, 0, 84, 370, 56);
                 Txt(card.transform, "Who", "YOU", 32, Bottom, 0, 44, 370, 40, Yellow);
                 // on the corner, so the head has the top edge to itself
@@ -273,10 +274,12 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var card = Img(content, "Card", "Button/Button_Square06_Navy", Middle, 0, 0, 330, 322);
             Press(card);
             Img(card.transform, "Selected", "Frame/CardFrame07_Focus", Middle, 0, 4, 366, 352).type = Image.Type.Sliced; // behind the hero
+            Img(card.transform, "Foot", "Frame/BasicFrame_Round20", Bottom, 0, 46, 312, 76, Hex("0b1640"));
             HeroWindow(card.transform, Top, 0, -124, 312, 230, 36);
-            Txt(card.transform, "Name", "HERO", 42, Bottom, 0, 44, 310, 50);
+            Txt(card.transform, "Name", "HERO", 42, Bottom, 0, 42, 306, 50);
+            RarityLook(card.transform, card, Top, 74, -232, 158, 32, 24);
             PowerPill(card.transform, TopLeft, 76, -214, 126, 44, 32);
-            Img(card.transform, "Check", "UI_Etc/Toggle01_Check_Green", TopRight, -40, -206, 74, 74);
+            Img(card.transform, "Check", "UI_Etc/Toggle01_Check_Green", new Vector2(1, 0), -38, 46, 62, 62);   // beside the name: the rarity stays readable
             card.gameObject.SetActive(false);
             AddPressFeel(panel);
 
@@ -542,7 +545,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             art.gameObject.AddComponent<Mask>().showMaskGraphic = false;
             Rays(art.transform, "Rays", HeroBackdrop.ColorOf(0));
             PopOut(card.transform, art.rectTransform, 52);
-            Wide(Txt(card.transform, "Name", "PLAYER", 50, Bottom, 0, 234, 0, 58), 14, 24);
+            RarityLook(card.transform, null, Bottom, 0, 276, 216, 38, 30);
+            Wide(Txt(card.transform, "Name", "PLAYER", 50, Bottom, 0, 230, 0, 58), 14, 24);
             Wide(Txt(card.transform, "Hero", "HERO", 32, Bottom, 0, 193, 0, 40, Yellow), 14, 20);
             // rank and power side by side: what you are up against
             var info = Box(card.transform, "Info", Bottom, 0, 128, 392, 84);

@@ -149,6 +149,8 @@ namespace DawnOfPlay.HitMaster
             }
             if (addressInput != null) addressInput.text = NetSession.LastHost;
             ShowMenu(null);
+            // a new player learns the game first; the menu waits behind it
+            if (Tutorial.Running || (PlayerProfile.NeedsTutorial && !NetTestDriver.Asked && Tutorial.Open())) root.SetActive(false);
         }
 
         void OnDestroy()
@@ -331,11 +333,14 @@ namespace DawnOfPlay.HitMaster
 
         public void PlayBot() => StartBots(_teams ? MatchMode.TeamBots : MatchMode.Bot);
 
-        void StartBots(MatchMode mode)
+        /// <summary>A match against bots, with a certain hero as the opponent (debug panel).</summary>
+        public void PlayAgainst(int hero, bool teams) => StartBots(teams && TeamsAvailable ? MatchMode.TeamBots : MatchMode.Bot, hero);
+
+        void StartBots(MatchMode mode, int opponent = -1)
         {
             ShowPanel(null);
             root.SetActive(false);
-            match.StartMatch(mode);
+            match.StartMatch(mode, opponent);
             if (leaveButton != null) leaveButton.gameObject.SetActive(true);
         }
 
@@ -466,7 +471,7 @@ namespace DawnOfPlay.HitMaster
             var kb = Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
             {
-                if (!root.activeSelf || !menuPanel.activeSelf) BackToMenu();
+                if (!Tutorial.Running && (!root.activeSelf || !menuPanel.activeSelf)) BackToMenu();
             }
 
             if (!root.activeSelf) return;

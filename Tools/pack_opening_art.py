@@ -13,7 +13,10 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 RAW = os.path.join(ROOT, "Temp/OpeningArt")
 OUT = os.path.join(ROOT, "Assets/_Project/Art/Opening")
-FRAMES, COLUMNS = 10, 5
+FRAMES, COLUMNS = 20, 5
+DETAIL = {"Chopper": .85}   # how sharp the sheets are; the hero in front gets more
+ELSE = .75
+CALM = .45                  # how much of the up and down of the run is taken out (0 = as in the match): four of them at once were too jumpy
 W, H = 1560, 1920
 
 
@@ -34,6 +37,22 @@ def grade(im, tint, lift=0):
     a = np.asarray(im).astype(np.float32)
     a[..., :3] = np.clip(a[..., :3] * np.array(tint) + lift, 0, 255)
     return Image.fromarray(a.astype(np.uint8))
+
+
+def calm(frames):
+    """Lowers the frames in which the hero is high up; the one with the feet on the ground stays."""
+    rows = np.arange(H)[:, None]
+    middle = []
+    for f in frames:
+        solid = np.asarray(f)[..., 3] > 128
+        middle.append(float((rows * solid).sum() / max(1, solid.sum())))
+    low = max(middle)
+    out = []
+    for f, m in zip(frames, middle):
+        moved = Image.new("RGBA", f.size)
+        moved.paste(f, (0, int(round((low - m) * CALM))))
+        out.append(moved)
+    return out
 
 
 def four(n):
@@ -68,11 +87,13 @@ def main():
 
     for name in ("Bombo", "Blaze", "Frost", "Chopper"):
         frames = [grade(clean(load("%s_%d" % (name, i))), (1.04, .98, .96)) for i in range(FRAMES)]
+        if name != "Bombo":
+            frames = calm(frames)
         boxes = [f.getbbox() for f in frames]
         box = (min(b[0] for b in boxes) - 4, min(b[1] for b in boxes) - 4, max(b[2] for b in boxes) + 4, max(b[3] for b in boxes) + 4)
         w, h = four(box[2] - box[0]), four(box[3] - box[1])
         box = (box[0], box[1], box[0] + w, box[1] + h)
-        k = min(1, 4096 / (w * COLUMNS))
+        k = min(DETAIL.get(name, ELSE), 4096 / (w * COLUMNS))
         cw, ch = four(int(w * k) - 3), four(int(h * k) - 3)
         sheet = Image.new("RGBA", (cw * COLUMNS, ch * ((FRAMES + COLUMNS - 1) // COLUMNS)))
         for i, f in enumerate(frames):

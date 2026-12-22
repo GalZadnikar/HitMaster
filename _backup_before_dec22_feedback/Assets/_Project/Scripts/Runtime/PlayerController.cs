@@ -1,0 +1,602 @@
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+
+namespace DawnOfPlay.HitMaster
+{
+    /// <summary>
+    /// Feeds the player's Fighter from the twin sticks (touch) and from keyboard + mouse.
+    ///   Touch : left stick move. Right stick: tap = auto-aim, drag = aim, release = fire.
+    ///           Ulti button (once full): the same, but throws the ulti.
+    ///   PC    : WASD / arrows move. Left click = auto-aim, hold = aim at the cursor, release = fire.
+    ///           Right click cancels an aim, Space = auto-aim shot, Q = ulti at the cursor.
+    /// Lobbed shots land further away the further the stick is pulled (or where the cursor is).
+    /// A splitter champion with a bolt in the air splits it with the next fire press.
+    ///
+    /// Aim assist (manual aim only, this phone only - nothing changes for the network):
+    ///   - lobbed shots: the landing ring jumps onto a box or opponent it is close to and turns green;
+    ///   - aim stick pulled towards your own side: locks onto your own box (any champion);
+    ///   - the stick is smoothed a little, and the shot uses the aim from just before the thumb lifted.
+    /// </summary>
+    public class PlayerController : MonoBehaviour
+    {
+        public Fighter fighter;
+        public TwinStickInput sticks;
+        public AimIndicator indicator;
+        public Camera cam;
+
+        [Header("Mouse")]
+        [Tooltip("Holding the button longer than this switches from auto-aim to manual aim.")]
+        public float mouseHoldToAim = 0.16f;
+        public float mouseDragToAimPixels = 14f;
+
+        [Header("Feel")]
+        [Tooltip("A shot pressed slightly before it is possible still fires.")]
+        public float inputBuffer = 0.25f;
+        public float autoAimFlash = 0.18f;
+
+        [Header("Aim assist")]
+        public bool aimAssist = true;
+        [Tooltip("Lobbed shots: the landing ring jumps onto a box or opponent this close to it (metres).")]
+        public float magnetRadius = 2f;
+        [Tooltip("Lobbed shots: a locked ring lets go once the aim is this far from the target (must be larger than the magnet radius).")]
+        public float magnetRelease = 2.8f;
+        [Tooltip("Aim stick pulled towards your own side: locks onto your own box within this angle of the stick.")]
+        [Range(10f, 120f)] public float ownBoxAngle = 75f;
+        [Tooltip("Aim stick smoothing in seconds (0 = off).")]
+        [Range(0f, 0.2f)] public float aimSmoothing = 0.05f;
+        [Tooltip("The shot uses the aim from this long before the thumb left the stick, so a slip while lifting doesn't move it (0 = off).")]
+        [Range(0f, 0.15f)] public float releaseLookback = 0.06f;
+        [Tooltip("Lobbed shots: show faint rings where the bomb hops to if the first blast hits nothing.")]
+        public bool showHops = true;
+
+        struct AimSample
+        {
+            public float time;
+            public Vector3 dir;
+            public float distance;
+        }
+
+        bool _mouseDown, _mouseManual;
+        bool _trackingTouch, _manualTouch;
+        float _touchStart;
+        Vector2 _touchOrigin;
+        float _mouseDownTime;
+        Vector2 _mouseDownPos;
+        Vector3 _bufferedDir;
+        float _bufferedDistance;
+        float _bufferUntil;
+        bool _hasBuffered, _bufferedUlti;
+        bool _ultiAiming;
+
+        // aim assist
+        Vector2 _smoothStick;
+        bool _stickAiming;
+        BonusBox _lockBox;
+        Fighter _lockFighter;
+        readonly AimSample[] _history = new AimSample[16];
+        int _histCount, _histHead;
+
+        /// <summary>The aim is locked onto a box or an opponent right now.</summary>
+        public bool AimLocked => _lockBox != null || _lockFighter != null;
+
+        /// <summary>The last throw was a tap, so it aimed by itself.</summary>
+        public bool LastWasTap { get; private set; }
+
+        void OnEnable()
+        {
+            if (sticks == null) return;
+            sticks.PointReleased += OnPointReleased;
+            sticks.AimReleased += OnStickReleased;
+            sticks.AimTapped += FireAuto;
+            sticks.UltiReleased += OnUltiReleased;
+            sticks.UltiTapped += FireAutoUlti;
+        }
+
+        void OnDisable()
+        {
+            if (sticks != null)
+            {
+                sticks.PointReleased -= OnPointReleased;
+                sticks.AimReleased -= OnStickReleased;
+                sticks.AimTapped -= FireAuto;
+                sticks.UltiReleased -= OnUltiReleased;
+                sticks.UltiTapped -= FireAutoUlti;
+                sticks.SetUlti(0f);
+            }
+            _ultiAiming = false;
+            if (indicator != null) indicator.SetUlti(false);
+            _hasBuffered = false;
+            _trackingTouch = false;
+            _mouseDown = _mouseManual = false;
+            _stickAiming = false;
+            _histCount = 0;
+            ClearLock();
+            if (indicator != null) indicator.Hide();
+            if (fighter != null)
+            {
+                fighter.MoveInput = Vector2.zero;
+                fighter.AimOverride = null;
+            }
+        }
+
+        void Update()
+        {
+            if (fighter == null) return;
+            if (cam == null) cam = Camera.main;
+
+            // ---- move
+            Vector2 move = sticks != null ? sticks.Move : Vector2.zero;
+            var kb = Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) move.x -= 1f;
+                if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) move.x += 1f;
+                if (kb.sKey.isPressed || kb.downArrowKey.isPressed) move.y -= 1f;
+                if (kb.wKey.isPressed || kb.upArrowKey.isPressed) move.y += 1f;
+                if (kb.spaceKey.wasPressedThisFrame) FireAuto();
+                if (kb.qKey.wasPressedThisFrame) FireUltiFromKeyboard();
+            }
+            fighter.MoveInput = Vector2.ClampMagnitude(move, 1f);
+
+            // ---- aim
+            Vector3? aimDir = null;
+            float aimDistance = -1f;
+            bool fromStick = false;
+            bool ultiStick = sticks != null && sticks.UltiManual;
+            if (sticks != null && (ultiStick || sticks.AimManual))
+            {
+                Vector2 raw = ultiStick ? sticks.Ulti : sticks.Aim; // the ulti stick wins while both are dragged
+                if (!_stickAiming || aimSmoothing <= 0f) _smoothStick = raw;
+                else _smoothStick = Vector2.Lerp(_smoothStick, raw, 1f - Mathf.Exp(-Time.unscaledDeltaTime / aimSmoothing));
+                if (_smoothStick.sqrMagnitude < 0.0004f) _smoothStick = raw;
+                _stickAiming = true;
+                aimDir = new Vector3(_smoothStick.x, 0f, _smoothStick.y).normalized;
+                aimDistance = StickDistance(_smoothStick.magnitude);
+                fromStick = true;
+            }
+            else
+            {
+                _stickAiming = false;
+                // the history survives a thumb that slips into the dead zone, but not the end of the touch
+                if (sticks == null || (!sticks.aim.Held && !sticks.ulti.Held)) _histCount = 0;
+            }
+            if (sticks && sticks.Pointing)
+            {
+                if (!_trackingTouch)
+                {
+                    _trackingTouch = true;
+                    _manualTouch = false;
+                    _touchOrigin = sticks.Point;
+                    _touchStart = Time.unscaledTime;
+                }
+                if (TouchIsManual(sticks.Point))
+                {
+                    aimDir = DirectionToCursor(sticks.Point,out aimDistance);
+                    fromStick = false;
+                }
+            }
+            else _trackingTouch = false;
+            if (UpdateMouse(ref aimDir, ref aimDistance)) fromStick = false;
+            _ultiAiming = ultiStick && fromStick;
+
+            bool canAct = fighter.IsAlive && !fighter.controlLocked && !fighter.IsStunned;
+            bool locked = false;
+            if (aimDir.HasValue && canAct)
+            {
+                Vector3 dir = aimDir.Value;
+                locked = Assist(ref dir, ref aimDistance, fromStick);
+                aimDir = dir;
+                if (fromStick) Record(dir, aimDistance);
+            }
+            else ClearLock();
+
+            fighter.AimOverride = canAct ? aimDir : null;
+            if (indicator != null)
+            {
+                indicator.SetUlti(_ultiAiming, UltiWidthScale());
+                if (aimDir.HasValue && canAct)
+                {
+                    bool ready = _ultiAiming ? fighter.UltiReady : fighter.Ammo >= 1f;
+                    if (fighter.Kind == ShotKind.Lob)
+                    {
+                        var prefab = LobPrefab();
+                        // a blast that hits a box never hops, so the hop rings would only be noise there
+                        int hops = showHops && prefab != null && !(locked && _lockBox != null)
+                            ? Mathf.Min(prefab.bounces, Mathf.Min(prefab.bounceDistance.Length, prefab.bounceDamage.Length))
+                            : 0;
+                        float blast = LobBlastRadius();
+                        indicator.ShowLob(fighter.transform.position, aimDir.Value, LobDistance(aimDistance), blast, ready, locked,
+                            hops > 0 ? prefab.bounceDistance : null, hops, hops > 0 ? blast * prefab.bounceRadius : 0f);
+                    }
+                    else
+                    {
+                        float length = locked && aimDistance > 0f ? Mathf.Min(fighter.range, aimDistance) : fighter.range;
+                        indicator.Show(fighter.transform.position, aimDir.Value, length, ready, locked);
+                    }
+                }
+                else indicator.Hide();
+            }
+
+            // ---- buffered shot
+            if (_hasBuffered)
+            {
+                if (_bufferedUlti ? fighter.TryUlti(_bufferedDir, _bufferedDistance) : fighter.TryThrow(_bufferedDir, _bufferedDistance)) _hasBuffered = false;
+                else if (Time.unscaledTime > _bufferUntil || !canAct) _hasBuffered = false;
+            }
+
+            if (sticks != null)
+            {
+                sticks.SetCooldown(fighter.Cooldown01);
+                sticks.SetUltiAvailable(fighter.ultiUnlocked);
+                sticks.SetUlti(fighter.IsAlive ? fighter.UltiCharge : Mathf.Min(fighter.UltiCharge, 0.999f));
+            }
+        }
+
+        /// <summary>The ulti of a straight or boomerang champion is a bigger shot: the aim strip shows that width.</summary>
+        float UltiWidthScale()
+        {
+            if (fighter.Kind != ShotKind.Straight && fighter.Kind != ShotKind.Boomerang) return 1f;
+            var prefab = LobPrefab();
+            return prefab != null ? prefab.powerScale : 1f;
+        }
+
+        /// <summary>How far a lobbed shot lands for a stick pulled this far (0..1).</summary>
+        float StickDistance(float magnitude)
+        {
+            float dead = sticks != null ? sticks.aimDeadzone : 0.28f;
+            float t = Mathf.InverseLerp(dead, 1f, magnitude);
+            return Mathf.Lerp(LobMin, fighter.range, t);
+        }
+
+        float LobMin => fighter.Champion != null ? fighter.Champion.lobMinRange : 4f;
+
+        float LobDistance(float wanted)
+        {
+            float min = LobMin;
+            return Mathf.Clamp(wanted > 0f ? wanted : fighter.range * 0.7f, min, Mathf.Max(min, fighter.range));
+        }
+
+        Projectile LobPrefab()
+        {
+            var def = fighter.Champion;
+            return def != null ? def.GetProjectile(fighter.team, 0) : fighter.projectilePrefab;
+        }
+
+        float LobBlastRadius()
+        {
+            var prefab = LobPrefab();
+            if (prefab == null) return 1.7f;
+            return prefab.blastRadius * (_ultiAiming || fighter.HasBonus(BonusType.Special) ? prefab.powerBlastScale : 1f);
+        }
+
+        // ------------------------------------------------------------------ aim assist
+
+        /// <summary>
+        /// Bends a manual aim onto a target. Returns true when the aim is locked (the shot will reach the target
+        /// if it stays where it is). 'distance' matters for lobbed shots only.
+        /// </summary>
+        bool Assist(ref Vector3 dir, ref float distance, bool fromStick)
+        {
+            if (!aimAssist)
+            {
+                ClearLock();
+                return false;
+            }
+            Vector3 me = fighter.transform.position;
+            me.y = 0f;
+            bool lob = fighter.Kind == ShotKind.Lob;
+            float blast = lob ? LobBlastRadius() : 0f;
+
+            // 1. stick pulled towards our own side: that can only mean "my box"
+            if (fromStick && Vector3.Dot(dir, Arena.Forward(fighter.team)) < -0.15f)
+            {
+                BonusBox best = null;
+                float bestAngle = ownBoxAngle;
+                for (int i = 0; i < BonusBox.All.Count; i++)
+                {
+                    var box = BonusBox.All[i];
+                    if (box == null || box.Island != fighter.team) continue;
+                    Vector3 to = box.transform.position - me;
+                    to.y = 0f;
+                    if (to.sqrMagnitude < 0.04f) continue;
+                    float angle = Vector3.Angle(dir, to);
+                    if (box == _lockBox) angle -= 12f; // stay on the box we already have
+                    if (angle < bestAngle)
+                    {
+                        bestAngle = angle;
+                        best = box;
+                    }
+                }
+                if (best != null)
+                {
+                    _lockBox = best;
+                    _lockFighter = null;
+                    AimAt(best.transform.position, me, ref dir, ref distance);
+                    return !lob || LobReaches(distance, blast + best.radius);
+                }
+            }
+
+            // 2. lobbed shots: the landing ring is pulled onto a box or an opponent near it
+            if (!lob)
+            {
+                ClearLock();
+                return false;
+            }
+            Vector3 ring = me + dir * LobDistance(distance);
+            float keep = Mathf.Max(0f, magnetRelease - magnetRadius);
+            float bestDist = magnetRadius;
+            BonusBox bestBox = null;
+            Fighter bestFighter = null;
+            for (int i = 0; i < BonusBox.All.Count; i++)
+            {
+                var box = BonusBox.All[i];
+                if (box == null) continue;
+                Vector3 to = box.transform.position - me;
+                to.y = 0f;
+                if (!LobReaches(to.magnitude, blast + box.radius)) continue;
+                float d = FlatDistance(ring, box.transform.position);
+                if (box == _lockBox) d -= keep;
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestBox = box;
+                    bestFighter = null;
+                }
+            }
+            for (int i = 0; i < Fighter.All.Count; i++)
+            {
+                var f = Fighter.All[i];
+                if (f == null || f.team == fighter.team || !f.IsAlive || f.IsInvulnerable) continue;
+                Vector3 to = f.transform.position - me;
+                to.y = 0f;
+                if (!LobReaches(to.magnitude, blast + f.hitRadius * 0.5f)) continue;
+                float d = FlatDistance(ring, f.transform.position);
+                if (f == _lockFighter) d -= keep;
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    bestFighter = f;
+                    bestBox = null;
+                }
+            }
+            _lockBox = bestBox;
+            _lockFighter = bestFighter;
+            if (bestBox == null && bestFighter == null) return false;
+            AimAt(bestBox != null ? bestBox.transform.position : bestFighter.transform.position, me, ref dir, ref distance);
+            return true;
+        }
+
+        /// <summary>A lobbed shot (which can't land closer than the minimum or further than the range) still catches something at this distance.</summary>
+        bool LobReaches(float targetDistance, float reach)
+        {
+            return targetDistance >= LobMin - reach && targetDistance <= Mathf.Max(LobMin, fighter.range) + reach;
+        }
+
+        static void AimAt(Vector3 target, Vector3 me, ref Vector3 dir, ref float distance)
+        {
+            Vector3 to = target - me;
+            to.y = 0f;
+            if (to.sqrMagnitude < 0.01f) return;
+            distance = to.magnitude;
+            dir = to / distance;
+        }
+
+        static float FlatDistance(Vector3 a, Vector3 b)
+        {
+            a.y = b.y = 0f;
+            return Vector3.Distance(a, b);
+        }
+
+        void ClearLock()
+        {
+            _lockBox = null;
+            _lockFighter = null;
+        }
+
+        void Record(Vector3 dir, float distance)
+        {
+            _history[_histHead] = new AimSample { time = Time.unscaledTime, dir = dir, distance = distance };
+            _histHead = (_histHead + 1) % _history.Length;
+            if (_histCount < _history.Length) _histCount++;
+        }
+
+        /// <summary>The aim as it was shown at 'time' (the newest sample that is not younger).</summary>
+        bool AimAtTime(float time, out Vector3 dir, out float distance)
+        {
+            dir = default;
+            distance = -1f;
+            for (int n = 1; n <= _histCount; n++)
+            {
+                var s = _history[(_histHead - n + _history.Length * 2) % _history.Length];
+                if (s.time > time) continue;
+                if (time - s.time > 0.3f) return false;
+                dir = s.dir;
+                distance = s.distance;
+                return true;
+            }
+            return false;
+        }
+
+        // ------------------------------------------------------------------ mouse
+
+        /// <summary>True while the mouse is aiming manually.</summary>
+        bool UpdateMouse(ref Vector3? aimDir, ref float aimDistance)
+        {
+            var mouse = Mouse.current;
+            if (mouse == null || (sticks != null && sticks.TouchActive))
+            {
+                _mouseDown = _mouseManual = false;
+                return false;
+            }
+
+            Vector2 pos = mouse.position.ReadValue();
+            bool onScreen = pos.x >= 0f && pos.y >= 0f && pos.x <= Screen.width && pos.y <= Screen.height;
+            bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+            if (mouse.leftButton.wasPressedThisFrame && onScreen && !overUi && (sticks == null || !sticks.MouseOnStick))
+            {
+                _mouseDown = true;
+                _mouseManual = false;
+                _mouseDownTime = Time.unscaledTime;
+                _mouseDownPos = pos;
+            }
+            if (!_mouseDown) return false;
+
+            if (!_mouseManual)
+            {
+                bool heldLong = Time.unscaledTime - _mouseDownTime > mouseHoldToAim;
+                bool dragged = (pos - _mouseDownPos).sqrMagnitude > mouseDragToAimPixels * mouseDragToAimPixels;
+                if (heldLong || dragged) _mouseManual = true;
+            }
+
+            Vector3 dir = DirectionToCursor(pos, out float distance);
+            if (_mouseManual)
+            {
+                aimDir = dir;
+                aimDistance = distance;
+            }
+
+            if (mouse.rightButton.wasPressedThisFrame)
+            {
+                _mouseDown = _mouseManual = false;
+                aimDir = null;
+                return false;
+            }
+
+            if (!mouse.leftButton.isPressed)
+            {
+                if (_mouseManual) FireManual(dir, distance);
+                else FireAuto();
+                _mouseDown = _mouseManual = false;
+            }
+            return _mouseManual;
+        }
+
+        Vector3 DirectionToCursor(Vector2 screenPos, out float distance)
+        {
+            distance = -1f;
+            if (cam == null) return Arena.Forward(fighter.team);
+            Ray ray = cam.ScreenPointToRay(screenPos);
+            var ground = new Plane(Vector3.up, Vector3.zero);
+            if (!ground.Raycast(ray, out float enter)) return Arena.Forward(fighter.team);
+            Vector3 dir = ray.GetPoint(enter) - fighter.transform.position;
+            dir.y = 0f;
+            distance = dir.magnitude;
+            return dir.sqrMagnitude > 0.01f ? dir.normalized : Arena.Forward(fighter.team);
+        }
+
+        bool TouchIsManual(Vector2 pos)
+        {
+            float threshold = mouseDragToAimPixels * (sticks.canvas ? sticks.canvas.scaleFactor : 1f);
+            _manualTouch |= Time.unscaledTime - _touchStart > mouseHoldToAim ||
+                            (pos - _touchOrigin).sqrMagnitude > threshold * threshold;
+            return _manualTouch;
+        }
+
+        // ------------------------------------------------------------------ firing
+
+        void OnPointReleased(Vector2 pos)
+        {
+            if (!_trackingTouch) return;
+            _trackingTouch = false;
+            if (!fighter || !fighter.IsAlive || fighter.controlLocked || fighter.IsStunned) return;
+            if (TouchIsManual(pos))
+            {
+                var dir = DirectionToCursor(pos,out float distance);
+                FireManual(dir,distance);
+            }
+            else FireAuto();
+        }
+
+        void OnStickReleased(Vector2 stick) => ReleaseShot(stick, false);
+        void OnUltiReleased(Vector2 stick) => ReleaseShot(stick, true);
+
+        void ReleaseShot(Vector2 stick, bool ulti)
+        {
+            if (fighter == null) return;
+            Vector3 dir;
+            float distance;
+            Vector3 me = fighter.transform.position;
+            me.y = 0f;
+            if (aimAssist && _histCount > 0 && _lockBox != null)
+            {
+                // locked: throw at where the target is right now
+                dir = Arena.Forward(fighter.team);
+                distance = -1f;
+                AimAt(_lockBox.transform.position, me, ref dir, ref distance);
+            }
+            else if (aimAssist && _histCount > 0 && _lockFighter != null && _lockFighter.IsAlive)
+            {
+                dir = Arena.Forward(fighter.team);
+                distance = -1f;
+                AimAt(_lockFighter.transform.position, me, ref dir, ref distance);
+            }
+            else if (releaseLookback <= 0f || !AimAtTime(Time.unscaledTime - releaseLookback, out dir, out distance))
+            {
+                // a quick flick: nothing older to go by
+                dir = new Vector3(stick.x, 0f, stick.y).normalized;
+                distance = StickDistance(stick.magnitude);
+                Assist(ref dir, ref distance, true);
+            }
+            _histCount = 0;
+            _stickAiming = false;
+            ClearLock();
+            LastWasTap = false;
+            Fire(dir, distance, ulti);
+        }
+
+        /// <summary>A manually aimed shot from the cursor or a finger on the arena.</summary>
+        void FireManual(Vector3 dir, float distance, bool ulti = false)
+        {
+            Assist(ref dir, ref distance, false);
+            ClearLock();
+            LastWasTap = false;
+            Fire(dir, distance, ulti);
+        }
+
+        /// <summary>Q: the ulti goes where the mouse points (auto-aimed when there is no mouse).</summary>
+        void FireUltiFromKeyboard()
+        {
+            if (fighter == null || !fighter.UltiReady) return;
+            var mouse = Mouse.current;
+            if (mouse == null || (sticks != null && sticks.TouchActive))
+            {
+                FireAuto(true);
+                return;
+            }
+            Vector3 dir = DirectionToCursor(mouse.position.ReadValue(), out float distance);
+            FireManual(dir, distance, true);
+        }
+
+        void FireAuto() => FireAuto(false);
+        void FireAutoUlti() => FireAuto(true);
+
+        void FireAuto(bool ulti)
+        {
+            if (fighter == null) return;
+            if (ulti && !fighter.UltiReady) return;
+            LastWasTap = true;
+            Vector3 dir = fighter.opponent != null && fighter.opponent.IsAlive
+                ? fighter.opponent.transform.position - fighter.transform.position
+                : Arena.Forward(fighter.team);
+            dir.y = 0f;
+            bool splitting = !ulti && Projectile.TwoTap(fighter.Kind) && fighter.ActiveBolts.Count > 0;
+            // lobbed shots land on the opponent (distance -1 = the fighter works it out)
+            if (Fire(dir, fighter.opponent != null && fighter.opponent.IsAlive ? dir.magnitude : -1f, ulti)
+                && indicator != null && !splitting && fighter.Kind != ShotKind.Lob)
+                indicator.Flash(fighter.transform, dir, fighter.range, autoAimFlash);
+        }
+
+        bool Fire(Vector3 dir, float distance, bool ulti = false)
+        {
+            if (ulti ? fighter.TryUlti(dir, distance) : fighter.TryThrow(dir, distance)) return true;
+            if (ulti && !fighter.UltiReady) return false;
+            _bufferedUlti = ulti;
+            _bufferedDir = dir;
+            _bufferedDistance = distance;
+            _bufferUntil = Time.unscaledTime + inputBuffer;
+            _hasBuffered = true;
+            return false;
+        }
+    }
+}

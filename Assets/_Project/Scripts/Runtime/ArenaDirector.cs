@@ -9,14 +9,35 @@ namespace DawnOfPlay.HitMaster
     /// few seconds and the gap between events shrinks the longer the round lasts.
     ///   Box event : ONE box on one island, carrying a bonus that island's champion can use. Its owner wants to
     ///               break it; the other player wants to break it first to deny it. Islands take turns (roughly).
-    ///   Trap event: a wave of traps on BOTH islands (same number on each, so it stays fair). Waves get bigger
-    ///               as the round goes on.
+    ///   Trap event: a wave of what this arena does (StageHazard: roots, ice, lava, falling stones) on BOTH islands, the
+    ///               same number on each, so it stays fair. Waves get bigger as the round goes on.
     /// In a multiplayer match only the host runs this; the joining phone gets the spawns from the host.
     /// </summary>
     public class ArenaDirector : MonoBehaviour
     {
+        [Tooltip("Used where an arena has no hazard of its own.")]
         public Trap trapPrefab;
         public BonusBox boxPrefab;
+
+        /// <summary>What one arena throws at the players.</summary>
+        [Serializable]
+        public class StageHazard
+        {
+            [Tooltip("Title of the arena in the StageSelector.")]
+            public string stage;
+            public HazardKind kind;
+            [Tooltip("Roots, ice, lava.")]
+            public Trap prefab;
+            [Tooltip("Most of them on one island at a time.")]
+            public int max = 3;
+            [Tooltip("Size of a wave compared to the numbers below (big ones come in smaller waves).")]
+            [Range(0.2f, 1.5f)] public float share = 1f;
+        }
+
+        [Header("Map hazards")]
+        public StageHazard[] hazards = new StageHazard[0];
+        [Tooltip("Stones and pineapples that fall down and stay in the way (a BonusBox with 'looks').")]
+        public BonusBox blockerPrefab;
 
         [Header("Pacing (seconds, per round)")]
         [Tooltip("Nothing spawns for this long at the start of a round.")]
@@ -50,6 +71,20 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Raised when this director creates a trap / box (the host forwards these to the other phone).</summary>
         public event Action<Trap> TrapSpawned;
         public event Action<BonusBox> BoxSpawned;
+        /// <summary>A hazard appeared, on every phone.</summary>
+        public event Action<HazardKind> HazardAppeared;
+
+        /// <summary>The hazard of the arena that is being played, or null.</summary>
+        public StageHazard Here
+        {
+            get
+            {
+                var stages = Arena.Instance != null ? Arena.Instance.GetComponent<StageSelector>() : null;
+                if (stages == null || stages.stages == null || stages.Current >= stages.stages.Length) return null;
+                foreach (var h in hazards) if (h.stage == stages.stages[stages.Current].title) return h;
+                return null;
+            }
+        }
 
         /// <summary>Seconds since the round started.</summary>
         public float RoundTime { get; private set; }
@@ -105,9 +140,8 @@ namespace DawnOfPlay.HitMaster
             _sameKindStreak = trap == _lastWasTrap ? _sameKindStreak + 1 : 1;
             _lastWasTrap = trap;
 
-            if (trap) SpawnTrapWave(TrapsThisWave());
-            else
-            {
+            if (trap && SpawnTrapWave(TrapsThisWave()) > 0) return;
+            {   // also when there is no room for another stone
                 Team island = NextBoxIsland();
                 SpawnBox(island, PickBonus(island));
             }
@@ -120,19 +154,30 @@ namespace DawnOfPlay.HitMaster
             return Mathf.Max(1, max);
         }
 
-        /// <summary>The same number of traps on both islands, each at its own random spot.</summary>
-        public void SpawnTrapWave(int perIsland)
+        /// <summary>The same number of this arena's hazards on both islands, each at its own random spot. Returns how many there were.</summary>
+        public int SpawnTrapWave(int perIsland)
         {
+            var here = Here;
+            bool blockers = here != null && here.kind == HazardKind.Blockers && blockerPrefab != null;
+            int most = here != null ? here.max : maxTraps, made = 0;
+            if (here != null) perIsland = Mathf.Max(1, Mathf.CeilToInt(perIsland * here.share - 0.01f));
             for (int t = 0; t < 2; t++)
             {
                 var team = (Team)t;
                 for (int i = 0; i < perIsland; i++)
                 {
-                    if (Count(team, true) >= maxTraps || !FindSpot(team, minDistanceFromFighter, out Vector3 pos)) break;
-                    var trap = CreateTrap(team, pos, ++_nextId);
-                    TrapSpawned?.Invoke(trap);
+                    int there = blockers ? Blockers(team) : Count(team, true);
+                    if (there >= most || !FindSpot(team, blockers ? boxDistanceFromFighter : minDistanceFromFighter, out Vector3 pos)) break;
+                    made++;
+                    if (blockers)
+                    {
+                        var type = BonusBox.BlockerType(Random.Range(0, Mathf.Max(1, blockerPrefab.looks.Length)));
+                        BoxSpawned?.Invoke(CreateBox(team, pos, type, ++_nextId, Random.Range(-28f, 28f)));
+                    }
+                    else TrapSpawned?.Invoke(CreateTrap(team, pos, ++_nextId));
                 }
             }
+            return made;
         }
 
         /// <summary>One box with the given bonus on the given island.</summary>
@@ -154,19 +199,25 @@ namespace DawnOfPlay.HitMaster
 
         public Trap CreateTrap(Team island, Vector3 position, int id)
         {
-            if (trapPrefab == null) return null;
-            var trap = Instantiate(trapPrefab, position, Quaternion.identity, Parent);
+            var here = Here;
+            var prefab = here != null && here.prefab != null ? here.prefab : trapPrefab;
+            if (prefab == null) return null;
+            var trap = Instantiate(prefab, position, Quaternion.identity, Parent);
             trap.NetId = id;
             trap.Init(island);
+            HazardAppeared?.Invoke(trap.kind);
             return trap;
         }
 
-        public BonusBox CreateBox(Team island, Vector3 position, BonusType type, int id, float yaw)
+        public BonusBox CreateBox(Team island, Vector3 position, BonusType type, int id, float yaw, float health = 0f)
         {
+            bool blocker = type >= BonusBox.BlockerType(0) && blockerPrefab != null;
             if (boxPrefab == null) return null;
-            var box = Instantiate(boxPrefab, position, Quaternion.Euler(0f, yaw, 0f), Parent);
+            var box = Instantiate(blocker ? blockerPrefab : boxPrefab, position, Quaternion.Euler(0f, yaw, 0f), Parent);
             box.NetId = id;
+            if (health > 0f) box.maxHealth = health;
             box.Init(type, island);
+            if (blocker) HazardAppeared?.Invoke(HazardKind.Blockers);
             return box;
         }
 
@@ -207,9 +258,17 @@ namespace DawnOfPlay.HitMaster
             if (traps) { foreach (var t in Trap.All) if (t.Island == team) n++; }
             else
             {
-                foreach (var b in BonusBox.All) if (b.Island == team) n++;
-                foreach (var b in BonusBox.Incoming) if (b.Island == team) n++;
+                foreach (var b in BonusBox.All) if (b.Island == team && !b.Blocker) n++;
+                foreach (var b in BonusBox.Incoming) if (b.Island == team && !b.Blocker) n++;
             }
+            return n;
+        }
+
+        static int Blockers(Team team)
+        {
+            int n = 0;
+            foreach (var b in BonusBox.All) if (b.Island == team && b.Blocker) n++;
+            foreach (var b in BonusBox.Incoming) if (b.Island == team && b.Blocker) n++;
             return n;
         }
 
@@ -231,7 +290,7 @@ namespace DawnOfPlay.HitMaster
             foreach (var f in Fighter.All)
                 if (Flat(f.transform.position - p) < fromFighters) return false;
             foreach (var t in Trap.All)
-                if (Flat(t.transform.position - p) < minDistanceBetweenItems) return false;
+                if (Flat(t.transform.position - p) < Mathf.Max(minDistanceBetweenItems, t.radius + 1.2f)) return false;
             foreach (var b in BonusBox.All)
                 if (Flat(b.transform.position - p) < minDistanceBetweenItems) return false;
             foreach (var b in BonusBox.Incoming)

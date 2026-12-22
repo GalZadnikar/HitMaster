@@ -13,6 +13,7 @@ Shader "HitMaster/Menu Stage" {
         _Hero ("Hero position", Vector) = (0,0,-5.9,0)
         _Pattern ("Pattern strength", Range(0,.3)) = .07
         _Calm ("Hero page: how muted the colour is", Range(0,1)) = .55
+        _Cosmic ("Night sky for the legendary hero", Range(0,1)) = 0
         _Hall ("Hero page look (0 = home, 1 = sunburst in the hero's colour)", Range(0,1)) = 0
     }
     SubShader {
@@ -30,7 +31,7 @@ Shader "HitMaster/Menu Stage" {
             CBUFFER_START(UnityPerMaterial)
                 half4 _Top, _Mid, _Low, _Near, _Tint;
                 float4 _Hero;
-                float _Floor, _Pattern, _Hall, _Calm;
+                float _Floor, _Pattern, _Hall, _Calm, _Cosmic;
             CBUFFER_END
             struct Varyings { float4 positionCS:SV_POSITION; float3 world:TEXCOORD0; };
 
@@ -52,6 +53,28 @@ Shader "HitMaster/Menu Stage" {
                 float r = length(d);
                 half3 col = lerp(light, tint, smoothstep(.2, 2.6, r));
                 return lerp(col, dark, smoothstep(1.5, 6.4, r));
+            }
+
+            float Hash(float2 p) { p = frac(p * float2(123.34, 456.21)); p += dot(p, p + 45.32); return frac(p.x * p.y); }
+            float Stars(float2 p, float t) {
+                float2 cell = floor(p), f = frac(p) - .5;
+                float seed = Hash(cell + 3.7);
+                float size = lerp(.1, .34, Hash(cell + 5.3));
+                f -= (float2(Hash(cell), Hash(cell + 9.1)) - .5) * (1 - 2 * size);
+                size *= .6 + .4 * sin(t * (1.2 + seed * 3) + seed * 40);
+                float v = size * size * .14 - abs(f.x) * abs(f.y), w = max(fwidth(v), .0008);
+                return step(.5, seed) * smoothstep(-w, w, v) * step(max(abs(f.x), abs(f.y)), size);
+            }
+            // the legendary hero stands in front of a slowly turning galaxy
+            half3 Galaxy(float2 d, float t) {
+                float r = length(d), a = atan2(d.y, d.x);
+                half3 col = lerp(half3(.3, .08, .72), half3(.05, .02, .2), smoothstep(.6, 5.2, r));
+                float arms = sin(a * 2 + log(max(r, .1)) * 3.4 + t * .32);
+                col = lerp(col, half3(.95, .2, .62), smoothstep(.0, 1, arms) * smoothstep(4.6, .8, r) * .7);
+                float ray = sin(a * 11 - t * .22), edge = max(fwidth(ray), .001);
+                col = lerp(col, half3(1, .7, .18), smoothstep(-edge, edge, ray) * smoothstep(5.4, .6, r) * .34);
+                col = lerp(col, half3(1, .82, .42), exp(-r * r * .55) * .85);
+                return col + (Stars(d * 1.5 + float2(0, -t * .03), t) + Stars(d * 2.9 + float2(5, -t * .05), t * 1.4) * .6) * smoothstep(1.1, 2.2, r);
             }
 
             half4 Frag(Varyings i):SV_Target {
@@ -90,6 +113,7 @@ Shader "HitMaster/Menu Stage" {
                         hall *= 1 - .14 * smoothstep(size + soft, size - soft, dots) * step(.02, size);
                         col = lerp(col, hall, _Hall);
                     }
+                    if (_Cosmic > 0) col = lerp(col, Galaxy(d, t), _Cosmic);
                 } else {
                     float2 p = i.world.xz - _Hero.xz;
                     float r = length(p);
@@ -102,6 +126,12 @@ Shader "HitMaster/Menu Stage" {
                     col += rings * .16 + (1 - smoothstep(1.62 - w, 1.62, r)) * .05;
                     // on the hero page the inner ring is a lit podium
                     col = lerp(col, lerp(HallTint(), 1, .16), _Hall * .7 * (1 - smoothstep(1.62 - w, 1.62, r)));
+                    if (_Cosmic > 0) {
+                        half3 night = lerp(half3(.62, .2, .75), half3(.09, .03, .3), smoothstep(.4, 4.6, r));
+                        night += rings * half3(1, .72, .2) * .8;
+                        night = lerp(night, half3(1, .66, .25), .5 * exp(-r * r * .7));
+                        col = lerp(col, night, _Cosmic);
+                    }
                     // soft shadow: many taps in a disc, wider further from the feet, turned per pixel
                     float spread = .035 + .06 * saturate(r - .35);
                     float turn = frac(52.9829189 * frac(dot(i.positionCS.xy, float2(.06711056, .00583715)))) * 6.2831853;

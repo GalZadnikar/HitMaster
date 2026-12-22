@@ -75,6 +75,7 @@ namespace DawnOfPlay.HitMaster
 
         void OnDamaged(Fighter victim, float amount, bool direct)
         {
+            if (victim.HurtByGround) return;    // lava: nobody's hit
             var attacker = Other(victim.team);
             attacker.damage += amount;
             if (direct) attacker.hits++;
@@ -83,7 +84,12 @@ namespace DawnOfPlay.HitMaster
         void OnVolley(Fighter thrower) => Of(thrower.team).throws++;
         void OnStunned(Fighter victim)
         {
-            if (!victim.StunnedByTrap) return;
+            if (victim.StunnedByTrap) AddTrap(victim);
+        }
+
+        /// <summary>Caught by the arena: spikes, roots, or a step onto ice or lava.</summary>
+        public void AddTrap(Fighter victim)
+        {
             Of(victim.team).stuns++;
             if (victim == playerFighter) ownTraps++;
         }

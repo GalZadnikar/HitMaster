@@ -173,8 +173,17 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var low = autumn ? Rgb(112, 92, 56) : Rgb(58, 104, 74);
             var high = autumn ? Rgb(150, 122, 64) : Rgb(88, 138, 80);
             var tuft = autumn ? Rgb(178, 146, 74) : Rgb(116, 164, 88);
-            var wood = Rgb(196, 156, 108);
-            var dark = Rgb(132, 92, 62);
+            // bare earth where everybody runs, with dry grass around it
+            var dry = autumn ? Rgb(170, 134, 70) : Rgb(128, 146, 78);
+            var earth = autumn ? Rgb(170, 122, 78) : Rgb(174, 144, 98);  // light: the roots that grab (Trap) are dark
+            var trodden = autumn ? Rgb(154, 107, 69) : Rgb(159, 129, 86);
+            float seed = autumn ? 23.7f : 8.4f;
+            float Worn(float x, float y) => Noise(x, y, .36f, seed) * .60f + Noise(x, y, .95f, seed + 5) * .29f + Noise(x, y, 2.7f, seed + 9) * .11f;
+            // a bit more than a fifth of the clearing, wherever the noise happens to be high
+            var samples = new List<float>();
+            for (float sy = -5.4f; sy < 5.4f; sy += .15f) for (float sx = -5.4f; sx < 5.4f; sx += .15f) if (sx * sx + sy * sy < 29) samples.Add(Worn(sx, sy));
+            samples.Sort();
+            float bare = samples[(int)(samples.Count * .77f)], deep = samples[(int)(samples.Count * .90f)];
             var pixels = new Color[size * size];
             for (int py = 0; py < size; py++)
                 for (int px = 0; px < size; px++)
@@ -194,22 +203,15 @@ namespace DawnOfPlay.HitMaster.EditorTools
                     float up = by / (.13f + .06f * h) * .5f + .5f;      // 0 at the root, 1 at the tip
                     float blade = Mathf.Min(Mathf.Abs(bx - .03f - up * .055f), Mathf.Min(Mathf.Abs(bx - up * .01f), Mathf.Abs(bx + .03f + up * .05f)) );
                     if (h > .52f && up > 0 && up < 1 && blade < .018f * (1.1f - up)) c = Color.Lerp(c, tuft, .75f);
-                    // an old stump, level with the ground, in the middle: rings, cracks and an uneven edge
-                    float angle = Mathf.Atan2(y, x), rim = 2.12f + .09f * Mathf.Sin(angle * 5 + 1) + .06f * Mathf.Sin(angle * 11);
-                    if (r < rim + .16f)
+                    float worn = Worn(x, y), soft = .0035f;
+                    c = Color.Lerp(c, Color.Lerp(c, dry, .62f), Mathf.InverseLerp(bare - .026f - soft, bare - .026f + soft, worn));
+                    if (worn > bare - soft)
                     {
-                        float wobble = r * (1 + .05f * Mathf.Sin(angle * 3 + 2) + .03f * Mathf.Sin(angle * 7)) + .12f * Noise(x, y, 1.4f, 3f);
-                        float ring = Mathf.Abs(Mathf.Repeat(wobble * 3.1f, 1) - .5f) * 2;
-                        var w = Color.Lerp(wood, dark, .42f * Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.62f, .95f, ring)));
-                        w = Color.Lerp(w, dark, .35f * Mathf.InverseLerp(1.2f, 2.2f, r));
-                        for (int k = 0; k < 5; k++)
-                        {
-                            float at = k * 1.257f + .4f + .1f * Mathf.Sin(r * 4 + k), off = Mathf.Abs(Mathf.DeltaAngle(angle * Mathf.Rad2Deg, at * Mathf.Rad2Deg)) * Mathf.Deg2Rad * r;
-                            if (r > .8f + .25f * (k % 3) && off < .035f * Mathf.InverseLerp(.7f, 2.1f, r) + .006f) w = Color.Lerp(w, dark * .7f, .8f);
-                        }
-                        if (r > rim - .13f) w = dark * .72f;                                   // bark
-                        c = r < rim ? w : Color.Lerp(c * .62f, c, Mathf.InverseLerp(rim, rim + .16f, r)); // its shadow in the grass
-                        if (autumn && r < rim) c = Color.Lerp(c, Rgb(176, 120, 76), .22f);
+                        var ground = Color.Lerp(earth, trodden, Mathf.InverseLerp(deep - soft, deep + soft, worn));
+                        ground *= .95f + .10f * Noise(x, y, 5.2f, 13f);
+                        // the grass stands a little higher and throws a thin shade on its edge
+                        ground = Color.Lerp(ground * .84f, ground, Mathf.InverseLerp(bare + .004f, bare + .013f, worn));
+                        c = Color.Lerp(c, ground, Mathf.InverseLerp(bare - soft, bare + soft, worn));
                     }
                     pixels[py * size + px] = c;
                 }
@@ -220,12 +222,22 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var leaves = autumn ? new[] { Rgb(214, 110, 48), Rgb(196, 72, 44), Rgb(232, 164, 62) } : new[] { Rgb(132, 176, 78), Rgb(76, 130, 66), Rgb(170, 190, 92) };
             for (int i = 0; i < 74; i++)
             {
-                float a = Next(0, 6.283f), r = Mathf.Lerp(2.6f, 5.3f, Mathf.Sqrt(Next(0, 1)));
+                float a = Next(0, 6.283f), r = Mathf.Lerp(.5f, 5.3f, Mathf.Sqrt(Next(0, 1)));
                 Leaf(pixels, size, Mathf.Cos(a) * r, Mathf.Sin(a) * r, Next(.10f, .18f), Next(0, 6.283f), leaves[random.Next(leaves.Length)]);
             }
-            for (int i = 0; i < 30; i++)
+            // stones in the earth, flowers only where there is grass
+            for (int i = 0, laid = 0; i < 600 && laid < 34; i++)
             {
-                float a = Next(0, 6.283f), r = Next(3.6f, 5.25f);
+                float a = Next(0, 6.283f), r = 5.2f * Mathf.Sqrt(Next(0, 1)), stone = Next(.05f, .11f);
+                if (Worn(Mathf.Cos(a) * r, Mathf.Sin(a) * r) < bare + .02f) continue;
+                laid++;
+                Pebble(pixels, size, Mathf.Cos(a) * r, Mathf.Sin(a) * r, stone, Next(0, 3.14f), autumn ? Rgb(196, 156, 116) : Rgb(204, 182, 146));
+            }
+            for (int i = 0, grown = 0; i < 200 && grown < 34; i++)
+            {
+                float a = Next(0, 6.283f), r = 5.25f * Mathf.Sqrt(Next(.06f, 1));
+                if (Worn(Mathf.Cos(a) * r, Mathf.Sin(a) * r) > bare - .03f) continue;
+                grown++;
                 Daisy(pixels, size, Mathf.Cos(a) * r, Mathf.Sin(a) * r, Next(.07f, .105f), autumn ? Rgb(250, 214, 120) : Rgb(244, 244, 236), autumn ? Rgb(170, 84, 40) : Rgb(250, 202, 70));
             }
 
@@ -270,6 +282,22 @@ namespace DawnOfPlay.HitMaster.EditorTools
                     return Mathf.Abs(v) < .06f ? color * .72f + new Color(0, 0, 0, 1) : v > 0 ? color * 1.1f : color;
                 });
             }
+        }
+
+        /// <summary>A flat stone, lit from the top left, with its shade beside it.</summary>
+        static void Pebble(Color[] pixels, int size, float x, float y, float r, float turn, Color color)
+        {
+            float cos = Mathf.Cos(turn), sin = Mathf.Sin(turn);
+            float Out(float dx, float dy) => Mathf.Sqrt(Mathf.Pow((dx * cos + dy * sin) / r, 2) + Mathf.Pow((dy * cos - dx * sin) / (r * .68f), 2));
+            Stamp(pixels, size, x + r * .22f, y - r * .30f, r * 1.3f, (dx, dy) => Out(dx, dy) < 1 ? new Color(.16f, .09f, .07f, .38f) : (Color?)null);
+            Stamp(pixels, size, x, y, r * 1.3f, (dx, dy) =>
+            {
+                float o = Out(dx, dy);
+                if (o > 1) return null;
+                var c = Color.Lerp(color * .82f, color * 1.1f, Mathf.InverseLerp(-.5f, .5f, (dy - dx) / r));
+                c.a = Mathf.InverseLerp(1, .86f, o);
+                return c;
+            });
         }
 
         static void Daisy(Color[] pixels, int size, float x, float y, float r, Color petal, Color heart) =>
@@ -431,10 +459,38 @@ namespace DawnOfPlay.HitMaster.EditorTools
         static Color Rgb(int r, int g, int b) => new Color(r / 255f, g / 255f, b / 255f);
 
         /// <summary>Collects flat-shaded triangles with the light painted into their colours.</summary>
-        class Sculpt
+        internal class Sculpt
         {
             readonly List<Vector3> _points = new List<Vector3>();
             readonly List<Color> _colors = new List<Color>();
+            readonly List<Vector2> _pieces = new List<Vector2>(), _feet = new List<Vector2>();
+            Vector3 _foot;
+            float _order, _tall;
+            /// <summary>Written into the colours' alpha: below 1 a part glows in the Hazard Prop shader.</summary>
+            public float Alpha = 1f;
+
+            /// <summary>What follows is one piece of a hazard: 'order' 0..1 = when it comes out of the ground, 'foot' = where it stands.</summary>
+            public void Piece(float order, Vector3 foot, float tall) { _order = order; _foot = foot; _tall = tall; }
+
+            /// <summary>For the Hazard Prop shader: with the data of the pieces and with smooth normals for the ink line.</summary>
+            public Mesh MakeProp()
+            {
+                var mesh = Make(Vector3.one);
+                var sums = new Dictionary<Vector3Int, Vector3>();
+                Vector3Int Key(Vector3 p) => Vector3Int.RoundToInt(p * 500f);
+                for (int i = 0; i < _points.Count; i += 3)
+                {
+                    var n = Vector3.Cross(_points[i + 1] - _points[i], _points[i + 2] - _points[i]);
+                    for (int k = 0; k < 3; k++) { sums.TryGetValue(Key(_points[i + k]), out var sum); sums[Key(_points[i + k])] = sum + n; }
+                }
+                var normals = new List<Vector3>();
+                foreach (var p in _points) normals.Add(sums[Key(p)].sqrMagnitude > 1e-12f ? sums[Key(p)].normalized : Vector3.up);
+                mesh.SetNormals(normals);
+                mesh.SetUVs(0, _pieces);
+                mesh.SetUVs(1, _feet);
+                return mesh;
+            }
+
             readonly System.Random _random;
             static readonly Vector3 Sun = new Vector3(-.42f, .80f, -.43f).normalized;
 
@@ -463,8 +519,15 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 float lit = Mathf.Clamp01(.42f + .66f * Vector3.Dot(n, Sun));
                 // shade goes blue-green instead of grey
                 var light = Color.Lerp(new Color(.46f, .56f, .74f), new Color(1.10f, 1.07f, .98f), lit);
+                // wound so that the face looks out: the ink line only draws what looks away
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), n) < 0) { (b, c) = (c, b); (cb, cc) = (cc, cb); }
                 _points.Add(a); _points.Add(b); _points.Add(c);
-                foreach (var tint in new[] { ca, cb, cc }) _colors.Add(new Color(Mathf.Clamp01(tint.r * light.r), Mathf.Clamp01(tint.g * light.g), Mathf.Clamp01(tint.b * light.b), 1));
+                foreach (var p in new[] { a, b, c })
+                {
+                    _pieces.Add(new Vector2(_order, _tall > 0 ? Mathf.Clamp01((p.y - _foot.y) / _tall) : 0));
+                    _feet.Add(new Vector2(_foot.x, _foot.z));
+                }
+                foreach (var tint in new[] { ca, cb, cc }) _colors.Add(new Color(Mathf.Clamp01(tint.r * light.r), Mathf.Clamp01(tint.g * light.g), Mathf.Clamp01(tint.b * light.b), Alpha));
             }
 
             public void Tri(Vector3 a, Vector3 b, Vector3 c, Color color, Vector3 inside) => Tri(a, b, c, color, color, color, inside);

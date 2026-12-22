@@ -352,7 +352,8 @@ namespace DawnOfPlay.HitMaster
             var def = Champions.Get(p.champion);
             var card = p.card;
             card.GetComponent<Image>().sprite = p.myTeam ? allyCard : enemyCard;
-            card.Find("Art/Rays").GetComponent<HeroBackdrop>().color = HeroBackdrop.ColorOf(p.champion);
+            HeroBackdrop.On(card.Find("Art/Rays"), p.champion);
+            RarityFrame.On(card, p.champion);
             HeroPop.On(card, def);
             Set(card, "Name", p.you && p.name == PlayerProfile.DefaultName ? "YOU" : Short(p.name, small ? 9 : 14));
             Set(card, "Hero", def.displayName.ToUpperInvariant());

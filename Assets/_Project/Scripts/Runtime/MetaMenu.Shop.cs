@@ -34,6 +34,10 @@ namespace DawnOfPlay.HitMaster
             Txt(Shelf + "TodayHead/Timer/Text", "NEW IN " + (until.Hours > 0 ? until.Hours + "H " : "") + until.Minutes + "M");
             Show(Shelf + "Starter", !PlayerProfile.StarterOwned);
             Txt(Shelf + "Starter/Price/Amount", StarterPrice);
+            // the pack brings the hero itself; players who have it already get cards for it
+            bool hasStar = PlayerProfile.Owned(PlayerProfile.StarterHero);
+            Pic(Shelf + "Starter/I3/Icon", hasStar ? cardIcon : Champions.Get(PlayerProfile.StarterHero).portrait);
+            Txt(Shelf + "Starter/I3/Amount", hasStar ? "x" + PlayerProfile.CardAmount(PlayerProfile.StarterCards, PlayerProfile.StarterHero) : "HERO");
             for (int i = 0; i < GemPiles.Length; i++) Txt(Shelf + "GemRow/Gems" + i + "/Price/Amount", GemPrices[i]);
 
             bool gift = PlayerProfile.GiftReady;
@@ -41,12 +45,14 @@ namespace DawnOfPlay.HitMaster
 
             var star = Champions.Get(PlayerProfile.DealHero);
             HeroPop.On(T(Shelf + "Daily/Deal"), star);
-            Tint(Shelf + "Daily/Deal/Window/Rays", HeroBackdrop.ColorOf(PlayerProfile.DealHero));
+            HeroBackdrop.On(T(Shelf + "Daily/Deal/Window/Rays"), PlayerProfile.DealHero);
+            Txt(Shelf + "Daily/Deal/Get/Amount", "x" + PlayerProfile.DealAmount);
             Txt(Shelf + "Daily/Deal/Title", star.displayName.ToUpperInvariant());
             Offer("Daily/Deal", PlayerProfile.DealOpen, PlayerProfile.DealOpen ? PlayerProfile.DealCoins.ToString() : "SOLD OUT", PlayerProfile.Coins >= PlayerProfile.DealCoins);
 
             HeroPop.On(T(Shelf + "Daily/Bundle"), def);
-            Tint(Shelf + "Daily/Bundle/Window/Rays", HeroBackdrop.ColorOf(hero));
+            HeroBackdrop.On(T(Shelf + "Daily/Bundle/Window/Rays"), hero);
+            Txt(Shelf + "Daily/Bundle/Get/Amount", "x" + PlayerProfile.BundleAmount(hero));
             Txt(Shelf + "Daily/Bundle/Title", def.displayName.ToUpperInvariant());
             int left = PlayerProfile.BundlesLeft;
             Txt(Shelf + "Daily/Bundle/Tag/Label", left > 0 ? left + " LEFT TODAY" : "NEW TOMORROW");
@@ -89,8 +95,9 @@ namespace DawnOfPlay.HitMaster
             else
             {
                 string hero = Champions.Get(PlayerProfile.DealHero).displayName;
-                Claim(card, PassRewardKind.Cards, PlayerProfile.DealCards, PlayerProfile.BuyDeal);
-                Toast("+" + PlayerProfile.DealCards + " " + hero + " cards");
+                int cards = PlayerProfile.DealAmount;
+                Claim(card, PassRewardKind.Cards, cards, PlayerProfile.BuyDeal);
+                Toast("+" + cards + " " + hero + " cards");
             }
         }
 
@@ -101,8 +108,9 @@ namespace DawnOfPlay.HitMaster
             if (PlayerProfile.BundlesLeft <= 0) { Refuse(card, "Sold out for today"); return; }
             if (PlayerProfile.Coins < PlayerProfile.BundleCoins) { Refuse(card, "Not enough coins"); return; }
             if (!PlayerProfile.NeedsCards(hero)) { Refuse(card, "This hero needs no more cards"); return; }
-            Claim(card, PassRewardKind.Cards, PlayerProfile.BundleCards, () => PlayerProfile.BuyBundle(hero));
-            Toast("+" + PlayerProfile.BundleCards + " " + Champions.Get(hero).displayName + " cards");
+            int cards = PlayerProfile.BundleAmount(hero);
+            Claim(card, PassRewardKind.Cards, cards, () => PlayerProfile.BuyBundle(hero));
+            Toast("+" + cards + " " + Champions.Get(hero).displayName + " cards");
         }
 
         void BuyPacks(int index, int count, int gems)
@@ -125,6 +133,7 @@ namespace DawnOfPlay.HitMaster
 
         /// <summary>The store goes here: on a confirmed purchase call PlayerProfile.GrantStarter().</summary>
         void BuyStarter() => Popup("STARTER PACK", PlayerProfile.StarterCoins + " coins\n" + PlayerProfile.StarterGems + " gems\n" + PlayerProfile.StarterPacks + " hero packs\n" +
-            PlayerProfile.StarterCards + " " + Champions.Get(PlayerProfile.StarterHero).displayName + " cards\n\n<color=#FFD63A>COMING SOON</color>", "OK");
+            (PlayerProfile.Owned(PlayerProfile.StarterHero) ? PlayerProfile.CardAmount(PlayerProfile.StarterCards, PlayerProfile.StarterHero) + " " + Champions.Get(PlayerProfile.StarterHero).displayName + " cards"
+                : "the hero " + Champions.Get(PlayerProfile.StarterHero).displayName) + "\n\n<color=#FFD63A>COMING SOON</color>", "OK");
     }
 }

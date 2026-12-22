@@ -54,6 +54,7 @@ Shader "HitMaster/League" {
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
+            float _HeroLight; // global, 0 = normal: a little more light on the hero page (MenuStage)
             struct Varyings {
                 float4 positionCS:SV_POSITION;
                 float2 uv:TEXCOORD0;
@@ -79,7 +80,7 @@ Shader "HitMaster/League" {
                 shade+=half3(.48,.43,.32)*smoothstep(.68,.76,key);
                 half rim=1-saturate(dot(n,normalize(i.view)));
                 half edge=smoothstep(.58,.78,rim)*smoothstep(-.5,.4,key);
-                return half4(base*shade+_Rim.rgb*edge*.22h,1);
+                return half4((base*shade+_Rim.rgb*edge*.22h)*(1+_HeroLight),1);
             }
             ENDHLSL
         }

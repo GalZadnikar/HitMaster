@@ -35,11 +35,19 @@ namespace DawnOfPlay.HitMaster
         float _quitAt = -1f, _nextShot, _nextLog, _endedAt = -1f;
         int _shotIndex;
 
-        void Start()
+        static System.Collections.Generic.List<string> Arguments()
         {
             var all = new System.Collections.Generic.List<string>(Environment.GetCommandLineArgs());
             all.AddRange(WebPlatform.UrlArgs());
-            if (!RunCommands(all.ToArray())) enabled = false;
+            return all;
+        }
+
+        /// <summary>The game was started with test flags: straight to the menu, no tutorial.</summary>
+        public static bool Asked => Arguments().Exists(a => a.StartsWith("-hm"));
+
+        void Start()
+        {
+            if (!RunCommands(Arguments().ToArray())) enabled = false;
         }
 
         /// <summary>Starts the test from these flags (same as the command line). False when none of them is a test flag.</summary>
@@ -57,7 +65,7 @@ namespace DawnOfPlay.HitMaster
                     case "-hmbot": _bot = any = true; break;
                     case "-hmcycle": _cycle = any = true; break;
                     case "-hmrematch": _rematch = any = true; break;
-                    case "-hmchamp": if (next != null && int.TryParse(next, out int c)) { Champions.Selected = c; any = true; } break;
+                    case "-hmchamp": if (next != null && int.TryParse(next, out int c)) { Champions.AnyHero = true; Champions.Selected = c; any = true; } break;
                     case "-hmquit": if (next != null && float.TryParse(next, out float q)) { _quitAt = q; any = true; } break;
                     case "-hmshots": _shots = next; any = true; break;
                     case "-hmteams": _teams = any = true; break;

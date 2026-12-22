@@ -168,6 +168,20 @@ namespace DawnOfPlay.HitMaster.EditorTools
             }
         }
 
+        /// <summary>The same for single parts of a new hero, taken from the fighter in the open scene.</summary>
+        internal static void InkParts(params string[] names)
+        {
+            var match = Object.FindFirstObjectByType<MatchManager>(FindObjectsInactive.Include);
+            if (!match || !match.player || !match.player.visual) return;
+            foreach (var r in match.player.visual.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(x => names.Contains(x.name)))
+            {
+                if (!r.sharedMesh || AssetDatabase.LoadAssetAtPath<Mesh>(Root + r.name + ".asset")) continue;
+                var mesh = Object.Instantiate(r.sharedMesh);
+                WeldNormals(mesh);
+                Save(mesh, r.name + ".asset");
+            }
+        }
+
         /// <summary>Smooth outline directions in the tangents, so the ink hull has no gaps at hard edges.</summary>
         static void WeldNormals(Mesh mesh)
         {

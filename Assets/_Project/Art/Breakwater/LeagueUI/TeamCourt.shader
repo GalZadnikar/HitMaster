@@ -40,18 +40,17 @@ Shader "HitMaster/Team Court"
                 if(_Stage==2) sand=half3(.29,.21,.34);
                 if (_Stage == 3)
                 {
-                    // the forest: summer on the blue side, autumn on the red, a level stump in the middle
+                    // the forest: summer on the blue side, autumn on the red, with patches of bare earth
                     float patches = sin(p.x*.83+1.7*sin(p.y*.61+1))+sin(p.y*.97+1.5*sin(p.x*.53+2))+.7*sin(p.x*1.9-p.y*1.3+1.2*sin(p.y*1.7));
                     float warm = step(_Team.b,_Team.r);
                     sand = lerp(lerp(half3(.045,.14,.07),half3(.10,.255,.08),smoothstep(-.12,.12,patches)),
                                 lerp(half3(.165,.11,.04),half3(.30,.195,.05),smoothstep(-.1,.1,patches)),warm);
-                    float bark = length(p)+.05*sin(atan2(p.y,p.x)*5);
-                    if (bark < 2.03)
-                    {
-                        half ring = abs(frac(bark*3.1)-.5)*2;
-                        sand = lerp(half3(.55,.33,.15),half3(.23,.11,.05),.45*smoothstep(.62,.95,ring)+.4*smoothstep(1.2,2.03,bark));
-                        if (bark > 1.9) sand = half3(.11,.05,.03);
-                    }
+                    float2 q = p + 9*warm;
+                    float worn = sin(q.x*.71+2.1*sin(q.y*.47+.6)+1.3)+sin(q.y*.83+1.9*sin(q.x*.41+4)+.4)+.4*sin(q.x*2.3+q.y*1.7+1.5*sin(q.x*1.1))+.16*sin(q.x*6.1+2*sin(q.y*4.7));
+                    sand = lerp(sand, lerp(half3(.2,.27,.07),half3(.38,.225,.058),warm), .62*smoothstep(.72,.78,worn));
+                    half3 earth = lerp(lerp(half3(.423,.279,.122),half3(.402,.195,.076),warm), lerp(half3(.347,.220,.093),half3(.323,.147,.060),warm), smoothstep(1.42,1.48,worn));
+                    earth *= lerp(.72,1,smoothstep(.92,1.06,worn));
+                    sand = lerp(sand, earth, smoothstep(.88,.94,worn));
                 }
                 if (_Stage > .5)
                 {
@@ -62,7 +61,7 @@ Shader "HitMaster/Team Court"
                 float grain=frac(dot(tile,float2(.341,.637)));
                 sand*=.97+.06*grain;
                 float r=length(p);
-                float stripe=min(abs(edge-.94),abs(r-2.03));
+                float stripe=_Stage==3 ? abs(edge-.94) : min(abs(edge-.94),abs(r-2.03));
                 if (frac(a.x*1.4)<.58) stripe=min(stripe,abs(a.y-3.85));
                 sand=lerp(sand,half3(1,.94,.77),.32*(1-smoothstep(.03,.03+aa,stripe)));
                 float chevron=abs(p.y-.52+.55*a.x);

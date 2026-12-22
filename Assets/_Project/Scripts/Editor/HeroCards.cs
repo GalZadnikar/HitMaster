@@ -26,7 +26,97 @@ namespace DawnOfPlay.HitMaster.EditorTools
         }
 
         [MenuItem("HitMaster/Art/Photograph heroes for the cards (Play mode)")]
-        public static void Shoot()
+        public static void Shoot() => Shoot(0);
+
+        /// <summary>Only the legendary: his card and his small portrait.</summary>
+        [MenuItem("HitMaster/Art/Photograph Gulp only (Play mode)")]
+        public static void ShootLegend() => Shoot(HitMasterBuilder.LegendIndex);
+
+        internal const string SeasonFolder = "Assets/_Project/Art/Breakwater/Season/";
+
+        /// <summary>Where the fire burns in the season picture: its middle and width, in parts of the picture from the bottom left.</summary>
+        [System.Serializable] internal class FirePlace { public float x, y, size; }
+
+        /// <summary>
+        /// The hero on the season button: Blaze with an empty hand, and once more only the claws that lie in front of his
+        /// fireball. The fire between the two is alive (shader HitMaster/UI Fire).
+        /// </summary>
+        [MenuItem("HitMaster/Art/Photograph the season hero (Play mode)")]
+        public static void ShootSeason()
+        {
+            if (Busy(4f)) return;
+            var match = Object.FindFirstObjectByType<MatchManager>();
+            if (!Application.isPlaying || match == null || match.InMatch)
+            {
+                Debug.LogWarning("Press Play and stay in the main menu, then run this again.");
+                return;
+            }
+            const int blaze = 1;
+            var hero = match.player;
+            int before = hero.ChampionIndex;
+            float ready = 0f;
+            void Tick()
+            {
+                if (!Application.isPlaying) { EditorApplication.update -= Tick; return; }
+                if (ready == 0f) { hero.SetChampion(blaze); ready = Time.time + 1f; return; }
+                if (Time.time < ready) return;
+                EditorApplication.update -= Tick;
+                Directory.CreateDirectory(SeasonFolder);
+                Renderer fire = null;
+                var held = hero.GetComponentsInChildren<Renderer>(false);
+                foreach (var r in held) if (r.sharedMaterial != null && r.sharedMaterial.shader.name == "HitMaster/Hand Spell") fire = r;
+                if (fire == null) { Debug.LogWarning("Blaze has no fire in his hand right now. Try again."); return; }
+                var bare = System.Array.FindAll(held, r => !r.transform.IsChildOf(fire.transform.parent) && r != fire);
+
+                // the same view as his card
+                Vector3 look = hero.transform.position + new Vector3(-0.2f, 1.08f, 0f), from = look + new Vector3(-1.5f, 0.35f, -4.7f);
+                File.WriteAllBytes(SeasonFolder + "Blaze.png", Snap(bare, from, look, 20f, Size, 2.4f));
+
+                // the fire in plain magenta shows what is in front of it
+                var block = new MaterialPropertyBlock();
+                foreach (string name in new[] { "_Ink", "_Deep", "_Main", "_Bright", "_Hot" }) block.SetColor(name, Color.magenta);
+                block.SetFloat("_Glow", 0f);
+                fire.SetPropertyBlock(block);
+                var both = new System.Collections.Generic.List<Renderer>(bare) { fire };
+                var keyed = new Texture2D(2, 2);
+                keyed.LoadImage(Snap(both.ToArray(), from, look, 20f, Size, 2.4f));
+                fire.SetPropertyBlock(null);
+
+                var go = new GameObject("Measure");
+                var cam = go.AddComponent<Camera>();
+                cam.enabled = false;
+                cam.fieldOfView = 20f;
+                cam.aspect = 1f;
+                cam.transform.position = from;
+                cam.transform.LookAt(look);
+                var at = cam.WorldToViewportPoint(fire.transform.position);
+                Object.Destroy(go);
+                var place = new FirePlace { x = at.x, y = at.y, size = fire.transform.lossyScale.x / (2f * at.z * Mathf.Tan(10f * Mathf.Deg2Rad)) };
+                File.WriteAllText(SeasonFolder + "fire.json", JsonUtility.ToJson(place, true));
+
+                var picture = new Texture2D(2, 2);
+                picture.LoadImage(File.ReadAllBytes(SeasonFolder + "Blaze.png"));
+                Color[] pixels = picture.GetPixels(), key = keyed.GetPixels();
+                float half = place.size * 0.5f, ball = half * 0.43f, middle = place.y - half * 0.42f;
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    float x = (i % Size + 0.5f) / Size, y = (i / Size + 0.5f) / Size;
+                    bool near = Mathf.Abs(x - place.x) < half && y < middle - ball * 0.3f && y > middle - ball * 2f;
+                    float covered = Mathf.Clamp01(Mathf.Min(key[i].r, key[i].b) - key[i].g);
+                    pixels[i].a *= near ? 1f - Mathf.Clamp01(covered * 1.15f) : 0f;
+                }
+                picture.SetPixels(pixels);
+                File.WriteAllBytes(SeasonFolder + "Claws.png", picture.EncodeToPNG());
+                Object.Destroy(picture);
+                Object.Destroy(keyed);
+                hero.SetChampion(before);
+                AssetDatabase.Refresh();
+                Debug.Log("Season hero saved in " + SeasonFolder + ". Leave Play mode and run HitMaster > Refresh Season Button.");
+            }
+            EditorApplication.update += Tick;
+        }
+
+        static void Shoot(int hero)
         {
             if (Busy(9f)) return;
             var match = Object.FindFirstObjectByType<MatchManager>();
@@ -36,7 +126,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 return;
             }
             Directory.CreateDirectory(Folder);
-            int hero = 0, before = match.player.ChampionIndex;
+            int before = match.player.ChampionIndex;
             float ready = 0f;
             void Tick()
             {
@@ -44,6 +134,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 if (ready == 0f) { match.player.SetChampion(hero); ready = Time.time + 1f; return; }
                 if (Time.time < ready) return;
                 File.WriteAllBytes(Folder + Champions.Get(hero).displayName + ".png", Take(match.player, hero == 5));
+                if (hero == HitMasterBuilder.LegendIndex)
+                    File.WriteAllBytes("Assets/_Project/Art/Breakwater/LeagueUI/" + Champions.Get(hero).displayName + ".png", Portrait(match.player));
                 ready = 0f;
                 if (++hero < Champions.Count) return;
                 EditorApplication.update -= Tick;
@@ -65,10 +157,28 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         static byte[] Take(Fighter fighter, bool leftHanded)
         {
+            if (fighter.ChampionIndex == HitMasterBuilder.LegendIndex)
+            {
+                // the legendary floats and has horns: the whole of him, more from the front so the orb leaves his face free
+                var parts = new System.Collections.Generic.List<Renderer>(fighter.GetComponentsInChildren<Renderer>(false));
+                parts.RemoveAll(p => p.name == "Vortex" || p.GetComponentInParent<HeroOrbit>());
+                Vector3 middle = fighter.transform.position + new Vector3(-0.16f, 1.36f, 0f);
+                return Snap(parts.ToArray(), middle + new Vector3(0.25f, 0.2f, -4.9f), middle, 22.5f, Size, 2.4f);
+            }
             // chest up, from the side of the weapon and slightly below the eyes
             float side = leftHanded ? 1f : -1f;
             Vector3 look = fighter.transform.position + new Vector3(side * 0.2f, 1.08f, 0f);
             return Snap(fighter.GetComponentsInChildren<Renderer>(false), look + new Vector3(side * 1.5f, 0.35f, -4.7f), look, 20f, Size, 2.4f);
+        }
+
+        /// <summary>Head and shoulders from the front, empty hands: the small round picture beside names and in lists.</summary>
+        static byte[] Portrait(Fighter fighter)
+        {
+            var parts = new System.Collections.Generic.List<Renderer>();
+            foreach (var part in fighter.visual.GetComponentsInChildren<Renderer>(false))
+                if (!(part is ParticleSystemRenderer) && part.name != "Vortex" && !part.GetComponentInParent<HeroOrbit>()) parts.Add(part);
+            Vector3 look = fighter.transform.position + new Vector3(0f, 1.5f, 0f);
+            return Snap(parts.ToArray(), look + new Vector3(0f, 0.15f, -6f), look, 14f, 320, 2.4f);
         }
 
         /// <summary>A picture of these renderers alone, on a transparent background. 'ink' = outline thickness.</summary>

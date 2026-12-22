@@ -261,16 +261,19 @@ namespace DawnOfPlay.HitMaster
             return drops;
         }
 
+        void PrepareOpening()
+        {
+            if (_opening != null) return;
+            _opening = Instantiate(packOpening, new Vector3(0f, 400f, 0f), Quaternion.identity);
+            _opening.preview = false;
+            _opening.startWithPack = true;
+        }
+
         IEnumerator Tear()
         {
             _tearing = true;
             yield return null; // the tap that opened it must not tear it too
-            if (_opening == null)
-            {
-                _opening = Instantiate(packOpening, new Vector3(0f, 400f, 0f), Quaternion.identity);
-                _opening.preview = false;
-                _opening.startWithPack = true;
-            }
+            PrepareOpening();
             ShowMenu(false);
             do
             {

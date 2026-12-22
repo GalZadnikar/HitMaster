@@ -17,6 +17,8 @@ namespace DawnOfPlay.HitMaster
         public string gameScene = "Breakwater";
         [Tooltip("Shown at least this long, so there is something to see on fast phones.")]
         public float minimumSeconds = 3f;
+        [Tooltip("Seconds of one hop of the giant bomb, how high it goes and how far it tips over. Small and slow: the heroes are the show.")]
+        public float hopTime = 1.3f, hopHeight = 16f, hopTilt = 1.5f;
         public CanvasGroup group;
         public string[] tips =
         {
@@ -116,13 +118,13 @@ namespace DawnOfPlay.HitMaster
             // the picture stands on the bottom edge; taller phones see more sky, tablets see it smaller and wider
             float k = Mathf.Max(Mathf.Min(1f, screen.height / Designed), screen.width / SceneWidth);
             float closer = 1f + 0.05f * Mathf.SmoothStep(0f, 1f, _shown);
-            // the bomb hops along; the ground shakes a little under it
-            float hop = Mathf.Repeat(_time / 0.62f, 1f), up = 4f * hop * (1f - hop), thud = Mathf.Exp(-hop * 9f);
+            // the bomb rolls along with gentle hops
+            float hop = Mathf.Repeat(_time / hopTime, 1f), up = 4f * hop * (1f - hop), thud = Mathf.Exp(-hop * 7f);
             _scene.localScale = Vector3.one * (k * closer);
-            _scene.anchoredPosition = new Vector2(0f, -7f * thud * k);
-            _bomb.anchoredPosition = _bombRest + Vector2.up * (46f * up);
-            _bomb.localRotation = Quaternion.Euler(0f, 0f, 3.5f * Mathf.Sin(_time * Mathf.PI / 0.62f));
-            _bomb.localScale = new Vector3(1f + 0.05f * thud, 1f - 0.06f * thud, 1f);
+            _scene.anchoredPosition = Vector2.zero;
+            _bomb.anchoredPosition = _bombRest + Vector2.up * (hopHeight * up);
+            _bomb.localRotation = Quaternion.Euler(0f, 0f, hopTilt * Mathf.Sin(_time * Mathf.PI / hopTime));
+            _bomb.localScale = new Vector3(1f + 0.018f * thud, 1f - 0.02f * thud, 1f);
             for (int i = 0; i < _clouds.Length; i++)
             {
                 if (_clouds[i] == null) continue;

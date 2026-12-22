@@ -10,8 +10,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
     {
         const string Art = "Assets/_Project/Art/Breakwater/";
         const string Folder = Art + "LeagueUI/";
-        static readonly string[] Icons = { "Cleaver", "Flame", "Return", "Split", "Bomb", "Ice" };   // one per ShotKind
-        static readonly string[] Traits = { "RAPID FIRE", "FIRE POOL", "HITS TWICE", "SPLIT SHOT", "AREA BLAST", "ICE TRAIL" };
+        static readonly string[] Icons = { "Cleaver", "Flame", "Return", "Split", "Bomb", "Ice", "Hole" };   // one per ShotKind
+        static readonly string[] Traits = { "RAPID FIRE", "FIRE POOL", "HITS TWICE", "SPLIT SHOT", "AREA BLAST", "ICE TRAIL", "BLACK HOLE" };
         static Font bold, display, regular;
         static readonly Color Ink = C("0a1430"), Gold = C("ffcf33"), Mist = C("bfd8f5");
         static Color C(string value) { ColorUtility.TryParseHtmlString("#" + value, out var c); return c; }

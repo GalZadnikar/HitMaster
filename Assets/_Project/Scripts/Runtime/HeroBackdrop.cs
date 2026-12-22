@@ -9,8 +9,26 @@ namespace DawnOfPlay.HitMaster
     {
         static readonly Color32[] Palette = {
             new(255,132,34,255), new(17,183,211,255), new(175,77,244,255),
-            new(33,201,138,255), new(254,70,119,255), new(64,106,244,255)
+            new(33,201,138,255), new(254,70,119,255), new(64,106,244,255),
+            new(255,186,38,255)
         };
+        static Material _cosmic;
+
+        /// <summary>The hero's colour, and for a legendary hero the turning galaxy instead of plain rays.</summary>
+        public void Show(int hero)
+        {
+            color = ColorOf(hero);
+            var def = Champions.Get(hero);
+            bool special = def != null && def.rarity == Rarity.Legendary;
+            if (special && _cosmic == null) _cosmic = Resources.Load<Material>("HeroDesign/CosmicCard");
+            var wanted = special ? _cosmic : null;
+            if (m_Material != wanted) material = wanted;
+        }
+
+        public static void On(Transform rays, int hero)
+        {
+            if (rays != null && rays.TryGetComponent<HeroBackdrop>(out var back)) back.Show(hero);
+        }
 
         public static Color ColorOf(int hero) => Palette[Mathf.Abs(hero) % Palette.Length];
 
@@ -53,6 +71,7 @@ namespace DawnOfPlay.HitMaster
             var rect = rectTransform.rect;
             Color dark = Color.Lerp(color,new Color(.06f,.02f,.23f),.65f);
             Color light = Color.Lerp(color,Color.white,.58f);
+            float unit = 2f / Mathf.Max(1f,Mathf.Min(rect.width,rect.height));
             mesh.AddVert(rect.center,light,Vector2.zero);
             // Split each edge into wedges, with a bright centre behind the silhouette.
             for (int side=0;side<4;side++)
@@ -66,7 +85,7 @@ namespace DawnOfPlay.HitMaster
                     {
                         Vector2 p = Vector2.Lerp(Corner(side),Corner((side+1)%4),(i+j)/8f);
                         Color tint = Color.Lerp(dark,color,Mathf.InverseLerp(rect.yMin,rect.yMax,p.y));
-                        mesh.AddVert(p,i%2==0?tint:Color.Lerp(tint,light,.22f),Vector2.zero);
+                        mesh.AddVert(p,i%2==0?tint:Color.Lerp(tint,light,.22f),(p-rect.center)*unit);
                     }
                     mesh.AddTriangle(0,start,start+1);
                 }

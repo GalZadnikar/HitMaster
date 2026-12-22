@@ -87,24 +87,25 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var ground = layout.Place("Bomb");
             var rider = Box(world, "Rider", Bottom, ground.x, ground.y - 26, 10, 10);
             Layer(rider, layout, "Bomb", ground);
-            Layer(rider, layout, "Bombo", ground).framesPerSecond = 15;
+            Layer(rider, layout, "Bombo", ground).framesPerSecond = Rate(2.6f);
             var tip = layout.Place("Fuse");
             var flare = Img(rider, "Flare", "Popup/Common_Popup_Glow", Middle, tip.x - ground.x, tip.y - ground.y + 26, 190, 190, new Color(1f, .8f, .3f, .9f));
             flare.preserveAspect = true;
             var sparks = Box(rider, "Sparks", Middle, tip.x - ground.x, tip.y - ground.y + 26, 10, 10).gameObject.AddComponent<UiSparks>();
             sparks.color = Hex("fff2a0");
-            sparks.count = 22;
-            sparks.reach = 150;
-            sparks.size = 15;
-            Dust(world, ground, 26, 300, 46);
+            sparks.count = 12;
+            sparks.reach = 110;
+            sparks.size = 13;
+            sparks.life = .75f;
+            Dust(world, ground, 9, 210, 36);
 
-            Dust(world, layout.Place("Blaze"), 10, 130, 24);
-            Layer(world, layout, "Blaze").framesPerSecond = 15;
-            Dust(world, layout.Place("Frost"), 10, 130, 24);
-            Layer(world, layout, "Frost").framesPerSecond = 14;
+            Dust(world, layout.Place("Blaze"), 4, 100, 20);
+            Layer(world, layout, "Blaze").framesPerSecond = Rate(1.4f);
+            Dust(world, layout.Place("Frost"), 4, 100, 20);
+            Layer(world, layout, "Frost").framesPerSecond = Rate(1.4f);
             Shadow(world, layout.Place("Chopper"), 520, 110);
-            Dust(world, layout.Place("Chopper"), 14, 210, 38);
-            Layer(world, layout, "Chopper").framesPerSecond = 14;
+            Dust(world, layout.Place("Chopper"), 7, 160, 30);
+            Layer(world, layout, "Chopper").framesPerSecond = Rate(1.3f);
             var shade = Plate(world, "Shade", Bottom, 0, 170, 2600, 360, new Color(.2f, .07f, .24f, 0), new Color(.2f, .07f, .24f, .85f), 0, 0, 0, 0, 0);
 
             // ---- the name of the game, and how far it is
@@ -129,6 +130,9 @@ namespace DawnOfPlay.HitMaster.EditorTools
             list.Insert(0, new EditorBuildSettingsScene(OpeningScene, true));
             EditorBuildSettings.scenes = list.ToArray();
         }
+
+        /// <summary>Pictures per second for one round (left and right foot) in this many seconds. Their real run takes 0.7 s, which was too hectic for four at once.</summary>
+        static float Rate(float round) => OpeningArt.Frames / round;
 
         const string OpeningFolder = "Assets/_Project/Art/Opening/";
 
@@ -177,7 +181,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             dust.count = count;
             dust.reach = reach;
             dust.size = size;
-            dust.life = .7f;
+            dust.life = 1.2f;
             dust.color = new Color(1f, .86f, .66f, .7f);
             dust.end = new Color(1f, .8f, .6f, 0f);
             dust.raycastTarget = false;

@@ -440,8 +440,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
         [MenuItem("HitMaster/Apply Mobile Player Settings")]
         public static void ApplyMobilePlayerSettings()
         {
-            PlayerSettings.productName = "HitMaster";
-            const string id = "com.dawnofplay.hitmaster";
+            PlayerSettings.productName = "Kazonk!";
+            const string id = "com.dawnofplay.kazonk";
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, id);
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.iOS, id);
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Standalone, id);
@@ -468,7 +468,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var safe = FullRect("SafeArea", root);
             safe.gameObject.AddComponent<SafeArea>();
 
-            var title = MakeText("Title", safe, "HIT MASTER", 150, new Color(1f, 0.85f, 0.25f));
+            var title = MakeText("Title", safe, "KAZONK!", 150, new Color(1f, 0.85f, 0.25f));
             Anchor(title.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 560f), new Vector2(1000f, 200f));
             title.GetComponent<Outline>().effectDistance = new Vector2(7f, -7f);
             var subtitle = MakeText("Subtitle", safe, "dodge  -  throw  -  win", 40, new Color(1f, 1f, 1f, 0.8f));

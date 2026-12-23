@@ -30,8 +30,15 @@ namespace DawnOfPlay.HitMaster
         public static bool IsWeb => false;
 #endif
 
-        /// <summary>Wi-Fi play (host address, finding games on the network). Not in a browser.</summary>
+        /// <summary>
+        /// Wi-Fi play (host address, finding games on the network). Not in a browser, and not on iPhone and iPad: finding rooms
+        /// needs UDP broadcast, which iOS only allows with Apple's multicast entitlement. Codes (Unity Relay) work everywhere.
+        /// </summary>
+#if UNITY_IOS && !UNITY_EDITOR
+        public static bool LanAvailable => false;
+#else
         public static bool LanAvailable => !IsWeb;
+#endif
 
         /// <summary>Puts text on the clipboard. In a browser that wants a tap first, the next tap copies it.</summary>
         public static void CopyText(string text)

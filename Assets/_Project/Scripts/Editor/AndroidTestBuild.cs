@@ -72,7 +72,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             string folder = string.IsNullOrEmpty(last) ? "Builds/Android" : Path.GetDirectoryName(last);
             string name = string.IsNullOrEmpty(last) ? "" : Path.GetFileNameWithoutExtension(last);
             var number = Regex.Match(name, @"\d+$");
-            return folder + "/" + (number.Success ? name.Substring(0, number.Index) + code : "HitMaster_" + code) + ".apk";
+            return folder + "/" + (number.Success ? name.Substring(0, number.Index) + code : "Kazonk_" + code) + ".apk";
         }
     }
 }

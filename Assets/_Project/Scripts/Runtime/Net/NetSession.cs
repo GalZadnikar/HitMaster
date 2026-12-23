@@ -330,7 +330,7 @@ namespace DawnOfPlay.HitMaster
             string code = RelayConnect.CleanCode(address);
             if (lan && !WebPlatform.LanAvailable)
             {
-                Failed?.Invoke("Wi-Fi addresses don't work in a browser.\nAsk your friend to tap GO ONLINE and send you the code.");
+                Failed?.Invoke("Wi-Fi addresses don't work here.\nAsk your friend to tap GO ONLINE and send you the code.");
                 return false;
             }
             if (!lan && !RelayConnect.LooksLikeCode(code))

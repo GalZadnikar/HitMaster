@@ -23130,7 +23130,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 1
     m_VerticalOverflow: 1
     m_LineSpacing: 1
-  m_Text: HIT MASTER
+  m_Text: KAZONK!
 --- !u!222 &1831216433
 CanvasRenderer:
   m_ObjectHideFlags: 0

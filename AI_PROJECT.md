@@ -3,11 +3,12 @@
 Read this first when working on this project through MCP.
 
 ## Project
-- Name (productName / MCP instance): HitMaster
+- Name players see (productName, logo, invite text): Kazonk! (since 23 Dec 2026, before: Hit Master)
+- Internal name (folder, MCP instance, namespace, menus, shaders): HitMaster, left as it was on purpose
 - Path: <path>
 - Unity: 6000.3.18f1, URP 17, Input System
 - Company: DawnOfPlay
-- Bundle ID: com.dawnofplay.hitmaster (set for Android, iOS, Standalone; never change after store release)
+- Bundle ID: com.dawnofplay.kazonk (since 23 Dec 2026, before: com.dawnofplay.hitmaster; set for Android, iOS, Standalone; never change after store release)
 - Platform target: Android first (portrait, IL2CPP ARM64)
 - Idea in one sentence: 1v1 skillshot duel across water (LoL "Mundo vs Mundo"), twin-stick, vs bot or vs a friend on the same Wi-Fi / hotspot.
 
@@ -28,7 +29,7 @@ MCP for Unity, Cinemachine 3, Recorder, Timeline, Input System, AI Navigation, N
 - Assets come from AssetVault - check its ASSET_CATALOG first
 
 ## Current status / next steps
-- Game: HitMaster - 1v1 skillshot duel (LoL "Mundo vs Mundo" style), portrait mobile. Player island at the bottom, enemy island at the top, water between. Namespace DawnOfPlay.HitMaster.
+- Game: Kazonk! (internal name HitMaster) - 1v1 skillshot duel (LoL "Mundo vs Mundo" style), portrait mobile. Player island at the bottom, enemy island at the top, water between. Namespace DawnOfPlay.HitMaster.
 - TWO scenes: `Scenes/Breakwater.unity` = the art-pass scene (Art/Breakwater shaders, materials, prefabs, KayKit props, StageSelector with 3 stages) and `Scenes/Main.unity` = the grey-box prototype. Both have every feature below. Build Settings list ONLY Main.unity (17 Dec) - put Breakwater there before making a phone build if the art version should ship.
 - `HitMaster > Build MVP Scene` (Editor/HitMasterBuilder.cs) rebuilds the PROTOTYPE scene from scratch and refuses to run unless Main.unity is open. Never use it on Breakwater.
 - `HitMaster > Upgrade Open Scene (champions, best of 3, result screen)` (Editor/HitMasterBuilder.Champions.cs) is additive and safe to re-run on either scene: it creates the champion roster + projectile prefabs (Prefabs/Champions), the ammo bar, respawn picker, result screen, champion screen and menu button, and wires them up. Change the roster numbers/looks there (or on Managers/Champions in the scene).

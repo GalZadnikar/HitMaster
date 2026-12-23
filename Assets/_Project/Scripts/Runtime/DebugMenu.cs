@@ -56,7 +56,7 @@ namespace DawnOfPlay.HitMaster
 
         /// <summary>Built with HitMaster > Build Android Test APK: always has the button.</summary>
 #if HITMASTER_TEST
-        const string Kind = ", HitMaster test build";
+        const string Kind = ", test build";
         static bool TestBuild => true;
 #else
         const string Kind = "";

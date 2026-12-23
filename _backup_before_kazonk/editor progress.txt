@@ -1,0 +1,12 @@
+hm.profile	s	{"name":"GAL","coins":663,"gems":43,"xp":680,"packs":1,"packProgress":0,"focusHero":2,"chests":[0,0,0,0],"heroLevel":[1,1,5,1,1,1,1],"heroCards":[10,5,36,8,7,0,7],"day":"2026-12-23","week":"2026-12-21","bundlesBought":0,"dayWins":1,"giftTaken":false,"dayFinishes":0,"dayHits":0,"weekFinishes":4,"dayFinishPaid":false,"dayHitsPaid":false,"weekPaid":false,"daily":{"quests":[0,1,7,2,4],"counts":[1,1,10,220,2,0,1,0,0,0,0],"taken":0,"hero":-1,"bonusTaken":false},"weekly":{"quests":[0,2,3,6],"counts":[12,6,65,1694,15,2,2,2,3,7,0],"taken":0,"hero":-1,"bonusTaken":false},"passXp":680,"passClaimed":0,"passFree":63,"passPaid":0,"passSkins":0,"roadTaken":15,"premium":false,"flag":"si","avatar":-1,"matches":8,"wins":6,"bestStreak":3,"dealTaken":false,"starterOwned":false,"version":1,"heroOwned":[true,true,true,true,true,true,false],"heroPicks":[0,0,9,0,0,0,0],"heroBoxSet":[0,0,82,0,0,0,0],"heroBoxSeen":[0,0,5,0,0,0,0],"skins":["chopper_cool","chopper_granny","chopper_ink","chopper_boss","blaze_magma","boomer_punk","boomer_banana","prism_glitch","bombo_santa","frost_snowman"],"worn":[],"tutorialDone":true,"trapTip":false}
+hm.lastHost	s	127.0.0.1
+hm.champion	i	2
+hm.trophies	i	211
+hm.trophiesBest	i	218
+hm.streak	i	0
+hm.losses	i	1
+hm.fingerAim	i	0
+hm.hostOnline	i	1
+hm.introTurn	i	1
+hm.menuTeams	i	0
+hm.haptics	i	1

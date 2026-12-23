@@ -180,7 +180,7 @@ namespace DawnOfPlay.HitMaster
         void Share()
         {
             if (!CodeReady) return;
-            ShareSheet.Send("Invite a friend", "Play HitMaster with me! Open the game, tap INVITE and type this code: " + Net.JoinCode);
+            ShareSheet.Send("Invite a friend", "Play Kazonk! with me. Open the game, tap INVITE and type this code: " + Net.JoinCode);
         }
 
         void OnApplicationPause(bool paused)

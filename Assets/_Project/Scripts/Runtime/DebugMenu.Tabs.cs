@@ -277,6 +277,10 @@ namespace DawnOfPlay.HitMaster
                 var stages = new List<Knob> { Choice("RANDOM", () => arena.caption.text == "RANDOM", () => arena.Select(-1)) };
                 for (int i = 0; i < arena.stages.Length; i++) { int stage = i; stages.Add(Choice(arena.stages[i].title.ToUpperInvariant(), () => arena.caption.text == arena.stages[stage].title, () => arena.Select(stage))); }
                 Rows(3, stages);
+                Head("EVENT TIMER");
+                Note(() => GameEvent.Name + (GameEvent.Open ? " is open, ends in " : " is closed, opens in ") + GameEvent.Clock);
+                Row(Event("REAL TIME", GameEvent.Test.Calendar), Event("OPEN", GameEvent.Test.Open), Event("1 MINUTE LEFT", GameEvent.Test.LastMinute), Event("CLOSED", GameEvent.Test.Closed));
+                Row(B("SHOW IT AS NEW AGAIN", () => { GameEvent.Unsee(); Said("The NEW tag and the tips are back"); }));
                 return;
             }
 
@@ -313,6 +317,8 @@ namespace DawnOfPlay.HitMaster
             foreach (int percent in new[] { 5, 25, 50, 75, 95 }) { float skill = percent * 0.01f; skills.Add(Choice(percent + "%", () => Mathf.Abs(bot.Skill - skill) < 0.01f, () => bot.Become(skill, bot.Character))); }
             Rows(5, skills);
         }
+
+        Knob Event(string text, GameEvent.Test what) => Choice(text, () => GameEvent.Pretend == what, () => { GameEvent.SetPretend(what); menu.ShowTab(2); });
 
         Knob Speed(string text, float speed) => Choice(text, () => Mathf.Approximately(_speed, speed), () => _speed = speed);
 

@@ -38,6 +38,76 @@ namespace DawnOfPlay.HitMaster
         public float waterSurfaceY = -0.12f;
         public float gridCellSize = 2f;
 
+        // ---- warp gates (the event arena, see WarpCourt): the arena is a loop. A shot that flies into the gate behind its
+        // thrower comes out of the gate behind the opponent and flies on in the same direction, like in a snake game.
+
+        /// <summary>Distance of the two gates from the middle. 0 = this arena has none. Set by the StageSelector.</summary>
+        public float Gate { get; set; }
+        /// <summary>Half the width of a gate.</summary>
+        public float GateHalf { get; set; }
+        public bool Warps => Gate > 0f;
+        /// <summary>Seconds between going in and coming out. About as long as the way across would have taken, and time to see it coming.</summary>
+        public const float WarpTime = 0.5f;
+        /// <summary>A shot that came out of a gate flies this far past the middle, so it ends over the gap.</summary>
+        const float PastMiddle = 0.6f;
+
+        float Along(Team team, Vector3 p) => Vector3.Dot(p - transform.position, Forward(team));
+
+        /// <summary>From the gate behind this team to the same spot on the other gate.</summary>
+        public Vector3 Skip(Team thrower) => Forward(thrower) * (2f * Gate);
+
+        /// <summary>Where a place on the other side seems to be for a thrower who looks backwards, through his own gate.</summary>
+        public Vector3 Image(Team thrower, Vector3 p) => p - Skip(thrower);
+
+        /// <summary>The straight way from one point to the other leads into the thrower's own gate. 'at' = where.</summary>
+        public bool IntoOwnGate(Team thrower, Vector3 from, Vector3 to, out Vector3 at)
+        {
+            at = from;
+            if (!Warps) return false;
+            float a = Along(thrower, from) + Gate, b = Along(thrower, to) + Gate;
+            if (a < 0f || b >= 0f) return false;
+            at = Vector3.Lerp(from, to, a / (a - b));
+            return Mathf.Abs(at.x - transform.position.x) <= GateHalf;
+        }
+
+        /// <summary>Behind the opponent's gate: it only lets shots out, so whatever missed ends there.</summary>
+        public bool PastFarGate(Team thrower, Vector3 p) => Warps && Along(thrower, p) > Gate;
+
+        /// <summary>How far it is in this direction to the gate behind the opponent.</summary>
+        public float ToFarGate(Team thrower, Vector3 from, Vector3 direction)
+        {
+            float speed = Vector3.Dot(direction, Forward(thrower));
+            return speed < 0.01f ? float.MaxValue : Mathf.Max(0f, (Gate - Along(thrower, from)) / speed);
+        }
+
+        /// <summary>How far a shot flies on once it is out of the gate.</summary>
+        public float WayAfterGate(Vector3 direction) => (Gate + PastMiddle) / Mathf.Max(0.3f, Mathf.Abs(direction.normalized.z));
+
+        /// <summary>
+        /// Where a lobbed shot comes down. Aimed further back than the own gate it goes through and lands on the other side.
+        /// 'through' = it does.
+        /// </summary>
+        public Vector3 LobLanding(Team thrower, Vector3 from, Vector3 target, out bool through)
+        {
+            through = false;
+            if (!Warps) return target;
+            float a = Along(thrower, from) + Gate, b = Along(thrower, target) + Gate;
+            if (b >= 0f)
+            {
+                float over = Along(thrower, target) - (Gate - 0.6f);
+                return over > 0f ? target - Forward(thrower) * over : target;
+            }
+            through = true;
+            // the gate is not as wide as the arena: bend the way into it
+            float share = Mathf.Max(0.05f, a / (a - b)), middle = transform.position.x;
+            float x = Mathf.Clamp(Mathf.Lerp(from.x, target.x, share), middle - GateHalf + 0.3f, middle + GateHalf - 0.3f);
+            target.x = from.x + (x - from.x) / share;
+            target += Skip(thrower);
+            // never further than the shore over there
+            float shore = Along(thrower, target) - waterGap * 0.5f - 0.4f;
+            return shore < 0f ? target - Forward(thrower) * shore : target;
+        }
+
         static readonly int BaseMapSt = Shader.PropertyToID("_BaseMap_ST");
         MaterialPropertyBlock _mpb;
         Vector4 _applied = new Vector4(float.NaN, 0f, 0f, 0f);

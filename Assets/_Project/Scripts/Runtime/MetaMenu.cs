@@ -69,7 +69,6 @@ namespace DawnOfPlay.HitMaster
         float _pitch;
         HeroTouch _homeTouch, _pageTouch;
         readonly List<int> _friends = new List<int>();
-        bool _teams;
         bool _dimWas = true;
         Action _popupOk;
         float _toastUntil, _partyCheck;
@@ -109,7 +108,7 @@ namespace DawnOfPlay.HitMaster
 
         void Awake()
         {
-            _teams = PlayerPrefs.GetInt(TeamsKey, 0) == 1;
+            _mode = Mathf.Clamp(PlayerPrefs.GetInt(TeamsKey, 0), Duel, Special);
             BuildRoster();
             Click("Top/Profile", OpenPlayer);
             Click("Top/Back", GoBack);
@@ -123,7 +122,7 @@ namespace DawnOfPlay.HitMaster
             Click("Home/Pack", OpenPack);
             Click("Home/HeroLevel", () => ViewHero(Selected));
             Click("Home/Daily", () => Toast(PlayerProfile.DayWins >= PlayerProfile.DailyWinSteps ? "All daily wins done. New ones tomorrow!" : "Win duels to collect them. New in " + PlayerProfile.UntilTomorrow.Hours + "h " + PlayerProfile.UntilTomorrow.Minutes + "m"));
-            Click("Home/Mode", () => { if (Guest) Toast("The host picks the mode"); else Show("Modes", true); });
+            Click("Home/Mode", () => { if (Guest) Toast("The host picks the mode"); else OpenModes(); });
             Click("Home/Invite", () => { if (invite) invite.Open(); });
             Click("Home/Play", Play);
             _homeTouch = Touch("Home/Touch", () => ShowTab(Heroes));
@@ -155,12 +154,7 @@ namespace DawnOfPlay.HitMaster
             Click("Pass/Premium", BuyPremium);
             Click("Pass/Heads/Premium", BuyPremium);
             BuildPass();
-            Click("Modes/Dim", () => Show("Modes", false));
-            Click("Modes/Panel/M0", () => SetMode(false));
-            Click("Modes/Panel/M1", () => SetMode(true));
-            Click("Modes/Panel/Close", () => Show("Modes", false));
-            Click("Modes/Panel/Arena/Previous", () => Arenas(-1));
-            Click("Modes/Panel/Arena/Next", () => Arenas(1));
+            WireModes();
             Click("Popup/Dim", () => { _popupOk = null; ClosePopup(); }); // tapping outside only closes
             Click("Popup/Panel/Ok", ClosePopup);
         }
@@ -226,7 +220,7 @@ namespace DawnOfPlay.HitMaster
             PlayerProfile.Changed += Refresh;
             PlayerRank.Changed += Refresh;
             if (Net != null) Net.LobbyChanged += PartyChanged;
-            Show("Modes", false);
+            CloseModes();
             Show("Boost", false);
             Show("Box", false);
             StopLevelUp();
@@ -369,8 +363,9 @@ namespace DawnOfPlay.HitMaster
             Txt("Home/Invite/Label", together ? "PARTY " + _partySize + "/" + NetSession.MaxTeamPlayers : open ? "ROOM OPEN" : "INVITE");
             var label = T("Home/Invite/Label");
             if (label) label.GetComponent<TMP_Text>().fontSize = together || open ? 40 : 52;
-            bool crew = together ? Net.PartyCrew || _partySize > 2 : _teams;
-            Txt("Home/Mode/Name", crew ? "CREW BATTLE" : "QUICK DUEL");
+            bool crew = Playing == Crew, special = Playing == Special;
+            PaintEvent(special, together);
+            Txt("Home/Mode/Name", special ? GameEvent.Name : crew ? "CREW BATTLE" : "QUICK DUEL");
             Txt("Home/Mode/Note", (crew ? "2v2" : "1v1") + "  \u00b7  " + ArenaName + (ArenaName == "RANDOM" ? " ARENA" : ""));
             // the friends in the back row have their names where the side buttons are otherwise
             foreach (string tile in SideTiles)
@@ -388,7 +383,7 @@ namespace DawnOfPlay.HitMaster
                 Txt("Modes/Panel/M" + i + "/Reward", "+" + PlayerRank.WinTrophies(i == 1));
             }
             Show("Home/Mode/Change", !guest);
-            Show("Modes/Panel/M0/On", !crew);
+            Show("Modes/Panel/M0/On", !crew && !special);
             Show("Modes/Panel/M1/On", crew);
             Txt("Modes/Panel/M0/Note", together ? "1v1 against your friend" : "1v1  \u00b7  first to 2 K.O.s");
             Txt("Modes/Panel/M1/Note", !together ? "2v2 with a bot, 2 respawns per team" : _partySize == 2 ? "You two against 2 bots" : "2v2, teams are mixed");
@@ -470,7 +465,7 @@ namespace DawnOfPlay.HitMaster
             else if (Open("Invite")) invite.Close();
             else if (Open("Flags")) Show("Flags", false);
             else if (Open("Player")) Show("Player", false);
-            else if (Open("Modes")) Show("Modes", false);
+            else if (Open("Modes")) CloseModes();
             else if (Open("Boost")) CloseBoost();
             else if (Open("Box")) CloseBox();
             else if (SkinsOpen) CloseSkins(true);
@@ -527,6 +522,7 @@ namespace DawnOfPlay.HitMaster
         {
             var s = Stages;
             if (s == null) return;
+            if (s.EventOn) { Toast(GameEvent.Name + " has its own arena"); return; }
             (step < 0 ? s.previous : s.next).onClick.Invoke();
             Refresh();
         }
@@ -556,19 +552,16 @@ namespace DawnOfPlay.HitMaster
                 return lobby.match.InMatch;
             }
             if (Net != null) Net.Leave(); // an open room nobody joined
-            lobby.SetTeams(_teams);
+            if (_mode == Special && !GameEvent.Open)
+            {
+                // the clock ran out while the menu was open
+                Refresh();
+                Toast(GameEvent.Name + " is over");
+                return false;
+            }
+            lobby.SetTeams(Playing == Crew);
             lobby.PlayBot();
             return true;
-        }
-
-        void SetMode(bool teams)
-        {
-            if (InParty && !teams && _partySize > 2) { Toast("With 3 or more it's always 2v2"); return; }
-            _teams = teams;
-            PlayerPrefs.SetInt(TeamsKey, teams ? 1 : 0);
-            if (Net != null) Net.SetPartyMode(teams);
-            Show("Modes", false);
-            Refresh();
         }
 
         void Upgrade()

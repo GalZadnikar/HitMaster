@@ -214,6 +214,8 @@ namespace DawnOfPlay.HitMaster
         public bool InParty => InLobby && LobbyCount >= 2;
         /// <summary>What the host wants to play: 2v2 (always with three or more), or a duel against each other.</summary>
         public bool PartyCrew { get; private set; }
+        /// <summary>The host wants the event's duel (two players only; the StageSelector knows its arena).</summary>
+        public bool PartyEvent { get; private set; }
         /// <summary>The running match was started by a party, which stays together afterwards.</summary>
         public bool FromParty => _fromParty && InMatch;
 
@@ -226,9 +228,10 @@ namespace DawnOfPlay.HitMaster
         }
 
         /// <summary>Host: duel or crew battle, shown to everyone in the party.</summary>
-        public void SetPartyMode(bool crew)
+        public void SetPartyMode(bool crew, bool special = false)
         {
             PartyCrew = crew;
+            PartyEvent = special && !crew;
             if (IsHost && InLobby) BroadcastLobby();
         }
 
@@ -873,6 +876,7 @@ namespace DawnOfPlay.HitMaster
                 }
                 w.WriteValueSafe((byte)place);
                 w.WriteValueSafe(PartyCrew || _party.Count > 2);
+                w.WriteValueSafe(PartyEvent && _party.Count == 2); // at the end: older builds don't read it
                 SendTo(w, p.id);
             }
             LobbyChanged?.Invoke();
@@ -1017,7 +1021,7 @@ namespace DawnOfPlay.HitMaster
                 if (!_seats[i].bot && _seats[i].owner == _nm.LocalClientId) _mySeat = i;
 
             var stages = Arena.Instance != null ? Arena.Instance.GetComponent<StageSelector>() : null;
-            byte stage = (byte)(stages != null ? stages.BeginMatch() : 0);
+            byte stage = (byte)(stages != null ? stages.BeginMatch(Teams) : 0);
             // everyone sees the host's version of the loading screen: they don't all take the same time
             byte version = (byte)(match.intro != null ? match.intro.Decide() : 'A');
             for (int i = 0; i < _seats.Length; i++)
@@ -1513,6 +1517,8 @@ namespace DawnOfPlay.HitMaster
                     }
                     r.ReadValueSafe(out byte place);
                     r.ReadValueSafe(out bool crew);
+                    bool special = false;
+                    if (r.Position < r.Length) r.ReadValueSafe(out special);
                     if (place < _party.Count)
                     {
                         var me = _party[place];
@@ -1521,6 +1527,7 @@ namespace DawnOfPlay.HitMaster
                     }
                     if (IsHost || InMatch) return;
                     PartyCrew = crew;
+                    PartyEvent = special;
                     Teams = true;
                     _fromParty = true;
                     LobbyChanged?.Invoke();

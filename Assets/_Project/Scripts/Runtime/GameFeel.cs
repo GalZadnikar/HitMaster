@@ -41,7 +41,7 @@ namespace DawnOfPlay.HitMaster
         public Material dropShadow, dropRing;
 
         [Header("Map hazards and heal box")]
-        [Tooltip("Dust and chunks when a stone or pineapple lands, and pieces when it breaks (tinted).")]
+        [Tooltip("Dust and chunks when a stone lands, and pieces when it breaks (tinted).")]
         public GameObject blockerLandVfx, blockerBreakVfx;
         [Tooltip("The moment roots, ice or lava become dangerous, one per kind in the order of HazardKind (empty = none).")]
         public GameObject[] hazardVfx = new GameObject[0];
@@ -179,8 +179,21 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
+        /// <summary>Warp gates: a shot goes in or comes out.</summary>
+        public void PlayWarp(Vector3 position, Vector3 direction, Color color, bool local)
+        {
+            Spawn(throwVfx, position, Quaternion.LookRotation(direction), color);
+            if (local) Haptics.Play(HapticKind.Light);
+        }
+
         public void PlayMiss(Vector3 position, bool overWater)
         {
+            if (overWater && Arena.Instance != null && Arena.Instance.Warps)
+            {
+                // nothing but space there: it burns out instead of splashing
+                Spawn(throwVfx, position, Quaternion.identity, new Color(0.72f, 0.5f, 1f));
+                return;
+            }
             if (overWater && Arena.Instance != null) position.y = Arena.Instance.waterSurfaceY + 0.03f;
             else position.y = 0.05f;
             Spawn(overWater ? splashVfx : missVfx, position, Quaternion.identity, Color.white);
@@ -237,7 +250,7 @@ namespace DawnOfPlay.HitMaster
 
         void Burst(BonusBox box) => Spawn(box.Blocker && blockerBreakVfx != null ? blockerBreakVfx : burstVfx, box.transform.position + Vector3.up * 0.1f, Quaternion.identity, box.Tint);
 
-        /// <summary>A stone or pineapple hits the beach: heavier than a box.</summary>
+        /// <summary>A stone hits the beach: heavier than a box.</summary>
         public void PlayBlockerLanding(Vector3 position)
         {
             position.y = 0.05f;

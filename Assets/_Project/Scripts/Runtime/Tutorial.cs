@@ -38,7 +38,7 @@ namespace DawnOfPlay.HitMaster
         public float throwGap = 0.7f;
         [Tooltip("How long the opponent shows where he aims in the dodge step.")]
         public float slowWindup = 0.42f;
-        [Tooltip("Health of the box: one or two hits.")]
+        [Tooltip("Health of the box at most. It never has more than one throw takes off: every hero breaks it with one hit.")]
         public float boxHealth = 20f;
         [Tooltip("Health the opponent begins with, and what practice leaves him for the last fight (two hits).")]
         public float opponentStart = 66f, opponentHealth = 44f;
@@ -606,7 +606,8 @@ namespace DawnOfPlay.HitMaster
                 best = p;
             }
             if (score == float.MaxValue) return null;
-            var box = _match.director.CreateBox(Team.Player, best, type, 9001, 35f, boxHealth);
+            float health = Mathf.Min(boxHealth, _me.damage * 0.9f); // one hit, also for Boomer (19)
+            var box = _match.director.CreateBox(Team.Player, best, type, 9001, 35f, health);
             if (box != null) box.lifetime = 600f;
             return box;
         }

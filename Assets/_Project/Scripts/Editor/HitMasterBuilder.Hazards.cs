@@ -5,8 +5,8 @@ using UnityEngine.Rendering;
 
 namespace DawnOfPlay.HitMaster.EditorTools
 {
-    // What every arena does to the players (HazardKind): roots in the forest, ice in the snow, lava at the volcano, stones and
-    // pineapples on the beach. Meshes in the painted low-poly style of the arenas, prefabs, effects, and the list on the
+    // What every arena does to the players (HazardKind): roots in the forest, ice in the snow, lava at the volcano, stones
+    // on the beach. Meshes in the painted low-poly style of the arenas, prefabs, effects, and the list on the
     // ArenaDirector. Safe to run again: numbers changed in the Inspector stay (radius, damage, times, health, wave sizes).
     public static partial class HitMasterBuilder
     {
@@ -151,12 +151,9 @@ namespace DawnOfPlay.HitMaster.EditorTools
             box.visual = visual;
             var mat = HazardMaterial("Prop Blockers", "HitMaster/Hazard Prop");
             var boulder = HazardPart(visual, "Boulder", HazardMesh("Boulder", Boulder()), mat, true).gameObject;
-            var pine = HazardPart(visual, "Pineapple", HazardMesh("Pineapple", Pineapple()), mat, true).gameObject;
-            pine.transform.localRotation = Quaternion.Euler(5, 0, -9);
-            box.looks = new[] { boulder, pine };
-            box.lookColors = new[] { C(120, 136, 176), C(255, 186, 56) };
+            box.looks = new[] { boulder };
+            box.lookColors = new[] { C(120, 136, 176) };
             box.body = boulder.GetComponent<Renderer>();
-            pine.SetActive(false);
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
             Object.DestroyImmediate(root);
             return prefab.GetComponent<BonusBox>();
@@ -364,54 +361,6 @@ namespace DawnOfPlay.HitMaster.EditorTools
             }
             m.Tuft(new Vector3(.62f, .05f, .42f), .42f, 7, C(40, 140, 96), C(120, 214, 110));
             m.Tuft(new Vector3(-.72f, .05f, -.36f), .36f, 6, C(40, 140, 96), C(120, 214, 110));
-            return m.MakeProp();
-        }
-
-        static Mesh Pineapple()
-        {
-            var m = new ForestStage.Sculpt(3);
-            m.Piece(0, Vector3.zero, 1.9f);
-            var heart = new Vector3(0, .68f, 0);
-            const int around = 11, rows = 8;
-            Vector3 P(float row, float x, float puff = 0)
-            {
-                float up = Mathf.Lerp(-1.32f, 1.30f, row / rows), a = x * Mathf.PI * 2 / around;
-                var way = new Vector3(Mathf.Sin(a) * Mathf.Cos(up), Mathf.Sin(up), Mathf.Cos(a) * Mathf.Cos(up));
-                return heart + Vector3.Scale(way, new Vector3(.60f, .74f, .60f)) + way * puff;
-            }
-            for (int row = 1; row < rows; row++)
-                for (int i = 0; i < around; i++)
-                {
-                    float x = i + (row % 2) * .5f, k = row / (float)rows;
-                    Vector3 left = P(row, x), right = P(row, x + 1), top = P(row + 1, x + .5f), bottom = P(row - 1, x + .5f), eye = P(row, x + .5f, .075f);
-                    Color rim = Color.Lerp(C(196, 98, 34), C(222, 142, 42), k), bright = Color.Lerp(C(255, 176, 50), C(255, 214, 84), k);
-                    m.Tri(left, top, eye, rim, rim, bright, heart);
-                    m.Tri(top, right, eye, rim, rim, bright, heart);
-                    m.Tri(right, bottom, eye, rim * .92f, rim * .92f, bright, heart);
-                    m.Tri(bottom, left, eye, rim * .92f, rim * .92f, bright, heart);
-                }
-            // the crown: three rings of stiff leaves
-            var crown = heart + Vector3.up * .68f;
-            float[] tall = { .50f, .62f, .66f }, lean = { 1.05f, .62f, .22f };
-            int[] many = { 8, 7, 4 };
-            for (int ring = 0; ring < 3; ring++)
-                for (int i = 0; i < many[ring]; i++)
-                {
-                    float a = i * Mathf.PI * 2 / many[ring] + ring * .5f, l = tall[ring] * m.Range(.9f, 1.1f);
-                    var o = Around(a);
-                    var side = new Vector3(o.z, 0, -o.x) * .105f;
-                    var foot = crown + o * (.16f - ring * .05f);
-                    var half = foot + (Vector3.up * Mathf.Cos(lean[ring] * .55f) + o * Mathf.Sin(lean[ring] * .55f)) * l * .52f;
-                    var tip = half + (Vector3.up * Mathf.Cos(lean[ring] * 1.25f) + o * Mathf.Sin(lean[ring] * 1.25f)) * l * .55f;
-                    var rib = o * -.035f + Vector3.up * .02f;
-                    Color low = C(30, 116, 70), high = Color.Lerp(C(112, 196, 82), C(176, 228, 100), ring * .5f);
-                    var below = foot + o * .4f - Vector3.up * .6f;
-                    m.Tri(foot - side, foot + rib, half + rib, low, low, high, below); m.Tri(foot - side, half + rib, half - side * 1.15f, low, high, high * .86f, below);
-                    m.Tri(foot + side, foot + rib, half + rib, low, low, high, below); m.Tri(foot + side, half + rib, half + side * 1.15f, low, high, high * .8f, below);
-                    m.Tri(half - side * 1.15f, half + rib, tip, high * .86f, high, high, below);
-                    m.Tri(half + side * 1.15f, half + rib, tip, high * .8f, high, high, below);
-                }
-            m.Blob(new Vector3(0, -.02f, 0), new Vector3(.86f, .13f, .80f), .14f, C(255, 226, 162), C(222, 176, 108), -.05f);
             return m.MakeProp();
         }
 

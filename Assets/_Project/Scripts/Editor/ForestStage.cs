@@ -468,6 +468,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             float _order, _tall;
             /// <summary>Written into the colours' alpha: below 1 a part glows in the Hazard Prop shader.</summary>
             public float Alpha = 1f;
+            /// <summary>What follows shines by itself: no light and shade painted on.</summary>
+            public bool Bright;
 
             /// <summary>What follows is one piece of a hazard: 'order' 0..1 = when it comes out of the ground, 'foot' = where it stands.</summary>
             public void Piece(float order, Vector3 foot, float tall) { _order = order; _foot = foot; _tall = tall; }
@@ -518,7 +520,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 if (inside == Vector3.zero ? n.y < 0 : Vector3.Dot(n, (a + b + c) / 3 - inside) < 0) n = -n;
                 float lit = Mathf.Clamp01(.42f + .66f * Vector3.Dot(n, Sun));
                 // shade goes blue-green instead of grey
-                var light = Color.Lerp(new Color(.46f, .56f, .74f), new Color(1.10f, 1.07f, .98f), lit);
+                var light = Bright ? Color.white : Color.Lerp(new Color(.46f, .56f, .74f), new Color(1.10f, 1.07f, .98f), lit);
                 // wound so that the face looks out: the ink line only draws what looks away
                 if (Vector3.Dot(Vector3.Cross(b - a, c - a), n) < 0) { (b, c) = (c, b); (cb, cc) = (cc, cb); }
                 _points.Add(a); _points.Add(b); _points.Add(c);

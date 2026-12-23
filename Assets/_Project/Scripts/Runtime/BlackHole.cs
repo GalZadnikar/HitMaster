@@ -109,7 +109,7 @@ namespace DawnOfPlay.HitMaster
             {
                 if (i >= Projectile.Active.Count) continue;
                 var p = Projectile.Active[i];
-                if (p.Owner == null || p.Owner.team == Owner.team || Flat(p.transform.position).magnitude > Reach) continue;
+                if (p.Owner == null || p.InGate || p.Owner.team == Owner.team || Flat(p.transform.position).magnitude > Reach) continue;
                 _swallowed++;
                 if (GameFeel.Instance != null) GameFeel.Instance.PlaySwallow(p.transform.position, Owner.team);
                 p.Despawn();

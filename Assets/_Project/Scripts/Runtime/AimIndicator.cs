@@ -33,6 +33,12 @@ namespace DawnOfPlay.HitMaster
         float _scroll;
         MeshRenderer[] _hopRings = new MeshRenderer[0];
 
+        // warp gates: the line goes into the gate behind the thrower and on from the one behind the opponent
+        /// <summary>Whose aim this is. It decides which gate a shot goes into.</summary>
+        [System.NonSerialized] public Team owner;
+        MeshRenderer _beyond;
+        bool _through, _lobbed;
+
         void OnEnable()
         {
             _mpb = new MaterialPropertyBlock();
@@ -58,6 +64,7 @@ namespace DawnOfPlay.HitMaster
             _flashTimer = 0f;
             if (targetRing != null) targetRing.enabled = false;
             HideHops(0);
+            _lobbed = false;
             Place(origin, direction, length, ColorFor(ready, locked));
         }
 
@@ -68,11 +75,13 @@ namespace DawnOfPlay.HitMaster
         {
             _flashTimer = 0f;
             Color color = ColorFor(ready, locked);
+            _lobbed = true;
             Place(origin, direction, distance, color);
             if (targetRing == null) return;
             direction.y = 0f;
             direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector3.forward;
             Vector3 centre = origin + direction * distance;
+            if (_through) centre += Arena.Instance.Skip(owner);
             centre.y = groundY + 0.01f;
             PlaceRing(targetRing, centre, blastRadius, color);
 
@@ -122,13 +131,22 @@ namespace DawnOfPlay.HitMaster
             if (targetRing != null) targetRing.enabled = false;
             HideHops(0);
             if (_flashTimer > 0f) return; // a flash finishes on its own
+            HideStrip();
+        }
+
+        void HideStrip()
+        {
+            _through = false;
             if (strip != null) strip.enabled = false;
+            if (_beyond != null) _beyond.enabled = false;
         }
 
         /// <summary>Show briefly (auto-aim shot, enemy telegraph), following a transform.</summary>
         public void Flash(Transform follow, Vector3 direction, float length, float duration)
         {
             _follow = follow;
+            if (follow != null && follow.TryGetComponent<Fighter>(out var who)) owner = who.team;
+            _lobbed = false;
             _flashDir = direction;
             _flashLength = length;
             _flashDuration = _flashTimer = Mathf.Max(0.01f, duration);
@@ -143,7 +161,7 @@ namespace DawnOfPlay.HitMaster
             if (_flashTimer <= 0f || _follow == null)
             {
                 _flashTimer = 0f;
-                if (strip != null) strip.enabled = false;
+                HideStrip();
                 return;
             }
             // grows out from the fighter, then holds
@@ -156,18 +174,48 @@ namespace DawnOfPlay.HitMaster
             if (strip == null) return;
             direction.y = 0f;
             if (direction.sqrMagnitude < 0.0001f) return;
+            direction.Normalize();
 
             origin.y = groundY;
-            var t = strip.transform;
-            t.SetPositionAndRotation(origin, Quaternion.LookRotation(direction.normalized, Vector3.up));
+            var arena = Arena.Instance;
+            _through = false;
+            if (arena != null && arena.Warps)
+            {
+                _through = arena.IntoOwnGate(owner, origin, origin + direction * length, out Vector3 gate);
+                if (_through)
+                {
+                    float first = Vector3.Distance(origin, gate), rest = _lobbed ? length - first : arena.WayAfterGate(direction);
+                    if (_beyond == null)
+                    {
+                        _beyond = Instantiate(strip, strip.transform.parent);
+                        _beyond.name = strip.name + "_Beyond";
+                        // the strip is this very object: its copy must not be a second indicator
+                        if (_beyond.TryGetComponent<AimIndicator>(out var twin)) Destroy(twin);
+                    }
+                    if (rest > 0.05f) Lay(_beyond, gate + arena.Skip(owner), direction, rest, color, first);
+                    else _beyond.enabled = false;
+                    length = first;
+                    if (WarpCourt.Instance != null) WarpCourt.Instance.Aim(owner, gate, color);
+                }
+                else length = Mathf.Min(length, arena.ToFarGate(owner, origin, direction));
+            }
+            if (!_through && _beyond != null) _beyond.enabled = false;
+            Lay(strip, origin, direction, length, color, 0f);
+        }
+
+        /// <summary>'from' = how much of the line is already behind it, so the pattern runs on without a jump.</summary>
+        void Lay(MeshRenderer line, Vector3 origin, Vector3 direction, float length, Color color, float from)
+        {
+            var t = line.transform;
+            t.SetPositionAndRotation(origin, Quaternion.LookRotation(direction, Vector3.up));
             float w = width * (_flashTimer > 0f ? 1f : _widthScale);
             t.localScale = new Vector3(w, 1f, length);
 
-            strip.GetPropertyBlock(_mpb);
+            line.GetPropertyBlock(_mpb);
             _mpb.SetColor(BaseColorId, color);
-            _mpb.SetVector(BaseMapStId, new Vector4(1f, length / (w * 2f), 0f, -_scroll));
-            strip.SetPropertyBlock(_mpb);
-            strip.enabled = true;
+            _mpb.SetVector(BaseMapStId, new Vector4(1f, length / (w * 2f), 0f, from / (w * 2f) - _scroll));
+            line.SetPropertyBlock(_mpb);
+            line.enabled = true;
         }
     }
 }

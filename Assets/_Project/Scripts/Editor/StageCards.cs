@@ -14,7 +14,17 @@ namespace DawnOfPlay.HitMaster.EditorTools
         const string Folder = "Assets/_Project/Art/Breakwater/StageCards/";
 
         [MenuItem("HitMaster/Art/Photograph stages for the loading screen (Play mode)")]
-        public static void Shoot()
+        public static void Shoot() => Shoot(-1);
+
+        [MenuItem("HitMaster/Art/Photograph the event arena only (Play mode)")]
+        public static void ShootEvent()
+        {
+            var stages = Object.FindFirstObjectByType<StageSelector>();
+            if (stages != null) Shoot(System.Array.FindIndex(stages.stages, s => s.eventOnly));
+        }
+
+        /// <summary>'only' below zero = all of them.</summary>
+        static void Shoot(int only)
         {
             var match = Object.FindFirstObjectByType<MatchManager>();
             var stages = Object.FindFirstObjectByType<StageSelector>();
@@ -31,6 +41,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             int current = stages.Current;
             for (int i = 0; i < stages.stages.Length; i++)
             {
+                if (only >= 0 && i != only) continue;
                 stages.Apply(i);
                 File.WriteAllBytes(Folder + stages.stages[i].title + ".png", Take());
             }
@@ -41,6 +52,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             AssetDatabase.Refresh();
             foreach (string file in Directory.GetFiles(Folder, "*.png"))
             {
+                if (only >= 0 && Path.GetFileNameWithoutExtension(file) != stages.stages[only].title) continue;
                 var importer = (TextureImporter)AssetImporter.GetAtPath(file);
                 importer.textureType = TextureImporterType.Sprite;
                 importer.spriteImportMode = SpriteImportMode.Single;

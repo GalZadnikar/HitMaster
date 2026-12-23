@@ -122,6 +122,13 @@ namespace DawnOfPlay.HitMaster
         bool _iceTrail, _catch;
         BoostMods _mods = BoostMods.None;
         bool _done, _returning, _waitingForEnd;
+        /// <summary>Warp gates: it went through one (a shot does that once), and the seconds until it comes out.</summary>
+        bool _warped;
+        float _warpLeft;
+        /// <summary>Lobbed through the gate: where it goes in, and the parts of its time when it does and when it is out again.</summary>
+        bool _lobThrough;
+        Vector3 _lobGate;
+        float _lobIn, _lobOut;
         readonly HashSet<Fighter> _touched = new HashSet<Fighter>();
         readonly HashSet<Fighter> _passed = new HashSet<Fighter>();
         readonly HashSet<BonusBox> _pierced = new HashSet<BonusBox>();
@@ -206,7 +213,21 @@ namespace DawnOfPlay.HitMaster
             {
                 Vector3 flat = Target - _origin;
                 flat.y = 0f;
+                var arena = Arena.Instance;
+                _lobThrough = arena != null && arena.Warps && Vector3.Dot(flat, Direction) < 0f; // lands in front of someone who threw it back
+                Vector3 seen = _lobThrough ? arena.Image(owner.team, Target) : Target;
+                if (_lobThrough) { flat = seen - _origin; flat.y = 0f; }
                 _lobFlight = Mathf.Clamp(flat.magnitude / Mathf.Max(1f, Speed), flightTime.x, flightTime.y) * _mods.flight;
+                if (_lobThrough)
+                {
+                    arena.IntoOwnGate(owner.team, _origin, seen, out _lobGate);
+                    Vector3 first = _lobGate - _origin;
+                    first.y = 0f;
+                    float whole = _lobFlight + Arena.WarpTime;
+                    _lobIn = Mathf.Max(0.12f, _lobFlight * first.magnitude / Mathf.Max(0.1f, flat.magnitude)) / whole;
+                    _lobOut = _lobIn + Arena.WarpTime / whole;
+                    _lobFlight = whole;
+                }
                 if (groundMarker != null)
                 {
                     groundMarker.SetParent(transform.parent, true);
@@ -267,6 +288,14 @@ namespace DawnOfPlay.HitMaster
                 return;
             }
             float distance = Mathf.Min(Speed * seconds, Range * 0.5f);
+            if (IntoGate(transform.position, transform.position + Direction * distance, out Vector3 gate))
+            {
+                // what is left of the delay comes off the time in the gate, but there is always some warning
+                float before = Vector3.Distance(transform.position, gate) / Mathf.Max(0.1f, Speed);
+                EnterGate(gate);
+                _warpLeft = Mathf.Max(Arena.WarpTime * 0.5f, _warpLeft - (seconds - before));
+                return;
+            }
             transform.position += Direction * distance;
             _travelled += distance;
             if (_iceTrail) DropPatches(distance);
@@ -317,6 +346,14 @@ namespace DawnOfPlay.HitMaster
                 }
                 if (_guide != null) _guide.enabled = false;
                 dt = -_splitDelay;
+            }
+            if (_warpLeft > 0f)
+            {
+                _warpLeft -= dt;
+                if (_warpLeft > 0f) return;
+                LeaveGate();
+                dt = Mathf.Max(0.0001f, -_warpLeft);
+                _warpLeft = 0f;
             }
             _life += dt;
 
@@ -414,13 +451,18 @@ namespace DawnOfPlay.HitMaster
                 }
             }
 
+            if (!_returning && IntoGate(from, to, out Vector3 into))
+            {
+                EnterGate(into);
+                return;
+            }
             transform.position = to;
             _travelled += step;
             if (spinVisual != null) spinVisual.Rotate(0f, spinSpeed * dt, 0f, Space.Self);
             if (_iceTrail) DropPatches(step);
             if (_returning) return;
 
-            bool outside = Arena.Instance != null && !Arena.Instance.Contains(to, 0.4f);
+            bool outside = Arena.Instance != null && (!Arena.Instance.Contains(to, 0.4f) || (!_warped && Arena.Instance.PastFarGate(Owner.team, to)));
             if (_travelled < Range && !outside) return;
             if (kind == ShotKind.Boomerang) StartReturn();
             else if (TwoTap(kind)) SplitOrWait(to);
@@ -431,6 +473,59 @@ namespace DawnOfPlay.HitMaster
         {
             float t = Mathf.Clamp01(Vector2.Dot(c - a, b - a) / Mathf.Max(0.0001f, (b - a).sqrMagnitude));
             return a + (b - a) * t;
+        }
+
+        // ------------------------------------------------------------------ warp gates
+
+        /// <summary>It is between the two gates right now.</summary>
+        public bool InGate => _warpLeft > 0f || _lobHidden;
+        /// <summary>It went through its thrower's gate, so it comes from behind.</summary>
+        public bool Warped => _warped;
+
+        bool IntoGate(Vector3 from, Vector3 to, out Vector3 at)
+        {
+            at = from;
+            return !_warped && Owner != null && Arena.Instance != null && Arena.Instance.IntoOwnGate(Owner.team, from, to, out at);
+        }
+
+        /// <summary>
+        /// Gone at the thrower's gate. It waits out of sight at the other one, which shows for WarpTime where it will come out
+        /// and which way it will fly (WarpCourt).
+        /// </summary>
+        void EnterGate(Vector3 at)
+        {
+            _warped = true;
+            _warpLeft = Arena.WarpTime;
+            Vector3 exit = at + Arena.Instance.Skip(Owner.team);
+            float way = Arena.Instance.WayAfterGate(Direction);
+            Range = _travelled + way;
+            ShowInGate(false);
+            bool lob = kind == ShotKind.Lob;
+            if (WarpCourt.Instance != null) WarpCourt.Instance.Pass(Owner.team, at, exit, Direction, lob ? 0f : way, lob ? blastRadius * 0.4f : radius);
+            transform.position = exit;
+        }
+
+        void LeaveGate()
+        {
+            ShowInGate(true);
+            if (WarpCourt.Instance != null) WarpCourt.Instance.Out(Owner.team, transform.position, Direction);
+        }
+
+        void ShowInGate(bool visible)
+        {
+            SetVisible(visible);
+            foreach (var ribbon in GetComponentsInChildren<TrailRenderer>())
+            {
+                ribbon.Clear(); // or it would draw a line from one gate to the other
+                ribbon.emitting = visible;
+            }
+            foreach (var bits in GetComponentsInChildren<ParticleSystem>())
+            {
+                if (visible) { bits.Clear(); bits.Play(); }
+                else bits.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            }
+            if (visible && _guide != null) _guide.enabled = kind == ShotKind.Lob;
+            if (groundShadow != null) groundShadow.gameObject.SetActive(visible);
         }
 
         // ------------------------------------------------------------------ hits
@@ -543,7 +638,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Owner pressed fire again. True when the bolt split (or the black hole opened).</summary>
         public bool TriggerSplit()
         {
-            if (!TwoTap(kind) || _done || _hold > 0f || Owner == null || Owner.isRemote) return false;
+            if (!TwoTap(kind) || _done || _hold > 0f || _warpLeft > 0f || Owner == null || Owner.isRemote) return false;
             if (_travelled < minSplitDistance) return false;
             Split(transform.position);
             return true;
@@ -601,8 +696,43 @@ namespace DawnOfPlay.HitMaster
         {
             _lobT += dt / _lobFlight;
             float t = Mathf.Clamp01(_lobT);
-            Vector3 flat = Vector3.Lerp(_origin, Target, t);
-            float y = Mathf.Lerp(_origin.y, 0.25f, t) + Mathf.Sin(t * Mathf.PI) * lobHeight;
+            Vector3 flat;
+            float y;
+            if (_lobThrough)
+            {
+                // a flat throw into the gate, nothing for a moment, and a hop out of the other one
+                const float gateHeight = 1.15f;
+                Vector3 exit = _lobGate + Arena.Instance.Skip(Owner.team);
+                if (t < _lobIn)
+                {
+                    float k = t / _lobIn;
+                    flat = Vector3.Lerp(_origin, _lobGate, k);
+                    y = Mathf.Lerp(_origin.y, gateHeight, k) + Mathf.Sin(k * Mathf.PI) * 0.5f;
+                }
+                else
+                {
+                    if (!_warped)
+                    {
+                        EnterGate(new Vector3(_lobGate.x, gateHeight, _lobGate.z));
+                        _warpLeft = 0f; // its own clock runs on, for the ring where it lands
+                        _lobHidden = true;
+                    }
+                    if (t >= _lobOut && _lobHidden)
+                    {
+                        _lobHidden = false;
+                        transform.position = new Vector3(exit.x, gateHeight, exit.z);
+                        LeaveGate();
+                    }
+                    float k = Mathf.Clamp01((t - _lobOut) / Mathf.Max(0.01f, 1f - _lobOut));
+                    flat = Vector3.Lerp(exit, Target, k);
+                    y = Mathf.Lerp(gateHeight, 0.25f, k) + Mathf.Sin(k * Mathf.PI) * lobHeight * 0.45f;
+                }
+            }
+            else
+            {
+                flat = Vector3.Lerp(_origin, Target, t);
+                y = Mathf.Lerp(_origin.y, 0.25f, t) + Mathf.Sin(t * Mathf.PI) * lobHeight;
+            }
             transform.position = new Vector3(flat.x, y, flat.z);
             if (spinVisual != null) spinVisual.Rotate(spinSpeed * dt, 0f, 0f, Space.Self);
             if (groundShadow != null) groundShadow.position = new Vector3(flat.x, 0.05f, flat.z);
@@ -611,6 +741,8 @@ namespace DawnOfPlay.HitMaster
             if (_closing != null) _closing.localScale = Vector3.one * (blastRadius * Mathf.Lerp(4.4f, 2f, t));
             if (_lobT >= 1f) Explode();
         }
+
+        bool _lobHidden;
 
         int Hops => bounces + (_mods.bouncy ? 1 : 0);
         /// <summary>How far a hop carries the bomb (hops beyond the list are as long as its last one).</summary>
@@ -653,6 +785,8 @@ namespace DawnOfPlay.HitMaster
 
             // missed: hop forward and try again, weaker each time
             bool hopping = !hitSomething && _bounced < Hops && bounceDistance.Length > 0 && bounceDamage.Length > 0;
+            _lobThrough = false; // the hops stay on this side, and none of them jumps over a gate
+            if (hopping && Arena.Instance != null && Arena.Instance.PastFarGate(Owner.team, centre + Direction * HopDistance(_bounced))) hopping = false;
             if (GameFeel.Instance != null) GameFeel.Instance.PlayExplosion(centre, blastRadius, Owner.team, hopping);
             if (hopping)
             {
@@ -712,6 +846,14 @@ namespace DawnOfPlay.HitMaster
 
         void Expire()
         {
+            if (!_warped && Arena.Instance != null && Arena.Instance.PastFarGate(Owner.team, transform.position))
+            {
+                // missed, and into the gate behind them: that one only lets shots out
+                if (WarpCourt.Instance != null) WarpCourt.Instance.Swallow(Owner.team, transform.position);
+                if (kind == ShotKind.Void) OpenHole(transform.position);
+                Despawn();
+                return;
+            }
             if (GameFeel.Instance != null)
             {
                 bool water = Arena.Instance != null && Arena.Instance.IsOverWater(transform.position);

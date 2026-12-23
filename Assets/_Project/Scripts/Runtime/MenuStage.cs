@@ -23,9 +23,14 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("The lamp from the camera's side in a match.")]
         [Range(0f, 1f)] public float matchLamp = 1f;
 
-        static readonly int TintId = Shader.PropertyToID("_Tint"), HallId = Shader.PropertyToID("_Hall"), HeroLightId = Shader.PropertyToID("_HeroLight"), LampId = Shader.PropertyToID("_HeroLamp"), CosmicId = Shader.PropertyToID("_Cosmic");
+        static readonly int TintId = Shader.PropertyToID("_Tint"), HallId = Shader.PropertyToID("_Hall"), HeroLightId = Shader.PropertyToID("_HeroLight"), LampId = Shader.PropertyToID("_HeroLamp"), CosmicId = Shader.PropertyToID("_Cosmic"), EventId = Shader.PropertyToID("_Event");
         /// <summary>The hero page has its own look: a sunburst in the hero's colour instead of the blue home stage.</summary>
         public bool HeroPage { get; set; }
+        /// <summary>The event is chosen: the home stage floats in space.</summary>
+        public bool EventSky { get; set; }
+        /// <summary>The night sky has the event's colours right now. It keeps them while it fades out.</summary>
+        bool _rift;
+        float Night => EventSky && !HeroPage ? 1f : _wanted;
         float _hall, _cosmic, _wanted;
         MaterialPropertyBlock _block;
         Color _now, _target;
@@ -34,7 +39,8 @@ namespace DawnOfPlay.HitMaster
         {
             _now = _target;
             _hall = HeroPage ? 1f : 0f;
-            _cosmic = _wanted;
+            _cosmic = Night;
+            _rift = EventSky && !HeroPage;
             Apply();
         }
 
@@ -64,7 +70,7 @@ namespace DawnOfPlay.HitMaster
         {
             _target = HeroBackdrop.ColorOf(hero);
             _wanted = Champions.Get(hero) != null && Champions.Get(hero).rarity == Rarity.Legendary ? 1f : 0f;
-            if (_now.a <= 0f) { _now = _target; _cosmic = _wanted; Apply(); }
+            if (_now.a <= 0f) { _now = _target; _cosmic = Night; Apply(); }
         }
 
         void OnValidate()
@@ -78,8 +84,15 @@ namespace DawnOfPlay.HitMaster
         void Update()
         {
             float hall = HeroPage ? 1f : 0f;
-            if (_now == _target && _hall == hall && _cosmic == _wanted) return;
-            _cosmic = Mathf.MoveTowards(_cosmic, _wanted, Time.unscaledDeltaTime / 0.3f);
+            bool rift = EventSky && !HeroPage;
+            if (rift != _rift && (rift || _wanted > 0f || _cosmic <= 0f))
+            {
+                _rift = rift;
+                _cosmic = 0f; // the other sky fades in from the plain stage, never one into the other
+                Apply();
+            }
+            if (_now == _target && _hall == hall && _cosmic == Night) return;
+            _cosmic = Mathf.MoveTowards(_cosmic, Night, Time.unscaledDeltaTime / 0.3f);
             _hall = Mathf.MoveTowards(_hall, hall, Time.unscaledDeltaTime / 0.16f);
             _now = Vector4.MoveTowards(_now, _target, Time.unscaledDeltaTime / Mathf.Max(0.01f, fade));
             Apply();
@@ -91,6 +104,7 @@ namespace DawnOfPlay.HitMaster
             _block.SetColor(TintId, _now);
             _block.SetFloat(HallId, _hall);
             _block.SetFloat(CosmicId, _cosmic);
+            _block.SetFloat(EventId, _rift ? 1f : 0f);
             Shader.SetGlobalFloat(HeroLightId, Mathf.Lerp(homeLight, heroLight, _hall));
             Shader.SetGlobalFloat(LampId, lamp);
             if (wall != null) wall.SetPropertyBlock(_block);

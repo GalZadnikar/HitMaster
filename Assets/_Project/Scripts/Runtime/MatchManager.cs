@@ -213,7 +213,7 @@ namespace DawnOfPlay.HitMaster
                 Arena.Instance.TryGetComponent<StageSelector>(out var stages))
             {
                 if (lesson) stages.Apply(0);
-                else stages.BeginMatch();
+                else stages.BeginMatch(Teams);
             }
             MatchId++;
             _playerScore = _enemyScore = 0;
@@ -287,7 +287,9 @@ namespace DawnOfPlay.HitMaster
             MatchLive = true;
             if (Mode == MatchMode.Tutorial) return; // it brings its own boxes and traps, and says when the fight begins
             if (director != null && Mode != MatchMode.Client) director.BeginRound();
-            ShowBanner("FIGHT!", Color.white, 0.9f);
+            // the event's rule in one line, until the player has seen it a few times
+            if (Arena.Instance != null && Arena.Instance.Warps && GameEvent.TakeTip()) ShowBanner("FIGHT!", Color.white, 2.8f, "THROW BACKWARDS TO HIT FROM BEHIND");
+            else ShowBanner("FIGHT!", Color.white, 0.9f);
         }
 
         /// <summary>Back to the menu: nothing moves, nothing spawns, no HUD.</summary>
@@ -336,6 +338,7 @@ namespace DawnOfPlay.HitMaster
             for (int i = Projectile.Active.Count - 1; i >= 0; i--) Projectile.Active[i].Despawn();
             FirePatch.ClearAll();
             BlackHole.ClearAll();
+            if (WarpCourt.Instance != null) WarpCourt.Instance.Clear();
         }
 
         void ResetFighters()

@@ -43,6 +43,8 @@ namespace DawnOfPlay.HitMaster
         public float magnetRelease = 2.8f;
         [Tooltip("Aim stick pulled towards your own side: locks onto your own box within this angle of the stick.")]
         [Range(10f, 120f)] public float ownBoxAngle = 75f;
+        [Tooltip("The same in the arena with the warp gates, where throwing backwards also hits the opponent.")]
+        [Range(0f, 60f)] public float gateBoxAngle = 13f;
         [Tooltip("Aim stick smoothing in seconds (0 = off).")]
         [Range(0f, 0.2f)] public float aimSmoothing = 0.05f;
         [Tooltip("The shot uses the aim from this long before the thumb left the stick, so a slip while lifting doesn't move it (0 = off).")]
@@ -76,6 +78,8 @@ namespace DawnOfPlay.HitMaster
         bool _stickAiming;
         BonusBox _lockBox;
         Fighter _lockFighter;
+        /// <summary>The locked target is on the other side of the player's own warp gate.</summary>
+        bool _lockThrough;
         readonly AimSample[] _history = new AimSample[16];
         int _histCount, _histHead;
 
@@ -197,6 +201,7 @@ namespace DawnOfPlay.HitMaster
             if (indicator != null)
             {
                 indicator.SetShot(_ultiAiming, ShotWidthScale());
+                indicator.owner = fighter.team;
                 if (aimDir.HasValue && canAct)
                 {
                     bool ready = _ultiAiming ? fighter.UltiReady : fighter.Ammo >= 1f;
@@ -211,7 +216,10 @@ namespace DawnOfPlay.HitMaster
                         if (_hopsAhead.Length != hops) _hopsAhead = new float[hops];
                         for (int i = 0; i < hops; i++) _hopsAhead[i] = prefab.HopDistance(i);
                         float blast = LobBlastRadius();
-                        Vector3 land = fighter.Landing(aimDir.Value, LobDistance(aimDistance), _ultiAiming) - fighter.transform.position;
+                        Vector3 spot = fighter.Landing(aimDir.Value, LobDistance(aimDistance), _ultiAiming);
+                        // aimed back through the warp gate: the line goes to where the spot seems to be, behind the gate
+                        if (ThroughGate(aimDir.Value, spot)) spot = Arena.Instance.Image(fighter.team, spot);
+                        Vector3 land = spot - fighter.transform.position;
                         land.y = 0f;
                         indicator.ShowLob(fighter.transform.position, land, land.magnitude, blast, ready, locked,
                             hops > 0 ? _hopsAhead : null, hops, hops > 0 ? blast * (bouncy ? 1f : prefab.bounceRadius) : 0f);
@@ -278,6 +286,26 @@ namespace DawnOfPlay.HitMaster
             return prefab.blastRadius * fighter.Mods.blast * (_forUlti || fighter.HasBonus(BonusType.Special) ? prefab.powerBlastScale : 1f);
         }
 
+        // ------------------------------------------------------------------ warp gates (event arena)
+
+        bool Warps => Arena.Instance != null && Arena.Instance.Warps;
+        bool Backwards(Vector3 dir) => Vector3.Dot(dir, Arena.Forward(fighter.team)) < -0.05f;
+
+        /// <summary>A throw in this direction that ends at 'spot' went through the player's own gate.</summary>
+        bool ThroughGate(Vector3 dir, Vector3 spot)
+        {
+            Vector3 to = spot - fighter.transform.position;
+            to.y = 0f;
+            return Warps && Backwards(dir) && Vector3.Dot(to, dir) < 0f;
+        }
+
+        /// <summary>Where a target is for somebody who aims in this direction: aiming backwards, whatever is on the other side is behind the gate.</summary>
+        Vector3 Seen(Vector3 target, Vector3 dir, out bool through)
+        {
+            through = Warps && Backwards(dir) && Vector3.Dot(target - Arena.Instance.transform.position, Arena.Forward(fighter.team)) > 0f;
+            return through ? Arena.Instance.Image(fighter.team, target) : target;
+        }
+
         // ------------------------------------------------------------------ aim assist
 
         /// <summary>
@@ -304,10 +332,11 @@ namespace DawnOfPlay.HitMaster
             float blast = lob ? LobBlastRadius() : 0f;
 
             // 1. stick pulled towards our own side: that can only mean "my box"
-            if (own == null && fromStick && Vector3.Dot(dir, Arena.Forward(fighter.team)) < -0.15f)
+            //    (not where warp gates are: there it is also the way to the opponent's back, so only a box right in the line counts)
+            if (own == null && fromStick && Vector3.Dot(dir, Arena.Forward(fighter.team)) < -0.15f && !(lob && Warps))
             {
                 BonusBox best = null;
-                float bestAngle = ownBoxAngle;
+                float bestAngle = Warps ? gateBoxAngle : ownBoxAngle;
                 for (int i = 0; i < BonusBox.All.Count; i++)
                 {
                     var box = BonusBox.All[i];
@@ -316,7 +345,7 @@ namespace DawnOfPlay.HitMaster
                     to.y = 0f;
                     if (to.sqrMagnitude < 0.04f) continue;
                     float angle = Vector3.Angle(dir, to) + (box.Blocker ? 10f : 0f); // boxes before stones
-                    if (box == _lockBox) angle -= 12f; // stay on the box we already have
+                    if (box == _lockBox) angle -= Warps ? 3f : 12f; // stay on the box we already have
                     if (angle < bestAngle)
                     {
                         bestAngle = angle;
@@ -327,6 +356,7 @@ namespace DawnOfPlay.HitMaster
                 {
                     _lockBox = best;
                     _lockFighter = null;
+                    _lockThrough = false;
                     AimAt(best.transform.position, me, ref dir, ref distance);
                     return !lob || LobReaches(distance, blast + best.radius);
                 }
@@ -343,43 +373,56 @@ namespace DawnOfPlay.HitMaster
             float bestDist = magnetRadius;
             BonusBox bestBox = null;
             Fighter bestFighter = null;
+            bool through, bestThrough = false;
             for (int i = 0; own == null && i < BonusBox.All.Count; i++)
             {
                 var box = BonusBox.All[i];
                 if (box == null || (box.Blocker && box.Island != fighter.team)) continue; // their stones don't pull the aim away from them
-                Vector3 to = box.transform.position - me;
+                Vector3 at = Seen(box.transform.position, dir, out through);
+                Vector3 to = at - me;
                 to.y = 0f;
                 if (!LobReaches(to.magnitude, blast + box.radius)) continue;
-                float d = FlatDistance(ring, box.transform.position);
+                float d = FlatDistance(ring, at);
                 if (box == _lockBox) d -= keep;
                 if (d < bestDist)
                 {
                     bestDist = d;
                     bestBox = box;
                     bestFighter = null;
+                    bestThrough = through;
                 }
             }
             for (int i = 0; i < Fighter.All.Count; i++)
             {
                 var f = Fighter.All[i];
                 if (f == null || f.team == fighter.team || !f.IsAlive || f.IsInvulnerable) continue;
-                Vector3 to = f.transform.position - me;
+                Vector3 at = Seen(f.transform.position, dir, out through);
+                Vector3 to = at - me;
                 to.y = 0f;
                 if (!LobReaches(to.magnitude, blast + f.hitRadius * 0.5f)) continue;
-                float d = FlatDistance(ring, f.transform.position);
+                float d = FlatDistance(ring, at);
                 if (f == _lockFighter) d -= keep;
                 if (d < bestDist)
                 {
                     bestDist = d;
                     bestFighter = f;
                     bestBox = null;
+                    bestThrough = through;
                 }
             }
             _lockBox = bestBox;
             _lockFighter = bestFighter;
+            _lockThrough = bestThrough;
             if (bestBox == null && bestFighter == null) return false;
-            AimAt(bestBox != null ? bestBox.transform.position : bestFighter.transform.position, me, ref dir, ref distance);
+            AimAt(Locked(), me, ref dir, ref distance);
             return true;
+        }
+
+        /// <summary>Where to aim for the locked target: at itself, or at where it seems to be behind the player's gate.</summary>
+        Vector3 Locked()
+        {
+            Vector3 at = _lockBox != null ? _lockBox.transform.position : _lockFighter.transform.position;
+            return _lockThrough && Warps ? Arena.Instance.Image(fighter.team, at) : at;
         }
 
         /// <summary>A lobbed shot (which can't land closer than the minimum or further than the range) still catches something at this distance.</summary>
@@ -497,6 +540,12 @@ namespace DawnOfPlay.HitMaster
             Vector3 dir = ray.GetPoint(enter) - fighter.transform.position;
             dir.y = 0f;
             distance = dir.magnitude;
+            if (Warps && Backwards(dir.normalized) && fighter.Lobs(_forUlti))
+            {
+                // there is little screen left behind the player, and the shot has to go all the way round: spread the throw over it
+                float toGate = Vector3.Dot(fighter.transform.position - Arena.Instance.transform.position, Arena.Forward(fighter.team)) + Arena.Instance.Gate;
+                distance = Mathf.Lerp(LobMin, fighter.LobReach(_forUlti), Mathf.InverseLerp(1f, Mathf.Max(2f, toGate + 1.5f), distance));
+            }
             return dir.sqrMagnitude > 0.01f ? dir.normalized : Arena.Forward(fighter.team);
         }
 
@@ -539,13 +588,13 @@ namespace DawnOfPlay.HitMaster
                 // locked: throw at where the target is right now
                 dir = Arena.Forward(fighter.team);
                 distance = -1f;
-                AimAt(_lockBox.transform.position, me, ref dir, ref distance);
+                AimAt(Locked(), me, ref dir, ref distance);
             }
             else if (aimAssist && _histCount > 0 && _lockFighter != null && _lockFighter.IsAlive)
             {
                 dir = Arena.Forward(fighter.team);
                 distance = -1f;
-                AimAt(_lockFighter.transform.position, me, ref dir, ref distance);
+                AimAt(Locked(), me, ref dir, ref distance);
             }
             else if (releaseLookback <= 0f || !AimAtTime(Time.unscaledTime - releaseLookback, out dir, out distance))
             {

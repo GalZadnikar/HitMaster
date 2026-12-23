@@ -14,6 +14,7 @@ Shader "HitMaster/Menu Stage" {
         _Pattern ("Pattern strength", Range(0,.3)) = .07
         _Calm ("Hero page: how muted the colour is", Range(0,1)) = .55
         _Cosmic ("Night sky for the legendary hero", Range(0,1)) = 0
+        _Event ("That night sky in the event's colours", Range(0,1)) = 0
         _Hall ("Hero page look (0 = home, 1 = sunburst in the hero's colour)", Range(0,1)) = 0
     }
     SubShader {
@@ -31,7 +32,7 @@ Shader "HitMaster/Menu Stage" {
             CBUFFER_START(UnityPerMaterial)
                 half4 _Top, _Mid, _Low, _Near, _Tint;
                 float4 _Hero;
-                float _Floor, _Pattern, _Hall, _Calm, _Cosmic;
+                float _Floor, _Pattern, _Hall, _Calm, _Cosmic, _Event;
             CBUFFER_END
             struct Varyings { float4 positionCS:SV_POSITION; float3 world:TEXCOORD0; };
 
@@ -77,6 +78,22 @@ Shader "HitMaster/Menu Stage" {
                 return col + (Stars(d * 1.5 + float2(0, -t * .03), t) + Stars(d * 2.9 + float2(5, -t * .05), t * 1.4) * .6) * smoothstep(1.1, 2.2, r);
             }
 
+            // the event is chosen: deep space, light streaming out of a warp gate behind the hero
+            half3 Rift(float2 d, float t) {
+                float r = length(d), a = atan2(d.y, d.x);
+                half3 col = lerp(half3(.23, .05, .62), half3(.022, .014, .115), smoothstep(.5, 5.6, r));
+                float drift = sin(a * 3 + log(max(r, .1)) * 2.6 + t * .3);
+                col += half3(.30, .03, .42) * smoothstep(.1, 1, drift) * smoothstep(5.2, 1, r) * .7;
+                col += half3(.0, .20, .38) * smoothstep(.2, 1, -drift) * smoothstep(6, 1.6, r) * .6;
+                float ray = sin(a * 13 - t * .16), edge = max(fwidth(ray), .001);
+                col += half3(.16, .10, .52) * smoothstep(-edge, edge, ray) * smoothstep(5.8, .8, r) * .42;
+                // the gate: two rings of light
+                float g = abs(r - 2.05 - .03 * sin(a * 6 + t * 2)), h = abs(r - 2.42);
+                col += lerp(half3(.95, .22, 1), half3(.16, .85, 1), .5 + .5 * sin(a + t * .5)) * (smoothstep(.075, .045, g) + .30 * exp(-g * 5) + .45 * smoothstep(.03, .015, h));
+                col += half3(.42, .10, .85) * exp(-r * r * .42) * .8;
+                return col + (Stars(d * 1.5 + float2(0, -t * .03), t) + Stars(d * 2.9 + float2(5, -t * .05), t * 1.4) * .6) * smoothstep(2.3, 3.0, r);
+            }
+
             half4 Frag(Varyings i):SV_Target {
                 float t = _Time.y;
                 half3 col;
@@ -113,7 +130,7 @@ Shader "HitMaster/Menu Stage" {
                         hall *= 1 - .14 * smoothstep(size + soft, size - soft, dots) * step(.02, size);
                         col = lerp(col, hall, _Hall);
                     }
-                    if (_Cosmic > 0) col = lerp(col, Galaxy(d, t), _Cosmic);
+                    if (_Cosmic > 0) col = lerp(col, _Event > .5 ? Rift(d, t) : Galaxy(d, t), _Cosmic);
                 } else {
                     float2 p = i.world.xz - _Hero.xz;
                     float r = length(p);
@@ -130,6 +147,11 @@ Shader "HitMaster/Menu Stage" {
                         half3 night = lerp(half3(.62, .2, .75), half3(.09, .03, .3), smoothstep(.4, 4.6, r));
                         night += rings * half3(1, .72, .2) * .8;
                         night = lerp(night, half3(1, .66, .25), .5 * exp(-r * r * .7));
+                        if (_Event > .5) {
+                            // no corner between wall and floor: the same dark further out
+                            night = lerp(half3(.25, .07, .62), half3(.030, .018, .145), smoothstep(.3, 4.8, r));
+                            night += rings * lerp(half3(.9, .25, 1), half3(.16, .85, 1), .5 + .5 * sin(atan2(p.y, p.x) + t * .5)) * 1.15;
+                        }
                         col = lerp(col, night, _Cosmic);
                     }
                     // soft shadow: many taps in a disc, wider further from the feet, turned per pixel

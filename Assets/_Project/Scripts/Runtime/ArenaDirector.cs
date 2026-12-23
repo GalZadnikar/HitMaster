@@ -36,7 +36,7 @@ namespace DawnOfPlay.HitMaster
 
         [Header("Map hazards")]
         public StageHazard[] hazards = new StageHazard[0];
-        [Tooltip("Stones and pineapples that fall down and stay in the way (a BonusBox with 'looks').")]
+        [Tooltip("Stones that fall down and stay in the way (a BonusBox with 'looks').")]
         public BonusBox blockerPrefab;
 
         [Header("Pacing (seconds, per round)")]
@@ -143,6 +143,8 @@ namespace DawnOfPlay.HitMaster
             _sameKindStreak = trap == _lastWasTrap ? _sameKindStreak + 1 : 1;
             _lastWasTrap = trap;
 
+            // the warp gates are what this arena does; nothing lies on the ground on top of it
+            if (trap && Arena.Instance.Warps) return;
             if (trap && RoundTime < _nextTraps) return;
             if (trap && SpawnTrapWave(TrapsThisWave()) > 0)
             {

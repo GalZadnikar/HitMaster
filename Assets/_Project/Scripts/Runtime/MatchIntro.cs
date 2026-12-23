@@ -45,8 +45,6 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("The match camera.")]
         public Transform matchCamera;
         public Sprite allyCard, enemyCard;
-        [Tooltip("Padlocks on the attack buttons, shown while version C's countdown runs.")]
-        public GameObject[] locks = new GameObject[0];
 
         /// <summary>The version shown last ('A', 'B' or 'C'), to send along with analytics.</summary>
         public static char Shown { get; private set; } = '-';
@@ -92,10 +90,10 @@ namespace DawnOfPlay.HitMaster
             Show("Count", false);
             Show("Ready", false);
             if (introCamera != null) introCamera.SetActive(false);
-            foreach (var padlock in locks) if (padlock != null) padlock.SetActive(false);
             StopAllCoroutines();
             Closed = false;
             Fighter.HoldFire = false;
+            TwinStickInput.AttackHidden = false;
         }
 
         /// <summary>The version the next match will show. The host asks for it and sends it along.</summary>
@@ -183,6 +181,7 @@ namespace DawnOfPlay.HitMaster
         public IEnumerator Play(Action showGame, Action move, Action done)
         {
             Hide();
+            TwinStickInput.AttackHidden = true; // the attack buttons pop up at FIGHT!
             float start = Time.unscaledTime;
             Shown = Decide();
             _next = '\0';
@@ -280,7 +279,7 @@ namespace DawnOfPlay.HitMaster
         }
 
         string StageName => stages != null && stages.stages != null && stages.Current < stages.stages.Length ? stages.stages[stages.Current].title.ToUpperInvariant() : "";
-        string ModeName => (match.Teams ? "CREW BATTLE  2v2" : "QUICK DUEL  1v1") + "  \u00b7  " + (match.Teams ? match.teamRespawns + " RESPAWNS PER TEAM" : match.Ranked ? "FIRST TO " + match.roundsToWin + " K.O.s" : "FRIENDLY, EVEN POWER");
+        string ModeName => (match.Teams ? "CREW BATTLE  2v2" : stages != null && stages.InEvent ? GameEvent.Name + "  1v1" : "QUICK DUEL  1v1") + "  \u00b7  " + (match.Teams ? match.teamRespawns + " RESPAWNS PER TEAM" : match.Ranked ? "FIRST TO " + match.roundsToWin + " K.O.s" : "FRIENDLY, EVEN POWER");
 
         // ------------------------------------------------------------------ A and C: versus cards
 
@@ -391,7 +390,13 @@ namespace DawnOfPlay.HitMaster
                     p.tag.sizeDelta = new Vector2(p.tag.sizeDelta.x, 62f);
                     var name = (RectTransform)p.tag.Find("Name");
                     name.anchoredPosition = new Vector2(name.anchoredPosition.x, 1f);
-                    if (badge != null) badge.anchoredPosition = new Vector2(badge.anchoredPosition.x, 2f);
+                    if (badge != null)
+                    {
+                        // clearly taller than the low plate: at the same height it looked like a mistake
+                        badge.sizeDelta = new Vector2(148f, 148f);
+                        badge.anchoredPosition = new Vector2(4f, 2f);
+                        name.offsetMin = new Vector2(74f, name.offsetMin.y);
+                    }
                     p.tag.localScale = Vector3.zero;
                 }
                 p.tag.GetComponent<UiShape>().color = p.myTeam ? new Color(0.16f, 0.45f, 1f) : new Color(0.95f, 0.27f, 0.3f);
@@ -455,7 +460,7 @@ namespace DawnOfPlay.HitMaster
         {
             var above = p.fighter.transform.position + Vector3.up * (p.landed ? 3.4f : 0.9f);
             if (!UiUtil.WorldToOverlay(_view, layer, above, out var at)) return;
-            float edge = layer.rect.width * 0.5f - 176f; // half the plate and the rank that stands out at its side
+            float edge = layer.rect.width * 0.5f - 200f; // half the plate and the rank that stands out at its side
             at.x = Mathf.Clamp(at.x, -edge, edge);
             p.tag.anchoredPosition = now ? at : Vector2.Lerp(p.tag.anchoredPosition, at, 1f - Mathf.Exp(-16f * Time.unscaledDeltaTime));
         }
@@ -472,7 +477,6 @@ namespace DawnOfPlay.HitMaster
             while (Time.unscaledTime < from) yield return null; // the last hero is still coming down
             Fighter.HoldFire = true;
             Show("Ready", true);
-            foreach (var padlock in locks) if (padlock != null) padlock.SetActive(true);
             int last = -1;
             while (true)
             {

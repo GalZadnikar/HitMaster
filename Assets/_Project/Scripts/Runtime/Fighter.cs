@@ -727,6 +727,7 @@ namespace DawnOfPlay.HitMaster
                 distance = to.magnitude;
             }
             Vector3 target = transform.position + dir * Mathf.Clamp(distance, LobMin, LobReach(ulti));
+            if (Arena.Instance != null) target = Arena.Instance.LobLanding(team, transform.position, target, out _);
             var prefab = ShotPrefab(ulti);
             if (prefab != null && prefab.leavesTrap != null && Arena.Instance != null)
                 target = Arena.Instance.Clamp(team == Team.Player ? Team.Enemy : Team.Player, target);

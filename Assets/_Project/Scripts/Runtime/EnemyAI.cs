@@ -60,6 +60,8 @@ namespace DawnOfPlay.HitMaster
         [Range(0f, 1f)] public float boxInterest = 0.4f;
         [Tooltip("Splitter champion: chance to aim beside the target and hit it with the split.")]
         [Range(0f, 1f)] public float splitShotChance = 0.5f;
+        [Tooltip("Warp gates: chance that a throw goes backwards through its own gate into your back, for a beginner and a master.")]
+        public Vector2 gateChance = new Vector2(0.18f, 0.4f);
         [Tooltip("How much the skill goes up and down during a match.")]
         [Range(0f, 0.3f)] public float mood = 0.1f;
 
@@ -415,15 +417,36 @@ namespace DawnOfPlay.HitMaster
             return best;
         }
 
+        /// <summary>
+        /// Warp gates: throw backwards this time? More often when something stands in the way or the player is far back, close
+        /// to where it comes out. The way through must hit the gate.
+        /// </summary>
+        bool TakeGate(Vector3 pos, Vector3 targetPos)
+        {
+            var arena = Arena.Instance;
+            if (!arena.Warps || !arena.IntoOwnGate(fighter.team, pos, arena.Image(fighter.team, targetPos), out _)) return false;
+            float chance = Of(gateChance);
+            var a = new Vector2(pos.x, pos.z);
+            var b = new Vector2(targetPos.x, targetPos.z);
+            for (int i = 0; i < BonusBox.All.Count; i++)
+                if (NearSegment(a, b, BonusBox.All[i].transform.position, BonusBox.All[i].radius + 0.3f)) { chance += 0.3f; break; }
+            if (Mathf.Abs(targetPos.z) > Mathf.Abs(arena.IslandCenter(fighter.team).z)) chance += 0.12f;
+            return Random.value < chance;
+        }
+
         void Throw(Vector3 pos, Fighter target)
         {
             Vector3 targetPos = target.transform.position;
-            float flight = fighter.Kind == ShotKind.Lob ? 0.9f : Vector3.Distance(pos, targetPos) / Mathf.Max(0.1f, fighter.projectileSpeed);
+            bool gate = TakeGate(pos, targetPos);
+            // through the gate the player seems to stand behind this bot
+            Vector3 Seen(Vector3 p) => gate ? Arena.Instance.Image(fighter.team, p) : p;
+            float flight = fighter.Kind == ShotKind.Lob ? 0.9f : Vector3.Distance(pos, Seen(targetPos)) / Mathf.Max(0.1f, fighter.projectileSpeed);
+            if (gate) flight += Arena.WarpTime;
             float travel = flight + fighter.windup + fighter.extraWindup;
             float lead = Random.Range(Mathf.Lerp(0f, 0.5f, Now), Mathf.Lerp(0.5f, 1f, Now));
             Vector3 predicted = Arena.Instance.Clamp(target.team, targetPos + target.Velocity * (travel * lead));
 
-            Vector3 dir = predicted - pos;
+            Vector3 dir = Seen(predicted) - pos;
             dir.y = 0f;
             float distance = dir.magnitude;
             float error = Of(aimError) * My.aim;
@@ -433,12 +456,12 @@ namespace DawnOfPlay.HitMaster
             if (fighter.Kind == ShotKind.Splitter && Random.value < splitShotChance && distance > 4f)
             {
                 Vector3 side = new Vector3(dir.z, 0f, -dir.x).normalized * (Random.value < 0.5f ? -1f : 1f);
-                dir = predicted + side * Random.Range(2f, 4f) - pos;
+                dir = Seen(predicted) + side * Random.Range(2f, 4f) - pos;
                 dir.y = 0f;
             }
 
             // a full ulti goes at the player, never at a box, and better players wait for a good moment
-            bool moment = distance < 8f || target.IsStunned || target.IsChilled || target.IsWindingUp || Random.value < 0.35f;
+            bool moment = Vector3.Distance(pos, targetPos) < 8f || target.IsStunned || target.IsChilled || target.IsWindingUp || Random.value < 0.35f;
             Vector3 throwAt = dir;
             float throwFar = distance;
             if (fighter.CanUlti && Time.time >= _nextUlti)
@@ -449,7 +472,7 @@ namespace DawnOfPlay.HitMaster
                     // it lands on a spot: a trap a step ahead of them, a slow bomb where they are
                     moment |= Random.value < 0.5f;
                     Vector3 spot = Arena.Instance.Clamp(target.team, targetPos + target.Velocity * Random.Range(0.2f, 0.7f));
-                    dir = spot - pos;
+                    dir = Seen(spot) - pos;
                     dir.y = 0f;
                     distance = dir.magnitude;
                 }

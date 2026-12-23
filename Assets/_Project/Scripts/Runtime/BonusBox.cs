@@ -50,7 +50,7 @@ namespace DawnOfPlay.HitMaster
         const int FirstBlocker = 100;
         public static BonusType BlockerType(int look) => (BonusType)(FirstBlocker + look);
         static bool IsBlocker(BonusType type) => (int)type >= FirstBlocker;
-        /// <summary>A stone or pineapple on the beach: it only takes away room, and blocks shots.</summary>
+        /// <summary>A stone on the beach: it only takes away room, and blocks shots.</summary>
         public bool Blocker => IsBlocker(Type);
         int Look => Mathf.Clamp((int)Type - FirstBlocker, 0, Mathf.Max(0, looks.Length - 1));
         /// <summary>Colour of its effects.</summary>

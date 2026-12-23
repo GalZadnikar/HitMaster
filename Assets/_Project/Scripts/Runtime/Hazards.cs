@@ -13,7 +13,7 @@ namespace DawnOfPlay.HitMaster
         Ice,
         /// <summary>Volcano: pools of lava that burn whoever stands in them.</summary>
         Lava,
-        /// <summary>Beach: stones and pineapples that fall down and stay in the way until somebody shoots them (BonusBox.Blocker).</summary>
+        /// <summary>Beach: stones that fall down and stay in the way until somebody shoots them (BonusBox.Blocker).</summary>
         Blockers,
     }
 

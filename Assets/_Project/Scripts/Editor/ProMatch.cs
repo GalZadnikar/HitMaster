@@ -619,7 +619,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             count.fontSize = 420;
             count.gameObject.SetActive(false);
 
-            // ---- C: the clock in the gap between the islands, and padlocks on the attack buttons
+            // ---- C: the clock in the gap between the islands
             var ready = Box(root, "Ready", Middle, 0, 214, 700, 300);
             var face2 = Box(ready, "Clock", Middle, 0, 30, 190, 190);
             Img(face2, "Back", "Frame/BasicFrame_Circle77", Middle, 0, 0, 190, 190, Hex("0a0f26"));
@@ -633,19 +633,6 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var hint = Plate(ready, "Hint", Middle, 0, -98, 470, 60, Hex("0e1b45"), Hex("0a1233"), 0, 0, 14, 14, 5);
             Txt(hint.transform, "Label", "GET IN POSITION!", 42, Middle, 0, 1, 450, 52, Yellow);
             ready.gameObject.SetActive(false);
-            var locks = new System.Collections.Generic.List<GameObject>();
-            foreach (string stick in new[] { "AimStick", "UltiStick" })
-            {
-                var at = match.controlsRoot.transform.Find(stick);
-                if (!at) continue;
-                Clear(at, "Lock");
-                float size = stick == "AimStick" ? 104 : 72;
-                var padlock = Img(at, "Lock", "IconMisc/Icon_ImageIcon_Lock01_s", Middle, 0, 0, size * .76f, size);
-                padlock.preserveAspect = true;
-                padlock.gameObject.SetActive(false);
-                locks.Add(padlock.gameObject);
-            }
-            intro.locks = locks.ToArray();
             match.intro = intro;
             EditorUtility.SetDirty(intro);
         }

@@ -83,7 +83,16 @@ namespace DawnOfPlay.HitMaster
             Blockers.Clear();
             _ignoreNewUntil = 0f;
             KeyboardAndMouse = false;
+            AttackHidden = false;
         }
+
+        /// <summary>
+        /// Before FIGHT! the aim stick and the ulti button are not there, and pop up when the clock runs out (MatchIntro).
+        /// A thumb that already rests on their side takes the stick in that moment.
+        /// </summary>
+        public static bool AttackHidden;
+        const float AttackPopTime = 0.3f;
+        float _attackIn = 1f;
 
         readonly HashSet<int> _blocked = new HashSet<int>();
 
@@ -181,6 +190,7 @@ namespace DawnOfPlay.HitMaster
             EnhancedTouchSupport.Enable();
             FingerAim = PlayerPrefs.GetInt(FingerAimKey,0) == 1;
             ApplyInputMode();
+            ShowAttack();
         }
 
         void OnDisable()
@@ -259,6 +269,27 @@ namespace DawnOfPlay.HitMaster
             Fade(move);
             Fade(aim);
             ShowUlti();
+            ShowAttack();
+        }
+
+        /// <summary>Hides the attack buttons, or lets them pop up: bright at first, then they fade to their resting look.</summary>
+        void ShowAttack()
+        {
+            if (AttackHidden)
+            {
+                _attackIn = 0f;
+                Release(aim, false);
+                Release(ulti, false);
+            }
+            else if (_attackIn >= 1f) return;
+            else _attackIn = Mathf.Min(1f, _attackIn + Time.unscaledDeltaTime / AttackPopTime);
+            float size = 1f - Mathf.Pow(1f - _attackIn, 3f) + 0.18f * Mathf.Sin(_attackIn * Mathf.PI);
+            foreach (var s in new[] { aim, ulti })
+            {
+                if (s.baseRect == null) continue;
+                s.baseRect.localScale = Vector3.one * (_attackIn >= 1f ? 1f : size);
+                if (s.group != null) s.group.alpha = _attackIn > 0f ? activeAlpha : 0f;
+            }
         }
 
         // ------------------------------------------------------------------ ulti button
@@ -286,7 +317,7 @@ namespace DawnOfPlay.HitMaster
 
         bool InsideUlti(Vector2 screenPos)
         {
-            if (!HasUlti || !ulti.baseRect.gameObject.activeInHierarchy) return false;
+            if (!HasUlti || AttackHidden || !ulti.baseRect.gameObject.activeInHierarchy) return false;
             float scale = canvas != null ? canvas.scaleFactor : 1f;
             Vector2 c = RectTransformUtility.WorldToScreenPoint(null, ulti.baseRect.position);
             float r = ulti.baseRect.rect.width * 0.5f * scale * 1.15f;
@@ -383,7 +414,7 @@ namespace DawnOfPlay.HitMaster
                 bool rightSide = pos.x >= Screen.width * 0.5f;
                 if (pos.y > Screen.height * maxTouchHeight) return;
                 var side = rightSide ? aim : move;
-                if (side.Held) return;
+                if (side.Held || (rightSide && AttackHidden)) return;
 
                 if (ended)
                 {
@@ -455,6 +486,7 @@ namespace DawnOfPlay.HitMaster
             if (FingerAim) return InsideMove(screenPos) ? move : null;
             foreach (var s in new[] { aim, move })
             {
+                if (s == aim && AttackHidden) continue;
                 Vector2 c = RectTransformUtility.WorldToScreenPoint(null, s.baseRect.position);
                 float r = s.baseRect.rect.width * 0.5f * scale * 1.1f;
                 if ((screenPos - c).sqrMagnitude <= r * r) return s;

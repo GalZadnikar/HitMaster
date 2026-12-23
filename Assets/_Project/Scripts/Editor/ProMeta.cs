@@ -188,6 +188,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             MenuFlags(Stretch(meta, "Flags"));
             MenuLevelUp(Stretch(meta, "LevelUp"));
             DressUpgrades(menu);
+            MenuWarp(meta);
             MenuPopup(Stretch(meta, "Popup"));
             var toast = Frame(meta, "Toast", Bottom, 0, 470, 760, 84, Hex("071030f5"));
             Txt(toast.transform, "Text", "", 34, Middle, 0, 2, 720, 60, Yellow);
@@ -474,15 +475,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             }
 
             // ---- what you play, who with, and PLAY
-            var mode = Frame(home, "Mode", Bottom, 0, 322, 1032, 128, Navy);
-            Press(mode);
-            Img(mode.transform, "Icon", "IconMisc/Icon_ImageIcon_Knife_Battle", Middle, -440, 2, 100, 92);
-            Txt(mode.transform, "Name", "QUICK DUEL", 50, Middle, -140, 22, 460, 58, Color.white, Left);
-            Txt(mode.transform, "Note", "1v1", 32, Middle, -140, -28, 460, 40, Sky, Left);
-            Img(mode.transform, "Trophy", "IconMisc/Icon_ImageIcon_Trophy_m", Middle, 236, 0, 60, 50);
-            Txt(mode.transform, "Reward", "+15", 38, Middle, 296, 0, 180, 50, Yellow, TextAlignmentOptions.Right).rectTransform.pivot = new Vector2(.5f, .5f);
-            var change = Img(mode.transform, "Change", "Button/Button01_175_Yellow", Middle, 448, 0, 96, 98);
-            Img(change.transform, "Icon", "IconMisc/Icon_PictoIcon_Next01", Middle, 0, 4, 26, 46);
+            HomeMode(home);
 
             var invite = Img(home, "Invite", "Button/Button01_175_Blue", Bottom, -342, 138, 348, 200);
             Press(invite);
@@ -1370,37 +1363,6 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Press(close);
             Img(close.transform, "Icon", "IconMisc/Icon_PictoIcon_Close", Middle, 0, 4, 42, 42);
             return panel;
-        }
-
-        static void MenuModes(Transform modes)
-        {
-            var panel = Sheet(modes, 800, "CHOOSE MODE");
-            string[] names = { "QUICK DUEL", "CREW BATTLE" };
-            string[] notes = { "1v1  ·  first to 2 K.O.s", "2v2 with a bot partner" };
-            string[] icons = { "IconMisc/Icon_ImageIcon_Knife_Battle", "Icon_ItemIcons/128/Icon_Clan" };
-            for (int i = 0; i < names.Length; i++)
-            {
-                var row = Img(panel.transform, "M" + i, "Button/Button_Square06_Navy", Top, 0, -236 - i * 194, 900, 174);
-                Press(row);
-                var on = Img(row.transform, "On", "Button/Button01_175_Sky", Middle, 0, 0, 900, 174);
-                Img(on.transform, "Check", "UI_Etc/Toggle01_Check_Green", Middle, 378, 8, 84, 84);
-                Img(row.transform, "Icon", icons[i], Middle, -358, 8, 116, 112);
-                Txt(row.transform, "Name", names[i], 52, Middle, 60, 34, 640, 60, Color.white, Left);
-                Txt(row.transform, "Note", notes[i], 30, Middle, 60, -22, 640, 38, Soft, Left);
-                Img(row.transform, "Trophy", "IconMisc/Icon_ImageIcon_Trophy_m", Middle, 178, 34, 60, 50);
-                Txt(row.transform, "Reward", "+" + PlayerRank.WinTrophies(i == 1), 48, Middle, 262, 34, 100, 58, Yellow, Left);
-            }
-            var arena = Frame(panel.transform, "Arena", Top, 0, -632, 900, 150, Row);
-            Img(arena.transform, "Icon", "Icon_ItemIcons/128/Icon_Map", Middle, -358, 0, 108, 108);
-            Txt(arena.transform, "Key", "ARENA", 28, Middle, -170, 0, 200, 38, Soft, Left);
-            Txt(arena.transform, "Name", "RANDOM", 44, Middle, 150, 0, 330, 54);
-            foreach (int side in new[] { -1, 1 })
-            {
-                var b = Img(arena.transform, side < 0 ? "Previous" : "Next", "Button/Button01_175_Blue", Middle, side < 0 ? -58 : 372, 0, 92, 98);
-                Press(b);
-                Img(b.transform, "Icon", "IconMisc/Icon_PictoIcon_Next01", Middle, 0, 4, 24, 42).rectTransform.localEulerAngles = new Vector3(0, 0, side < 0 ? 180 : 0);
-            }
-            Txt(panel.transform, "Hint", "Win trophies in both. Leaving early counts as a loss.", 26, Bottom, 0, 46, 900, 36, Soft);
         }
 
         /// <summary>Play with friends: who is in, a room code to send, and a box for a code you got.</summary>

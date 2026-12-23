@@ -57,6 +57,23 @@ namespace DawnOfPlay.HitMaster.EditorTools
             return page;
         }
 
+        /// <summary>The picture between the two teams goes from edge to edge, also on tablets.</summary>
+        internal static void WideBand(RectTransform band, RectTransform window, RectTransform picture, params RectTransform[] lines)
+        {
+            void Across(RectTransform r, float more = 0)
+            {
+                r.anchorMin = new Vector2(0, .5f);
+                r.anchorMax = new Vector2(1, .5f);
+                r.sizeDelta = new Vector2(more, r.sizeDelta.y);
+            }
+            Across(band, 40);   // a little over the edge
+            Across(window);
+            foreach (var line in lines) Across(line);
+            var cover = picture.gameObject.AddComponent<AspectRatioFitter>();
+            cover.aspectRatio = 1120f / 436;
+            cover.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+        }
+
         static HeroBackdrop Rays(Transform parent, string name, Color color)
         {
             var rays = Stretch(parent, name).gameObject.AddComponent<HeroBackdrop>();
@@ -535,8 +552,9 @@ namespace DawnOfPlay.HitMaster.EditorTools
             window.gameObject.AddComponent<Mask>().showMaskGraphic = true;
             var picture = Img(window.transform, "Picture", null, Middle, 0, 10, 1120, 436);
             picture.preserveAspect = false;
-            Img(stageBand, "Line top", "Frame/BasicFrame_Square", Middle, 0, 196, 1120, 10, Hex("0a0f26"));
-            Img(stageBand, "Line low", "Frame/BasicFrame_Square", Middle, 0, -196, 1120, 10, Hex("0a0f26"));
+            var lineTop = Img(stageBand, "Line top", "Frame/BasicFrame_Square", Middle, 0, 196, 1120, 10, Hex("0a0f26"));
+            var lineLow = Img(stageBand, "Line low", "Frame/BasicFrame_Square", Middle, 0, -196, 1120, 10, Hex("0a0f26"));
+            WideBand(stageBand, window.rectTransform, picture.rectTransform, lineTop.rectTransform, lineLow.rectTransform);
             var plate = Plate(stageBand, "Plate", Middle, 0, -180, 720, 96, Hex("0a0f26"), Hex("16224f"), 20, 20, -4, -4, 6);
             Txt(stageBand, "Name", "BREAKWATER", 66, Middle, 0, -180, 700, 80, Yellow);
             var pill = Plate(stageBand, "Pill", Middle, 0, 190, 640, 56, Hex("0a0f26"), Hex("0a0f26"), -4, -4, 14, 14, 5);

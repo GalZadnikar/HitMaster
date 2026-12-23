@@ -44,6 +44,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1080, 1920);
             scaler.matchWidthOrHeight = .1f;
+            go.AddComponent<TabletScale>();
             go.AddComponent<GraphicRaycaster>();
             var view = go.AddComponent<Tutorial>();
             view.canvas = canvas;

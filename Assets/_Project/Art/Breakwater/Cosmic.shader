@@ -92,7 +92,7 @@ Shader "HitMaster/Cosmic" {
                 return step(.42, seed) * Cut(0, star) * step(max(abs(f.x), abs(f.y)), size);
             }
             float _HeroLight;
-            float _HeroLamp; // global, 0 = none: a lamp from the camera's side, only in the menu (MenuStage)
+            float _HeroLamp; // global, 0 = none: a lamp from the camera's side (MenuStage)
             half4 Frag(Varyings i):SV_Target {
                 float t = _Time.y;
                 half3 n=normalize(i.normal);

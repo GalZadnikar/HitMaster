@@ -105,7 +105,7 @@ Shader "HitMaster/Glitch" {
                 return o;
             }
             float Cut(float edge, float v) { float w = max(fwidth(v), .0008); return smoothstep(edge - w, edge + w, v); }
-            float _HeroLamp; // global, 0 = none: a lamp from the camera's side, only in the menu (MenuStage)
+            float _HeroLamp; // global, 0 = none: a lamp from the camera's side (MenuStage)
             half4 Frag(Varyings i):SV_Target {
                 float t=_Time.y, y=i.at.x;
                 half3 n=normalize(i.normal);

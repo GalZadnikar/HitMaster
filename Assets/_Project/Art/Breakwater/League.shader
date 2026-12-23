@@ -54,8 +54,8 @@ Shader "HitMaster/League" {
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
-            float _HeroLight; // global, 0 = normal: a little more light in the menu (MenuStage)
-            float _HeroLamp; // global, 0 = none: a lamp from the camera's side, only in the menu (MenuStage)
+            float _HeroLight; // global, 0 = normal: extra light on heroes (MenuStage)
+            float _HeroLamp; // global, 0 = none: a lamp from the camera's side (MenuStage)
             struct Varyings {
                 float4 positionCS:SV_POSITION;
                 float2 uv:TEXCOORD0;

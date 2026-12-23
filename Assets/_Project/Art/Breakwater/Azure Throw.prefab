@@ -4902,6 +4902,7 @@ MonoBehaviour:
   tintRenderers:
   - {fileID: 7041063608568260448}
   impactVfx: {fileID: 7436702778679588393, guid: bff524fb65f8940cbba68a0904a6b4ad, type: 3}
+  faceSplat: {fileID: 0}
   tintTrail: 0
   radius: 0.38
   spinSpeed: 1100
@@ -4939,6 +4940,11 @@ MonoBehaviour:
   bounceFlight: 0.53
   bounceHeight: 2.15
   bounceRadius: 0.85
+  lobRange: 0
+  edgeFrom: 1
+  edgeDamage: 1
+  countdown: 0
+  leavesTrap: {fileID: 0}
 --- !u!1 &1582334943346226641
 GameObject:
   m_ObjectHideFlags: 0
@@ -5095,7 +5101,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 9d01747e184944f139f3c1305449ca51, type: 2}
+  - {fileID: 2100000, guid: 81e3113504024461abcc5531f5e79e47, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

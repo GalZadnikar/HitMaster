@@ -35,6 +35,7 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("Degrees a handle tips forward in a match, so the camera above sees more of the blade.")]
         public float matchTip = 38f;
         MatchManager _match;
+        Camera _view;
         bool _showcase;
 
         Transform _body, _handL, _handR, _holder;
@@ -321,15 +322,17 @@ namespace DawnOfPlay.HitMaster
                 var axis = HandAxis(hand, turn * Vector3.forward);
                 var face = HandAxis(hand, turn * Vector3.right);
                 position = InHand(hand, HandleAt);
+                if (!_showcase)
+                {
+                    // the flat side always looks at the camera, also while the arm swings back; seen from its edge
+                    // a cleaver is a black bar and a boomerang a dark stick
+                    if (_view == null) _view = Camera.main;
+                    var flat = Vector3.ProjectOnPlane(_view != null ? -_view.transform.forward : up, axis);
+                    face = flat.sqrMagnitude > .01f ? flat.normalized : -face;
+                }
                 if (_hold == HoldStyle.Blade)
                 {
                     // +X runs down the blade and +Y is the painted face
-                    if (!_showcase)
-                    {
-                        // from above the painted side always looks up, also while the arm swings back
-                        var top = Vector3.ProjectOnPlane(up, axis);
-                        face = top.sqrMagnitude > .01f ? top.normalized : -face;
-                    }
                     rotation = Quaternion.LookRotation(Vector3.Cross(axis, face), face);
                     size *= _showcase ? .91f : 1.08f;
                 }

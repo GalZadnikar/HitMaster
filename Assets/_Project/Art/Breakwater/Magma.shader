@@ -59,7 +59,7 @@ Shader "HitMaster/Magma" {
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             float _HeroLight;
-            float _HeroLamp; // global, 0 = none: a lamp from the camera's side, only in the menu (MenuStage)
+            float _HeroLamp; // global, 0 = none: a lamp from the camera's side (MenuStage)
             struct Varyings {
                 float4 positionCS:SV_POSITION;
                 float3 rest:TEXCOORD0;

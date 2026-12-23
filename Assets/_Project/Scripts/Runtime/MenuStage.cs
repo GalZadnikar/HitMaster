@@ -15,8 +15,13 @@ namespace DawnOfPlay.HitMaster
         [Range(0f, 0.6f)] public float heroLight = 0.42f;
         [Tooltip("The same on the home screen.")]
         [Range(0f, 0.6f)] public float homeLight = 0.36f;
-        [Tooltip("A lamp from the camera's side, only in the menu: lifts the shade and puts a bright light on face and chest. 0 = the light of a match.")]
+        [Tooltip("A lamp from the camera's side, in the menu: lifts the shade and puts a bright light on face and chest. 0 = the light of a match.")]
         [Range(0f, 1f)] public float lamp = 1f;
+        [Header("In a match")]
+        [Tooltip("Extra light on heroes and their throwables in a match. The same as on the home screen, so a hero looks the same in both. 0 = how it was before 23 Dec 2026.")]
+        [Range(0f, 0.6f)] public float matchLight = 0.36f;
+        [Tooltip("The lamp from the camera's side in a match.")]
+        [Range(0f, 1f)] public float matchLamp = 1f;
 
         static readonly int TintId = Shader.PropertyToID("_Tint"), HallId = Shader.PropertyToID("_Hall"), HeroLightId = Shader.PropertyToID("_HeroLight"), LampId = Shader.PropertyToID("_HeroLamp"), CosmicId = Shader.PropertyToID("_Cosmic");
         /// <summary>The hero page has its own look: a sunburst in the hero's colour instead of the blue home stage.</summary>
@@ -46,8 +51,8 @@ namespace DawnOfPlay.HitMaster
 
         void OnDisable()
         {
-            Shader.SetGlobalFloat(HeroLightId, 0f);     // matches keep their own light
-            Shader.SetGlobalFloat(LampId, 0f);
+            Shader.SetGlobalFloat(HeroLightId, matchLight);
+            Shader.SetGlobalFloat(LampId, matchLamp);
             var arenas = Arenas;
             if (arenas == null || arenas.stages == null || arenas.stages.Length == 0) return;
             foreach (var part in arenas.stages[arenas.Current].scenery)
@@ -60,6 +65,14 @@ namespace DawnOfPlay.HitMaster
             _target = HeroBackdrop.ColorOf(hero);
             _wanted = Champions.Get(hero) != null && Champions.Get(hero).rarity == Rarity.Legendary ? 1f : 0f;
             if (_now.a <= 0f) { _now = _target; _cosmic = _wanted; Apply(); }
+        }
+
+        void OnValidate()
+        {
+            if (!Application.isPlaying) return;     // try the sliders while the game runs
+            if (isActiveAndEnabled) { Apply(); return; }
+            Shader.SetGlobalFloat(HeroLightId, matchLight);
+            Shader.SetGlobalFloat(LampId, matchLamp);
         }
 
         void Update()

@@ -110,7 +110,9 @@ SubShader{
 			OUT.texcoord0 = v.texcoord0;
 			OUT.texcoord1 = TRANSFORM_TEX(v.texcoord1, _FaceTex);
 			float2 pixelSize = vPosition.w;
-			pixelSize /= abs(float2(_ScreenParams.x * UNITY_MATRIX_P[0][0], _ScreenParams.y * UNITY_MATRIX_P[1][1]));
+			// HitMaster fix: the whole matrix, not only its diagonal. On a screen whose panel is mounted sideways (the big screen
+			// of a Galaxy Z Fold) Android turns the picture by 90 degrees and the diagonal is 0: text in scroll lists was invisible.
+			pixelSize /= abs(mul((float2x2)UNITY_MATRIX_P, _ScreenParams.xy));
 
 			// Clamp _ClipRect to 16bit.
 			const float4 clampedRect = clamp(_ClipRect, -2e10, 2e10);

@@ -54,7 +54,9 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("Traps per island in a wave right after the quiet time.")]
         public int trapsPerWaveStart = 1;
         [Tooltip("Traps per island in a wave once the round has run for 'rampTime'.")]
-        public int trapsPerWaveMax = 3;
+        public int trapsPerWaveMax = 2;
+        [Tooltip("At least this many seconds between two waves. A trap event that comes sooner is left out; boxes keep their pace.")]
+        public float trapGap = 12f;
         [Tooltip("Chance a wave has one trap fewer than the current maximum, so waves vary in size.")]
         [Range(0f, 1f)] public float smallerWaveChance = 0.35f;
 
@@ -94,7 +96,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Current gap between events, for debugging / tuning.</summary>
         public float CurrentInterval => Mathf.Lerp(startInterval, minInterval, Ramp01);
 
-        float _nextEvent;
+        float _nextEvent, _nextTraps;
         bool _running;
         int _sameKindStreak;
         bool _lastWasTrap;
@@ -107,6 +109,7 @@ namespace DawnOfPlay.HitMaster
             Clear();
             RoundTime = 0f;
             _nextEvent = quietTime;
+            _nextTraps = 0f;
             _sameKindStreak = 0;
             _boxStreak = 0;
             _running = true;
@@ -140,7 +143,12 @@ namespace DawnOfPlay.HitMaster
             _sameKindStreak = trap == _lastWasTrap ? _sameKindStreak + 1 : 1;
             _lastWasTrap = trap;
 
-            if (trap && SpawnTrapWave(TrapsThisWave()) > 0) return;
+            if (trap && RoundTime < _nextTraps) return;
+            if (trap && SpawnTrapWave(TrapsThisWave()) > 0)
+            {
+                _nextTraps = RoundTime + trapGap;
+                return;
+            }
             {   // also when there is no room for another stone
                 Team island = NextBoxIsland();
                 SpawnBox(island, PickBonus(island));
@@ -175,13 +183,22 @@ namespace DawnOfPlay.HitMaster
                 {
                     int there = blockers ? Blockers(team) : Count(team, true);
                     if (there >= most || !FindSpot(team, blockers ? boxDistanceFromFighter : minDistanceFromFighter, out Vector3 pos)) break;
-                    made++;
+                    // create first, then tell: inside '?.Invoke(...)' nothing is created while nobody listens (matches against bots)
                     if (blockers)
                     {
                         var type = BonusBox.BlockerType(Random.Range(0, Mathf.Max(1, blockerPrefab.looks.Length)));
-                        BoxSpawned?.Invoke(CreateBox(team, pos, type, ++_nextId, Random.Range(-28f, 28f)));
+                        var stone = CreateBox(team, pos, type, ++_nextId, Random.Range(-28f, 28f));
+                        if (stone == null) continue;
+                        made++;
+                        BoxSpawned?.Invoke(stone);
                     }
-                    else TrapSpawned?.Invoke(CreateTrap(team, pos, ++_nextId));
+                    else
+                    {
+                        var trap = CreateTrap(team, pos, ++_nextId);
+                        if (trap == null) continue;
+                        made++;
+                        TrapSpawned?.Invoke(trap);
+                    }
                 }
             }
             return made;

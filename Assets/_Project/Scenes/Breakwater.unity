@@ -160848,22 +160848,22 @@ MonoBehaviour:
   - stage: BREAKWATER
     kind: 4
     prefab: {fileID: 0}
-    max: 3
+    max: 2
     share: 0.67
   - stage: FROSTFALL
     kind: 2
     prefab: {fileID: 8760453409096524626, guid: a6cfc82ab86b24de48db9a48c05ef8da, type: 3}
-    max: 3
+    max: 2
     share: 0.67
   - stage: EMBER RIFT
     kind: 3
     prefab: {fileID: 5375083829731895071, guid: 1669b031dc173443d944914226ba8499, type: 3}
-    max: 3
+    max: 2
     share: 0.67
   - stage: WILDWOOD
     kind: 1
     prefab: {fileID: 5043397152350205754, guid: a5b4cc6c5216141d5b77ced23878b7f3, type: 3}
-    max: 4
+    max: 3
     share: 1
   blockerPrefab: {fileID: 3750722125334515736, guid: f42af5787b1a941c898c0f5f5bb1a8de, type: 3}
   quietTime: 8
@@ -160872,7 +160872,8 @@ MonoBehaviour:
   rampTime: 60
   trapChance: 0.45
   trapsPerWaveStart: 1
-  trapsPerWaveMax: 3
+  trapsPerWaveMax: 2
+  trapGap: 12
   smallerWaveChance: 0.35
   maxTraps: 4
   maxBoxes: 2

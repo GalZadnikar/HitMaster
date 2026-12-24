@@ -36,7 +36,6 @@ namespace DawnOfPlay.HitMaster
             Click(BoxPanel + "Close", CloseBox);
             var view = T(BoxPanel + "View");
             if (!view || !view.TryGetComponent(out _boxes)) return;
-            _boxes.Turned = PaintTag;
             _boxes.Landed = i =>
             {
                 if (packOpening != null) Sound(packOpening.impact, 0.3f, 1.15f + 0.08f * i);
@@ -46,7 +45,7 @@ namespace DawnOfPlay.HitMaster
 
         Sprite BonusIcon(BonusType type, ChampionDef def) =>
             type == BonusType.Special && def != null && def.specialIcon != null ? def.specialIcon : (int)type < bonusIcons.Length ? bonusIcons[(int)type] : null;
-        static Color BonusColor(BonusType type, ChampionDef def) => type == BonusType.Special && def != null && def.specialIcon != null ? def.color : Bonus.Color(type);
+        static Color BonusColor(BonusType type, ChampionDef def) => PowerCube.ColorOf(type, def);
 
         /// <summary>What is in one of the three boxes.</summary>
         BonusType InBox(int slot)
@@ -55,6 +54,12 @@ namespace DawnOfPlay.HitMaster
             return choices[Mathf.Clamp(_inBox[slot], 0, choices.Length - 1)];
         }
         Color BoxColor(int slot) => BonusColor(InBox(slot), Champions.Get(_viewed));
+        BoxStage.Look BoxLook(int slot)
+        {
+            var type = InBox(slot);
+            var def = Champions.Get(_viewed);
+            return new BoxStage.Look { color = BonusColor(type, def), deep = PowerCube.DeepOf(type, def), sign = PowerCube.SignOf(type, def) };
+        }
 
         void OpenBox()
         {
@@ -65,26 +70,17 @@ namespace DawnOfPlay.HitMaster
             _boxNew = PlayerProfile.BoxNews(_viewed) ? BoxBonuses.Open(def, PlayerProfile.LoadoutOf(_viewed)) - 1 : BoxChoices;
             PlayerProfile.BoxLookedAt(_viewed);
             Show(BoxPanel + "Fly", false);
-            for (int i = 0; i < BoxBonuses.Slots; i++) PaintTag(i);
             PaintBox();
             Show("Box", true);
             if (_boxes == null) return;
             _boxes.Choose(0);
-            _boxes.Drop(BoxColor);
+            _boxes.Drop(BoxLook);
         }
 
         void CloseBox()
         {
             LandFly();
             Show("Box", false);
-        }
-
-        /// <summary>The badge over a box.</summary>
-        void PaintTag(int slot)
-        {
-            string icon = BoxPanel + "View/T" + slot + "/Icon";
-            Pic(icon, BonusIcon(InBox(slot), Champions.Get(_viewed)));
-            Tint(icon, BoxColor(slot));
         }
 
         void PaintBox()
@@ -179,7 +175,7 @@ namespace DawnOfPlay.HitMaster
                 Pic(fly, BonusIcon(InBox(slot), Champions.Get(_viewed)));
                 Tint(fly, BoxColor(slot));
                 Show(fly, true);
-                Vector3 a = from.position, b = to.position - (to.position - from.position).normalized * 20f;
+                Vector3 a = from.position, b = to.position;
                 for (float t = 0f; t < 1f; t += Mathf.Min(0.05f, Time.unscaledDeltaTime) / 0.24f)
                 {
                     picture.position = Vector3.LerpUnclamped(a, b, t * t);
@@ -191,9 +187,9 @@ namespace DawnOfPlay.HitMaster
             _boxFly = null;
             if (packOpening != null) Sound(packOpening.chime, 0.5f, 1.25f);
             Haptics.Play(HapticKind.Medium);
-            if (_boxes == null) { PaintTag(slot); if (other >= 0) PaintTag(other); yield break; }
-            _boxes.Change(slot, BoxColor(slot));
-            if (other >= 0) _boxes.Change(other, BoxColor(other));
+            if (_boxes == null) yield break;
+            _boxes.Change(slot, BoxLook(slot));
+            if (other >= 0) _boxes.Change(other, BoxLook(other));
         }
 
         /// <summary>Something else was tapped while a picture was in the air: everything is where it belongs at once.</summary>
@@ -203,11 +199,8 @@ namespace DawnOfPlay.HitMaster
             StopCoroutine(_boxFly);
             _boxFly = null;
             Show(BoxPanel + "Fly", false);
-            for (int i = 0; i < BoxBonuses.Slots; i++)
-            {
-                PaintTag(i);
-                if (_boxes != null) _boxes.Set(i, BoxColor(i));
-            }
+            if (_boxes == null) return;
+            for (int i = 0; i < BoxBonuses.Slots; i++) _boxes.Set(i, BoxLook(i));
         }
     }
 }

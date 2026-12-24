@@ -17,25 +17,28 @@ namespace DawnOfPlay.HitMaster
         const float Pitch = 26f, View = 30f, Distance = 7f, Middle = 0.95f, Gap = 1.9f;
         const float DropHeight = 7f, Fall = 0.34f, Hop = 0.52f;
         static readonly Vector3 Place = new Vector3(0f, 0f, -600f);
-        static readonly float[] Rest = { 166f, 193f, 200f };
-        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor"), EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        static readonly float[] Rest = { 13f, 28f, 43f };    // each shows the camera the same corner
 
         public BonusBox box;
         public Material beach, shadow;
-        [Tooltip("The badge over each box; it follows the box.")]
+        [Tooltip("Empty things that follow the middle of each box: there the picture of a new bonus flies to.")]
         public RectTransform[] tags = new RectTransform[0];
 
         /// <summary>A box touched the ground.</summary>
         public Action<int> Landed;
-        /// <summary>The moment in the jump when the new bonus should show.</summary>
-        public Action<int> Turned;
+        /// <summary>What a box shows: the colour of the bonus, its depth and its sign (see PowerCube).</summary>
+        public struct Look
+        {
+            public Color color, deep;
+            public int sign;
+        }
 
         class Chest
         {
             public Transform root;
             public Renderer body;
-            public Color color, next;
-            public float wait, hop = -1f, punch, flash, size = 1f, tag;
+            public Look look, next;
+            public float wait, hop = -1f, punch, flash, size = 1f;
             public bool down, turned;
         }
 
@@ -135,7 +138,7 @@ namespace DawnOfPlay.HitMaster
         // ------------------------------------------------------------------ what the window asks for
 
         /// <summary>The boxes fall in, one after the other.</summary>
-        public void Drop(Func<int, Color> color)
+        public void Drop(Func<int, Look> look)
         {
             if (_set == null) return;
             for (int i = 0; i < _chests.Length; i++)
@@ -144,9 +147,10 @@ namespace DawnOfPlay.HitMaster
                 c.wait = 0.12f + 0.13f * i + Fall;
                 c.down = false;
                 c.hop = -1f;
-                c.tag = c.punch = c.flash = 0f;
+                c.punch = c.flash = 0f;
                 c.size = i == _chosen ? 1.12f : 0.94f;
-                Colour(c, c.color = c.next = color(i));
+                c.look = c.next = look(i);
+                Dress(c);
             }
             LateUpdate();
         }
@@ -158,23 +162,23 @@ namespace DawnOfPlay.HitMaster
         }
 
         /// <summary>The box jumps, turns around and comes down in another colour.</summary>
-        public void Change(int slot, Color color)
+        public void Change(int slot, Look look)
         {
             if (_set == null) return;
             var c = _chests[slot];
-            c.next = color;
+            c.next = look;
             c.turned = false;
             if (c.down) c.hop = 0f;
         }
 
         /// <summary>The same without a jump.</summary>
-        public void Set(int slot, Color color)
+        public void Set(int slot, Look look)
         {
             if (_set == null) return;
             var c = _chests[slot];
-            c.color = c.next = color;
+            c.look = c.next = look;
             c.turned = true;
-            if (c.flash <= 0f) Colour(c, color);
+            if (c.flash <= 0f) Dress(c);
         }
 
         // ------------------------------------------------------------------ moving
@@ -187,7 +191,7 @@ namespace DawnOfPlay.HitMaster
             for (int i = 0; i < _chests.Length; i++)
             {
                 var c = _chests[i];
-                float y = 0f, yaw = Rest[i], tag;
+                float y = 0f, yaw = Rest[i];
                 var scale = Vector3.one;
                 c.size = Mathf.MoveTowards(c.size, i == _chosen ? 1.12f : 0.94f, dt * 1.6f);
                 if (!c.down)
@@ -201,10 +205,9 @@ namespace DawnOfPlay.HitMaster
                     {
                         c.down = true;
                         c.punch = 1f;
-                        Puff(i, c.color);
+                        Puff(i, c.look.color);
                         Landed?.Invoke(i);
                     }
-                    tag = 0f;
                 }
                 else if (c.hop >= 0f)
                 {
@@ -217,38 +220,28 @@ namespace DawnOfPlay.HitMaster
                     if (k > 0.45f && !c.turned)
                     {
                         c.turned = true;
-                        c.color = c.next;
+                        c.look = c.next;
                         c.flash = 0.1f;
-                        Colour(c, Color.white);
-                        c.tag = 0f;
-                        Turned?.Invoke(i);
+                        Dress(c);
                     }
-                    tag = c.turned ? -1f : 1f - k * 5f;
                     if (c.hop >= 1f)
                     {
                         c.hop = -1f;
                         c.punch = 1f;
-                        Puff(i, c.color);
+                        Puff(i, c.look.color);
                     }
                 }
                 else
                 {
-                    tag = -1f;
-                    if (i == _chosen)   // it breathes a little: this is the one you are changing
-                    {
-                        y = 0.05f + 0.05f * Mathf.Sin(_clock * 3.4f);
-                        yaw += 9f * Mathf.Sin(_clock * 1.7f);
-                    }
-                }
-                if (tag < 0f)
-                {
-                    c.tag = Mathf.Min(1f, c.tag + dt / 0.24f);
-                    tag = 1f + 2.4f * Mathf.Pow(c.tag - 1f, 3f) + 1.4f * Mathf.Pow(c.tag - 1f, 2f);
+                    // they hover; the one you are changing more than the others
+                    float more = i == _chosen ? 1f : 0.45f;
+                    y = (0.05f + 0.05f * Mathf.Sin(_clock * 3.4f + i)) * more;
+                    yaw += 14f * more * Mathf.Sin(_clock * 1.3f + i * 1.9f);
                 }
                 if (c.flash > 0f)
                 {
                     c.flash -= dt;
-                    if (c.flash <= 0f) Colour(c, c.color);
+                    if (c.flash <= 0f) Dress(c);
                 }
                 c.punch = Mathf.Max(0f, c.punch - dt * 3.4f);
                 float squash = Mathf.Sin(c.punch * Mathf.PI * 3f) * c.punch * 0.24f;
@@ -256,19 +249,17 @@ namespace DawnOfPlay.HitMaster
                 c.root.rotation = Quaternion.Euler(0f, yaw, 0f);
                 c.root.localScale = Vector3.Scale(scale, new Vector3(1f + squash, 1f - squash, 1f + squash)) * c.size;
                 if (i >= tags.Length || tags[i] == null) continue;
-                var at = _cam.WorldToViewportPoint(c.root.position + Vector3.up * (1.72f * c.size));
+                var at = _cam.WorldToViewportPoint(c.root.position + Vector3.up * (PowerCube.Middle * c.size));
                 tags[i].anchorMin = tags[i].anchorMax = new Vector2(at.x, at.y);
                 tags[i].anchoredPosition = Vector2.zero;
-                tags[i].localScale = Vector3.one * Mathf.Max(0.001f, tag * (i == _chosen ? 1.1f : 0.9f));
             }
         }
 
-        void Colour(Chest c, Color color)
+        void Dress(Chest c)
         {
             if (c.body == null) return;
             c.body.GetPropertyBlock(_block);
-            _block.SetColor(BaseColorId, color);
-            _block.SetColor(EmissionColorId, color * 0.45f);    // as in a match, see BonusBox
+            PowerCube.Dress(_block, c.look.color, c.look.deep, c.look.sign, 0f, c.flash > 0f ? 1f : 0f, false);
             c.body.SetPropertyBlock(_block);
         }
 

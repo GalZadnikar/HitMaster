@@ -4,7 +4,8 @@ namespace DawnOfPlay.HitMaster
 {
     /// <summary>
     /// The line of a beam while it is being charged: as long as it reaches right now and as wide as it will be, for everyone to
-    /// see. When it is let go the line turns white and closes in, and then the beam is there. It is a copy of the player's aim line.
+    /// see. It comes out of what he holds, like the beam (AimIndicator.LayBeam). When it is let go the line turns white and closes
+    /// in, and then the beam is there. It is a copy of the player's aim line.
     /// A Fighter adds this to itself; nothing has to be set up in the scene.
     /// </summary>
     [DefaultExecutionOrder(60)]
@@ -50,12 +51,13 @@ namespace DawnOfPlay.HitMaster
             }
             _line.readyColor = color;
             _line.SetShot(false, width / Mathf.Max(0.1f, _line.width));
+            _line.SetFan(fighter, locked && fighter.BeamIsUlti);
             _line.owner = fighter.team;
             _line.Show(fighter.transform.position, fighter.BeamDirection, fighter.BeamLength, true);
 
             if (_gather != null)
             {
-                _gather.transform.position = fighter.transform.position + Vector3.up * 1.15f;
+                _gather.transform.position = fighter.ReleasePoint(fighter.transform.position + Vector3.up * 1.15f);
                 if (!_gather.isPlaying) _gather.Play();
                 var emission = _gather.emission;
                 emission.rateOverTime = locked ? 0f : Mathf.Lerp(16f, 46f, charge);

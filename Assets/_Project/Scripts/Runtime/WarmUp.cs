@@ -80,7 +80,7 @@ namespace DawnOfPlay.HitMaster
             var feel = GameFeel.Instance;
             if (feel != null)
             {
-                foreach (var fx in new[] { feel.throwVfx, feel.hitVfx, feel.koVfx, feel.missVfx, feel.splashVfx, feel.burstVfx, feel.explosionVfx, feel.healVfx, feel.blockerLandVfx, feel.blockerBreakVfx }) Add(fx);
+                foreach (var fx in new[] { feel.throwVfx, feel.hitVfx, feel.koVfx, feel.missVfx, feel.splashVfx, feel.burstVfx, feel.explosionVfx, feel.healVfx, feel.blockerLandVfx, feel.blockerBreakVfx, feel.boxBreakVfx }) Add(fx);
                 foreach (var fx in feel.hazardVfx) Add(fx);
             }
             var director = match.director;

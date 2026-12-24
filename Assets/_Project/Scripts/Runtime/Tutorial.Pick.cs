@@ -363,6 +363,7 @@ namespace DawnOfPlay.HitMaster
             _me.AimOverride = null;
             if (!calm && _me.animator != null) _me.animator.CrossFadeInFixedTime("Locomotion", 0.2f, 0);
             if (_match.controlsRoot != null) _match.controlsRoot.SetActive(true);
+            Stick(_sticks != null ? _sticks.aim : null, false);     // switching them on brought it back
             if (_control != null) _control.enabled = true;
             ClearTheBeach();
         }

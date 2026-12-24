@@ -43,6 +43,8 @@ namespace DawnOfPlay.HitMaster
         [Header("Map hazards and heal box")]
         [Tooltip("Dust and chunks when a stone lands, and pieces when it breaks (tinted).")]
         public GameObject blockerLandVfx, blockerBreakVfx;
+        [Tooltip("A bonus box breaks: pieces of glass in its colour.")]
+        public GameObject boxBreakVfx;
         [Tooltip("The moment roots, ice or lava become dangerous, one per kind in the order of HazardKind (empty = none).")]
         public GameObject[] hazardVfx = new GameObject[0];
         [Tooltip("Green crosses around a hero who gets health back.")]
@@ -253,7 +255,11 @@ namespace DawnOfPlay.HitMaster
             if (cameraShake != null) cameraShake.AddTrauma(boxBreakShake * 0.6f);
         }
 
-        void Burst(BonusBox box) => Spawn(box.Blocker && blockerBreakVfx != null ? blockerBreakVfx : burstVfx, box.transform.position + Vector3.up * 0.1f, Quaternion.identity, box.Tint);
+        void Burst(BonusBox box)
+        {
+            if (!box.Blocker && boxBreakVfx != null) Spawn(boxBreakVfx, box.transform.position + Vector3.up * PowerCube.Middle, Quaternion.identity, box.Tint);
+            else Spawn(box.Blocker && blockerBreakVfx != null ? blockerBreakVfx : burstVfx, box.transform.position + Vector3.up * 0.1f, Quaternion.identity, box.Tint);
+        }
 
         /// <summary>A stone hits the beach: heavier than a box.</summary>
         public void PlayBlockerLanding(Vector3 position)

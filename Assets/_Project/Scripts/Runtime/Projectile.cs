@@ -652,19 +652,21 @@ namespace DawnOfPlay.HitMaster
         void Strike(Vector3 from, float length, int half)
         {
             Vector3 to = from + Direction * length;
+            // the light comes out of what he holds, not out of his chest (unless he has moved on, like for an aftershock); what it
+            // hits and the line that announced it are the same way (AimIndicator.LayBeam)
+            Vector3 hand = half == 0 ? Hand() : from;
+            if (half == 0) _fromHand = (hand - from).sqrMagnitude < 2.6f;
+            if (half == 0 && _fromHand) from = new Vector3(hand.x, from.y, hand.z);
             if (half < beams.Length && beams[half] != null)
             {
                 beams[half].enabled = true;
                 beams[half].positionCount = 2;
-                // the light comes out of what he holds, not out of his chest (unless he has moved on, like for an aftershock)
-                Vector3 hand = half == 0 ? Hand() : from;
-                _fromHand = half == 0 && (hand - from).sqrMagnitude < 2.6f;
-                beams[half].SetPosition(0, _fromHand ? hand : from - Direction * (half == 0 ? 0.1f : 0f));
+                beams[half].SetPosition(0, half == 0 && _fromHand ? hand : from - Direction * (half == 0 ? 0.1f : 0f));
                 beams[half].SetPosition(1, to);
                 beams[half].widthMultiplier = 0f;
                 _beamLit[half] = 0f;
             }
-            if (sparkles != null) Shower(from, length);
+            if (sparkles != null) Shower(half == 0 && _fromHand ? hand : from, to);
             var a = new Vector2(from.x, from.z);
             var b = new Vector2(to.x, to.z);
             for (int i = 0; i < Fighter.All.Count; i++)
@@ -700,14 +702,14 @@ namespace DawnOfPlay.HitMaster
         Vector3 Hand() => Owner != null ? Owner.ReleasePoint(_origin) : _origin;
 
         /// <summary>Sparks all along the beam.</summary>
-        void Shower(Vector3 from, float length)
+        void Shower(Vector3 from, Vector3 to)
         {
-            int n = Mathf.Clamp(Mathf.RoundToInt(length * 3.2f), 8, 60);
+            int n = Mathf.Clamp(Mathf.RoundToInt(Vector3.Distance(from, to) * 3.2f), 8, 60);
             var at = new ParticleSystem.EmitParams { applyShapeToPosition = false };
             for (int i = 0; i < n; i++)
             {
                 Vector3 off = Random.insideUnitSphere * radius;
-                at.position = from + Direction * (length * (i + Random.value) / n) + off;
+                at.position = Vector3.Lerp(from, to, (i + Random.value) / n) + off;
                 at.velocity = off * 5f + Vector3.up * Random.Range(0.2f, 1.6f) + Direction * Random.Range(0f, 3f);
                 sparkles.Emit(at, 1);
             }

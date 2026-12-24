@@ -72,6 +72,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             mat.SetColor("_Low", Hex("20dcff"));
             mat.SetColor("_Near", Hex("1236b0"));
             mat.SetFloat("_Pattern", .06f);
+            mat.SetTexture("_Clouds", AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/_Project/Art/Breakwater/CardClouds.png"));
             mat.SetVector("_Hero", new Vector4(0, 0, -5.9f, 0));
             const string icons = "Assets/_Project/Art/Breakwater/LeagueUI/";
             mat.SetTexture("_IconA", AssetDatabase.LoadAssetAtPath<Texture2D>(icons + "Cleaver.png"));
@@ -126,6 +127,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             menu.lobby = lobby;
             menu.logo = lobby.root.transform.Find("SafeArea/Breakwater League")?.gameObject;
             AsSprite(PackArt);
+            AsSprite(BoxPicture);
             menu.coinIcon = Spr("UI_Etc/ResourceBar_Icon_Coin");
             menu.coinPile = Spr("Icon_ShopItems/ShopItem_Coin_5");
             menu.gemPile = Spr("Icon_ShopItems/ShopItem_Gem_Purple_5");
@@ -139,6 +141,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             menu.arrowReady = Spr("Button/Button01_175_Green");
             menu.arrowMissing = Spr("Button/Button01_175_Gray");
             menu.goldCell = Spr("Button/Button01_175_Yellow");
+            menu.barFills = System.Array.ConvertAll(BarFills, Spr);
+            menu.rarityFrames = System.Array.ConvertAll(RarityFrames, name => Spr("Button/Button01_225_" + name));
             menu.navyCell = Spr("Button/Button_Square06_Navy");
             AsSprite(WarpIcon);
             menu.eventIcon = Spr(WarpIcon);
@@ -165,12 +169,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
             // the roster's big pictures (HitMaster > Art > Photograph heroes for the cards)
             var roster = Object.FindFirstObjectByType<Champions>(FindObjectsInactive.Include);
-            foreach (var def in roster.list)
-            {
-                def.cardArt = AssetDatabase.LoadAssetAtPath<Sprite>(CardArt + def.displayName + ".png");
-                def.cardHead = HeadOf(CardArt + def.displayName + ".png");
-            }
-            EditorUtility.SetDirty(roster);
+            foreach (var def in roster.list) def.cardArt = AssetDatabase.LoadAssetAtPath<Sprite>(CardArt + def.displayName + ".png");
+            MeasureHeroes();
 
             MenuHome(Stretch(meta, "Home"));
             MenuRoster(Stretch(meta, "Heroes"));
@@ -605,6 +605,31 @@ namespace DawnOfPlay.HitMaster.EditorTools
             EditorSceneManager.MarkSceneDirty(menu.gameObject.scene);
         }
 
+        /// <summary>Only the page with all heroes, without building the whole menu again.</summary>
+        [MenuItem("HitMaster/Refresh Heroes Page")]
+        public static void RefreshRoster()
+        {
+            var scene = EditorSceneManager.GetActiveScene();
+            var menu = Object.FindFirstObjectByType<MetaMenu>(FindObjectsInactive.Include);
+            var old = menu ? menu.transform.Find("Heroes") : null;
+            if (Application.isPlaying || scene.path != GameScene || !old)
+            {
+                Debug.LogWarning("Open " + GameScene + " (not in Play mode) to refresh the heroes page.");
+                return;
+            }
+            int place = old.GetSiblingIndex();
+            bool on = old.gameObject.activeSelf;
+            Object.DestroyImmediate(old.gameObject);
+            var page = Stretch(menu.transform, "Heroes");
+            MenuRoster(page);
+            AddPressFeel(page);
+            page.SetSiblingIndex(place);
+            page.gameObject.SetActive(on);
+            menu.barFills = System.Array.ConvertAll(BarFills, Spr);
+            EditorUtility.SetDirty(menu);
+            EditorSceneManager.MarkSceneDirty(scene);
+        }
+
         /// <summary>All heroes in a list that scrolls. MetaMenu makes one card per champion from the two templates.</summary>
         static void MenuRoster(Transform page)
         {
@@ -631,66 +656,36 @@ namespace DawnOfPlay.HitMaster.EditorTools
             scroll.horizontal = false;
             scroll.scrollSensitivity = 40;
 
-            var card = CardBase(content, "Card", out var window);
-            card.sprite = Spr("Button/Button01_225_Green");
-            // the name and the numbers stand on a dark foot, whatever the frame's colour
-            Img(card.transform, "Foot", "Frame/BasicFrame_Round20", Bottom, 0, 92, 312, 164, Hex("0b1640"));
-            var rays = Stretch(window, "Rays").gameObject.AddComponent<HeroBackdrop>();
-            rays.color = HeroBackdrop.ColorOf(0);
-            rays.raycastTarget = false;
-            PopOut(card.transform, (RectTransform)window, 42);
-            Txt(card.transform, "Name", "HERO", 44, Bottom, 0, 106, 304, 52);
-            var bar = Bar(card.transform, "Cards", Bottom, 0, 49, 284, 40, "Slider/Slider_Level01_Fill_Blue", .5f);
-            Txt(bar, "Count", "0 / 5", 26, Middle, 0, 1, 220, 32);
-            PowerPill(card.transform, TopLeft, 76, -229, 126, 46, 34);   // at the feet: faces and weapons stay free
-            var up = Img(card.transform, "Upgrade", "Button/Button01_175_Green", Bottom, 130, 54, 58, 58);
-            Img(up.transform, "Arrow", "IconMisc/Icon_PictoIcon_Next01", Middle, 0, 3, 15, 27).rectTransform.localEulerAngles = new Vector3(0, 0, 90);
-            RarityLook(card.transform, card, Top, 0, -277, 238, 40, 30);
-            // a power-up waits: instead of the green arrow, a ribbon nobody can miss
-            var news = Plate(card.transform, "PowerUp", Bottom, 0, 4, 250, 50, Hex("d25cff"), Hex("7a24d8"), 8, 0, 0, 8, 5);
-            Img(news.transform, "Star", "Icon_ItemIcons/128/Icon_Star", Middle, -112, 6, 70, 70);
-            Txt(news.transform, "Label", "POWER-UP!", 34, Middle, 18, 1, 200, 44);
-            var beat = news.gameObject.AddComponent<UiAlive>();
-            beat.breathe = .07f;
-            news.gameObject.SetActive(false);
-            // cards that wait for a hero who is still locked
-            var saved = Img(card.transform, "Saved", "Slider/Slider_Level01_Bg", TopLeft, 76, -229, 118, 46, Hex("0a1440f5"));
-            Img(saved.transform, "Icon", "Icon_ItemIcons/128/Icon_Cards", Middle, -36, 1, 50, 50);
-            Txt(saved.transform, "Number", "12", 34, Middle, 18, 1, 74, 44, Sky);
-            // a hero that is still locked: a padlock, and what it costs in the place of its cards
-            Img(card.transform, "Lock", "IconMisc/Icon_ImageIcon_Lock01_m", TopRight, -44, -214, 54, 82).preserveAspect = true;
-            var cost = Img(card.transform, "Price", "Button/Button01_175_Green", Bottom, 0, 46, 286, 60);
-            Centred(cost.transform, "UI_Etc/ResourceBar_Icon_Coin", 40, "900", 38, Color.white, 4);
-            // the hero of the season has no price: he waits at the end of the pass
-            var season = Img(card.transform, "Season", "Button/Button01_175_Purple", Bottom, 0, 46, 300, 64);
-            Img(season.transform, "Ticket", PassTicket, Middle, -118, 4, 62, 54).preserveAspect = true;
-            Txt(season.transform, "Label", "SEASON PASS", 34, Middle, 26, 4, 220, 46, Yellow);
-            season.gameObject.SetActive(false);
-            var selected = Img(card.transform, "Selected", "Frame/CardFrame07_Focus", Middle, 0, 4, 374, 476);
-            selected.type = Image.Type.Sliced;
-            selected.rectTransform.SetAsFirstSibling();   // the hero stands in front of it
-            Img(card.transform, "Check", "UI_Etc/Toggle01_Check_Green", TopRight, -42, -236, 74, 74);
+            // the same card as in a pack: his name under the blade, below it what he still needs
+            const float cardW = 336, cardH = 446;
+            var card = HeroCard(content, "Card", Middle, 0, 0, new CardSize { w = cardW, h = cardH, left = 162, above = 26, over = 2 }, focus: true);
+            Press(card);
+            var root = card.transform;
+            CardName(card, 50, 250, 32);
+            CardBar(root, -7, 45, 250, 42);
+            PowerPill(root, TopLeft, 86, -236, 122, 44, 33);   // at the feet: faces and weapons stay free
+            // cards that wait for a hero who is still locked: the same pill in the same place
+            var saved = Img(root, "Saved", "Slider/Slider_Level01_Bg", TopLeft, 86, -236, 122, 44, Hex("12172af5"));
+            Img(saved.transform, "Icon", "Icon_ItemIcons/128/Icon_Cards", Middle, -38, 1, 48, 48);
+            Txt(saved.transform, "Number", "12", 33, Middle, 16, 1, 78, 44, Sky);
+            Img(root, "Check", "UI_Etc/Toggle01_Check_Green", TopRight, -40, -40, 82, 82);
             card.gameObject.SetActive(false);
 
-            var soon = CardBase(content, "Soon", out var dark);
-            soon.color = new Color(.62f, .68f, .82f);
-            var gloom = Stretch(dark, "Rays").gameObject.AddComponent<HeroBackdrop>();
-            gloom.color = Hex("3a4a86");
-            gloom.raycastTarget = false;
-            Txt(dark, "Mark", "?", 190, Middle, 0, 4, 300, 240, Hex("8fa6e8"));
-            Img(soon.transform, "Lock", "IconMisc/Icon_ImageIcon_Lock01_m", TopRight, -48, -56, 46, 70);
-            Txt(soon.transform, "Name", "COMING SOON", 36, Bottom, 0, 84, 312, 46, Soft);
+            // the same card in the shade, with a question mark instead of a hero
+            var soon = HeroCard(content, "Soon", Middle, 0, 0, new CardSize { w = cardW, h = cardH, left = 162 }, CardInk.Shade, rare: false);
+            soon.slash = CardInk.Shade;
+            Press(soon);
+            Object.DestroyImmediate(soon.transform.Find("Pop").gameObject);
+            soon.transform.Find("Art/Rays").GetComponent<HeroBackdrop>().color = Hex("3a4a86");
+            var mark = Txt(soon.transform, "Mark", "?", 190, Top, 0, -146, 300, 240, Hex("8fa6e8"));
+            mark.transform.SetSiblingIndex(1);
+            var next = CardName(soon, 50, 250, 32);
+            next.text = "NEW HERO";
+            next.color = Soft;
+            var wait = Img(soon.transform, "Cards", "Slider/Slider_Level01_Bg", Bottom, -7, 45, 250, 42, Deep);
+            Txt(wait.transform, "Count", "COMING SOON", 28, Middle, 10, 1, 210, 42, Hex("8fa6e8"));
+            Padlock(wait.transform, 42);
             soon.gameObject.SetActive(false);
-        }
-
-        static Image CardBase(Transform parent, string name, out Transform window)
-        {
-            var card = Img(parent, name, "Button/Button_Square06_Navy", Middle, 0, 0, 336, 446);
-            Press(card);
-            var art = Img(card.transform, "Art", "Frame/PanelFrame01_Round_Bg", Top, 0, -141, 318, 264);
-            art.gameObject.AddComponent<Mask>().showMaskGraphic = false;
-            window = art.transform;
-            return card;
         }
 
         static readonly string[] RarityFrames = { "Green", "Blue", "Purple", "Yellow" };
@@ -796,7 +791,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Txt(count.transform, "Label", "3", 38, Middle, 0, 1, 58, 46);
             var box = Img(page, "Box", "Button/Button_Square06_Navy", TopLeft, 98, -704, 136, 136);
             Press(box);
-            Img(box.transform, "Icon", "Icon_ItemIcons/128/Icon_Chest", Middle, 0, 20, 94, 94).preserveAspect = true;
+            Img(box.transform, "Icon", BoxPicture, Middle, 0, 20, 98, 98).preserveAspect = true;
             Txt(box.transform, "Label", "BOXES", 28, Middle, 0, -38, 130, 36);
             AlertDot(box.transform, 58, 58).gameObject.SetActive(false);
 
@@ -991,14 +986,12 @@ namespace DawnOfPlay.HitMaster.EditorTools
             wants.hopGrow = .06f;
             wants.breathe = .035f;
             wants.shakeDegrees = 1.6f;
-            var deal = Offer(row, "Deal", 0, 336, 560, "Purple", Hex("7a3df0"), "FROST", "HERO OF THE DAY", Hex("ff5c5c"), Hex("c92a3f"));
-            PopOut(deal, (RectTransform)deal.Find("Window"), 46).transform.SetSiblingIndex(1);
+            var deal = HeroOffer(row, "Deal", 0, 336, 560, "HERO OF THE DAY", Hex("ff5c5c"), Hex("c92a3f"));
             PlateShine(deal.Find("Tag").GetComponent<UiShape>(), .5f).every = 5;
-            Get(deal, 336, cards, "x" + PlayerProfile.DealCards);
+            Get(deal, 336, cards, "x" + PlayerProfile.DealCards, false);
             PriceTag(deal, 336, PlayerProfile.DealCoins.ToString(), coin, "Green");
-            var bundle = Offer(row, "Bundle", 348, 336, 560, "Blue", Hex("2f7bff"), "HERO", "2 LEFT TODAY", Hex("2a3f8f"), Hex("182a66"));
-            PopOut(bundle, (RectTransform)bundle.Find("Window"), 46).transform.SetSiblingIndex(1);
-            Get(bundle, 336, cards, "x" + PlayerProfile.BundleCards);
+            var bundle = HeroOffer(row, "Bundle", 348, 336, 560, "2 LEFT TODAY", Hex("2a3f8f"), Hex("182a66"));
+            Get(bundle, 336, cards, "x" + PlayerProfile.BundleCards, false);
             PriceTag(bundle, 336, PlayerProfile.BundleCoins.ToString(), coin, "Green");
 
             // ---- a skin that is cheaper today, worn by its hero
@@ -1100,7 +1093,10 @@ namespace DawnOfPlay.HitMaster.EditorTools
         static void Sunburst(Transform window, float x, float y, float size, Color color)
         {
             var rays = Box(window, "Sunburst", Middle, x, y, size, size).gameObject.AddComponent<UiSunburst>();
+            color.a *= .5f;     // the comic picture behind it says the same
             rays.color = color;
+            // its light is where the thing stands
+            if (window.Find("Rays").TryGetComponent<HeroBackdrop>(out var back)) back.shift = new Vector2(x, y) * (-2f / Mathf.Min(((RectTransform)window).sizeDelta.x, ((RectTransform)window).sizeDelta.y));
             rays.raycastTarget = false;
         }
 
@@ -1195,7 +1191,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
         {
             var window = Img(card, "Window", "Frame/PanelFrame01_Round_Bg", Middle, 0, (foot - head) * .5f, w - 28, h - foot - head);
             window.gameObject.AddComponent<Mask>().showMaskGraphic = false;
-            Rays(window.transform, "Rays", rays);
+            Rays(window.transform, "Rays", rays).comic = true;
             return window.transform;
         }
 
@@ -1219,10 +1215,29 @@ namespace DawnOfPlay.HitMaster.EditorTools
             return card;
         }
 
-        /// <summary>What you get: the second thing to see after the picture.</summary>
-        static void Get(Transform card, float w, string icon, string amount)
+        /// <summary>Cards of a hero: his picture fills the card down to the price, the words stand on a shade at his feet.</summary>
+        static Transform HeroOffer(Transform parent, string name, float x, float w, float h, string tag, Color tagTop, Color tagLow)
         {
-            var strip = Frame(card, "Get", Bottom, 0, 158, w - 32, 82, Hex("10183f"));
+            var card = OfferCard(parent, name, x, w, h, "Blue");
+            var window = (RectTransform)Window(card, Hex("2f7bff"), 14, 116, w, h);
+            var pop = PopOut(card, window, 46);
+            pop.largest = 1.45f;
+            // the shade lies in the hero's mask, so it has the window's round corners (upside down: a plate can only fade towards its lower edge)
+            var shade = Plate(pop.transform, "Shade", Bottom, 0, 132, w - 28, 264, Hex("0b1138f2"), Hex("0b113800"), 0, 0, 0, 0, 0);
+            shade.rectTransform.localEulerAngles = new Vector3(0, 0, 180);
+            var plate = Plate(card, "Tag", Bottom, 0, 268, w - 52, 40, tagTop, tagLow, 0, 0, 10, 10, 4);
+            Txt(plate.transform, "Label", tag, 30, Middle, 0, 1, w - 76, 38);
+            var line = Txt(card, "Title", "HERO", 54, Bottom, 0, 217, w - 32, 62);
+            line.enableAutoSizing = true;
+            line.fontSizeMin = 28;
+            line.fontSizeMax = 54;
+            return card;
+        }
+
+        /// <summary>What you get: the second thing to see after the picture.</summary>
+        static void Get(Transform card, float w, string icon, string amount, bool plate = true)
+        {
+            var strip = Frame(card, "Get", Bottom, 0, 158, w - 32, 82, plate ? Hex("10183f") : new Color(0, 0, 0, 0));
             Centred(strip.transform, icon, 74, amount, 64, Yellow, 0);
         }
 
@@ -1471,7 +1486,9 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var banner = Img(page, "Banner", "Frame/CardFrame08_Single_Purple", Top, 0, -304, 1032, 256);
             var window = Img(banner.transform, "Window", "Frame/PanelFrame01_Round_Bg", Middle, 0, 4, 1012, 232);
             window.gameObject.AddComponent<Mask>().showMaskGraphic = false;
-            Rays(window.transform, "Rays", Hex("d8408f"));
+            var pink = Rays(window.transform, "Rays", Hex("d8408f"));
+            pink.comic = true;
+            pink.shift = new Vector2(-3.1f, 0);     // the light is behind the hero
             var hero = Img(banner.transform, "Hero", null, Middle, 372, 26, 284, 284);
             hero.preserveAspect = true;
             var pass = Img(banner.transform, "Ticket", PassTicket, Middle, 180, 40, 128, 110);
@@ -1493,9 +1510,9 @@ namespace DawnOfPlay.HitMaster.EditorTools
             // ---- the two columns, each with what is worth playing for
             const float headH = 300;
             var heads = Box(page, "Heads", Top, 0, -442 - headH * .5f, 1032, headH);
-            var free = PassHead(heads, "Free", -345, 330, headH, "Blue", Hex("2f7bff"), "FREE");
+            var free = PassHead(heads, "Free", -345, 330, headH, "Blue", Hex("0b3a86c0"), "FREE");
             PrizeCard(free, "Prize", 0, 290, "NEW HERO, TIER 30");
-            var paid = PassHead(heads, "Premium", 171, 690, headH, "Yellow", Hex("ff9a1f"), "PREMIUM");
+            var paid = PassHead(heads, "Premium", 171, 690, headH, "Yellow", Hex("9a4a06b8"), "PREMIUM");
             Img(paid, "Ticket", PassTicket, Top, -168, -34, 74, 64).preserveAspect = true;
             Img(paid, "Lock", "IconMisc/Icon_ImageIcon_Lock01_s", Top, 148, -33, 36, 48);
             for (int i = 0; i < 3; i++) PrizeCard(paid, "P" + i, (i - 1) * 218, 208, PrizeNotes[i]);
@@ -1523,16 +1540,15 @@ namespace DawnOfPlay.HitMaster.EditorTools
         /// The top of a column of the pass: a frame with its name in the bar along the top, and light behind the pictures, like the
         /// cards in the shop.
         /// </summary>
-        static Transform PassHead(Transform heads, string name, float x, float w, float h, string color, Color light, string label)
+        static Transform PassHead(Transform heads, string name, float x, float w, float h, string color, Color tray, string label)
         {
             const float thick = .62f;  // the frame's edge and its bar are drawn this much smaller in the picture
             var frame = Img(heads, name, "Frame/CardFrame06_Bg_" + color, Middle, x, 0, w, h);
             frame.type = Image.Type.Sliced;
             frame.preserveAspect = false;
             frame.pixelsPerUnitMultiplier = thick;
-            var window = Img(frame.transform, "Window", "Frame/PanelFrame01_Round_Bg", Middle, 0, -22, w - 22, h - 82);
-            window.gameObject.AddComponent<Mask>().showMaskGraphic = false;
-            Rays(window.transform, "Rays", light);
+            // a quiet tray: the cards on it bring the colours
+            Img(frame.transform, "Window", "Frame/PanelFrame01_Round_Bg", Middle, 0, -22, w - 18, h - 78, tray);
             Txt(frame.transform, "Label", label, 46, Top, 0, -32, w - 40, 56);
             return frame.transform;
         }
@@ -1541,22 +1557,19 @@ namespace DawnOfPlay.HitMaster.EditorTools
         static readonly string[] PrizeNotes = { "TIER 1", "TIER 15", "TIER 30" };
 
         /// <summary>A picture of a hero or a skin with its name and where it waits. MetaMenu.Pass fills it.</summary>
-        static Image PrizeCard(Transform parent, string name, float x, float w, string note)
+        static CardShape PrizeCard(Transform parent, string name, float x, float w, string note)
         {
             const float h = 208;
-            var card = Img(parent, name, "Button/Button_Square06_Navy", Middle, x, -23, w, h);
+            // nearly all picture; the frame shows how rare it is
+            var card = PictureCard(parent, name, Middle, x, -23, new PictureSize { w = w, h = h, k = .42f, feet = 34, fade = 104, above = 16, over = -2 });
             Press(card);
-            HeroWindow(card.transform, Top, 0, -69, w - 18, 120, 20);
             // no certain skin: any one the player likes
-            var any = Img(card.transform, "Any", PassTicket, Top, 0, -68, 120, 104);
+            var any = Img(card.transform, "Any", PassTicket, Top, 0, -78, 164, 142);
             any.preserveAspect = true;
+            any.transform.SetSiblingIndex(card.transform.Find("Fade").GetSiblingIndex());
             any.gameObject.SetActive(false);
-            Frame(card.transform, "Foot", Bottom, 0, 50, w - 20, 80, Hex("0b1640"));
-            var label = Txt(card.transform, "Name", "HERO", 36, Bottom, 0, 67, w - 28, 42);
-            label.enableAutoSizing = true;
-            label.fontSizeMin = 20;
-            label.fontSizeMax = 36;
-            Txt(card.transform, "Note", note, 26, Bottom, 0, 33, w - 28, 32, Yellow);
+            PictureText(card, "Name", "HERO", 36, 50);
+            PictureText(card, "Note", note, 24, 23, Yellow);
             Img(card.transform, "Check", "UI_Etc/Toggle01_Check_Green", TopRight, -26, -24, 56, 56).gameObject.SetActive(false);
             return card;
         }
@@ -1615,7 +1628,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 // the end of the season: the prize stands in the light, like on its card
                 var window = Img(cell.transform, "Window", "Frame/PanelFrame01_Round_Bg", Middle, 0, 5, 440 - 26, height - 34);
                 window.gameObject.AddComponent<Mask>().showMaskGraphic = false;
-                Rays(window.transform, "Rays", premium ? Hex("ff5a2a") : Hex("11b7d3"));
+                Rays(window.transform, "Rays", premium ? Hex("ff5a2a") : Hex("11b7d3")).comic = true;
             }
             // a light behind the rewards worth waiting for
             var good = Img(cell.transform, "Good", "Popup/Common_Popup_Glow", Middle, -112, 6, icon * 1.75f, icon * 1.6f, new Color(1, .86f, .4f, .55f));

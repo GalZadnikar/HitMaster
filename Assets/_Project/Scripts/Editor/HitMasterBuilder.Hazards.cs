@@ -370,7 +370,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             m.Blob(Vector3.zero, new Vector3(.5f, .4f, .44f), .3f, Color.white, C(188, 188, 200));
             var mesh = m.Make(Vector3.one);
             // they tumble, so the painted light is only a hint: full shade would look black half of the time
-            mesh.colors = System.Array.ConvertAll(mesh.colors, c => Color.Lerp(c, Color.white, .55f));
+            // (bytes, not floats: a particle system reads anything else as confetti)
+            mesh.colors32 = System.Array.ConvertAll(mesh.colors, c => (Color32)Color.Lerp(c, Color.white, .55f));
             return mesh;
         }
 
@@ -397,6 +398,10 @@ namespace DawnOfPlay.HitMaster.EditorTools
             r.renderMode = ParticleSystemRenderMode.Mesh;
             r.mesh = HazardMesh("Chunk", Chunk());
             r.alignment = ParticleSystemRenderSpace.World;
+            r.enableGPUInstancing = false;      // the shader reads the colour of a particle from its corners
+            var plain = new SerializedObject(r);    // and turns it into light itself, so it must not be done twice
+            plain.FindProperty("m_ApplyActiveColorSpace").boolValue = false;
+            plain.ApplyModifiedPropertiesWithoutUndo();
             return ps;
         }
 

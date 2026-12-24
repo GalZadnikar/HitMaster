@@ -56,10 +56,8 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 7659f6d6ec9b642db8be29bc45fe97cc, type: 2}
     - {fileID: 11400000, guid: e21d9fa883341484f8393b51730ca170, type: 2}
     fontSizes: 20000000280000003200000036000000400000004800000078000000d2000000
+    plain: {fileID: 11400000, guid: c1482dbce654844b9ba1c753cbea5d80, type: 2}
     cardBack: {fileID: 21300000, guid: 501e5c91daf94422aaaf0e423a3583a1, type: 3}
-    frame: {fileID: 21300000, guid: 98a0f07d831a64a10b22e60f9b11af50, type: 3}
-    window: {fileID: 21300000, guid: 5908892b8c8314bba9b29d850192f786, type: 3}
-    plate: {fileID: 21300000, guid: 0357d37ff2ce1443485aa680e89d82f0, type: 3}
     glow: {fileID: 21300000, guid: 73d8983007ddd4830baf7ecba1debd74, type: 3}
     rays: {fileID: 21300000, guid: 0369ef52fb00444b686f143cc36b2b73, type: 3}
     ring: {fileID: 21300000, guid: 1b3755204d0994d9ba3b488631681ce1, type: 3}
@@ -67,13 +65,13 @@ MonoBehaviour:
     bar: {fileID: 21300000, guid: 2e7431356ba764d2cbc73ae363cad75a, type: 3}
     fill: {fileID: 21300000, guid: 0aff41489ca2441879fe4da19a0b8589, type: 3}
     fillReady: {fileID: 21300000, guid: 15cd82f15e04f4f3f887bec521790fc8, type: 3}
+    fillBoost: {fileID: 21300000, guid: 297c0448f8a0546d3b663088e59feace, type: 3}
+    starBig: {fileID: 21300000, guid: dfacf97c2070640b2ac36776465ab16c, type: 3}
     cards: {fileID: 21300000, guid: 8c8b9b5539deb47c2bc39f39921750e7, type: 3}
     coins: {fileID: 21300000, guid: 928516686caa643f5b6615dc945cff34, type: 3}
-    arrow: {fileID: 21300000, guid: 83c4252c97d8e4daeba99d69cfa5cb32, type: 3}
     green: {fileID: 21300000, guid: 80749877ce7194ff996f8ca281ba6b17, type: 3}
     blue: {fileID: 21300000, guid: 92e9dafa8c8e54873b9ed82e19246239, type: 3}
     yellow: {fileID: 21300000, guid: 237b15dec00324606a0921e5cecc9099, type: 3}
-    purple: {fileID: 21300000, guid: bc24e99fda5dd4195877764282aae823, type: 3}
     padlock: {fileID: 21300000, guid: b403f9149533544428c8e16b974d3134, type: 3}
   lens: {fileID: 2076072516342722622}
   metal: {fileID: 4800000, guid: 4e51cf9e2d8224cda8b315478dffe197, type: 3}

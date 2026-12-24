@@ -1,9 +1,11 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace DawnOfPlay.HitMaster
 {
     // One procedural backdrop for the lobby, champion tray and mid-match picker.
+    // Behind every hero on a card it looks like a comic (light, dots, streaks; shader UI Comic), a legendary one has a living sky (UI Cosmic).
     [RequireComponent(typeof(CanvasRenderer))]
     public sealed class HeroBackdrop : MaskableGraphic
     {
@@ -14,7 +16,25 @@ namespace DawnOfPlay.HitMaster
             // Quill, Rollo, Buzzy, Volt
             new(126,200,52,255), new(255,118,74,255), new(196,84,240,255), new(104,74,255,255)
         };
-        static Material _cosmic;
+        static Material _cosmic, _comic, _grey;
+        static readonly List<Vector2> Pane = new List<Vector2>(64); // scratch paper, emptied before every use
+
+        [Tooltip("Light, dots and streaks like in a comic, as on every hero card. Off: the plain rays of the pages.")]
+        public bool comic;
+        [Tooltip("The window of this card gives the outline. Empty: the whole rectangle.")]
+        public CardShape card;
+        [Tooltip("Moves the picture inside its outline (1 = half of the shorter side).")]
+        public Vector2 shift;
+
+        public override Material defaultMaterial
+        {
+            get
+            {
+                if (!comic) return base.defaultMaterial;
+                if (_comic == null) _comic = Resources.Load<Material>("HeroDesign/ComicCard");
+                return _comic != null ? _comic : base.defaultMaterial;
+            }
+        }
 
         /// <summary>The colour of the hero or of its skin (a look, see Skins), and for a legendary hero the turning galaxy instead of plain rays.</summary>
         public void Show(int hero)
@@ -26,6 +46,17 @@ namespace DawnOfPlay.HitMaster
             var wanted = special ? _cosmic : null;
             if (m_Material != wanted) material = wanted;
         }
+
+        /// <summary>Behind a hero the player does not have: the same picture without any colour, and no living sky.</summary>
+        public static void Grey(Transform rays)
+        {
+            if (rays == null || !rays.TryGetComponent<HeroBackdrop>(out var back)) return;
+            back.color = new Color32(76, 83, 97, 255);     // much darker than he is: he stands out of it
+            if (back.m_Material != null) back.material = null;
+        }
+
+        /// <summary>For pictures without their colours (shader UI Gray).</summary>
+        public static Material GreyPicture => _grey != null ? _grey : _grey = Resources.Load<Material>("HeroDesign/GrayCard");
 
         public static void On(Transform rays, int hero)
         {
@@ -71,9 +102,70 @@ namespace DawnOfPlay.HitMaster
             return art.rectTransform;
         }
 
+        /// <summary>One flat piece in the window's form; the shader paints the picture on it.</summary>
+        void Flat(VertexHelper mesh)
+        {
+            var rect = rectTransform.rect;
+            Pane.Clear();
+            float soft = 0f;
+            if (card != null)
+            {
+                card.Window(Pane);
+                Vector2 off = Vector2.zero;
+                for (var t = transform; t != null && t != card.transform; t = t.parent) off += (Vector2)t.localPosition;
+                float left = float.MaxValue, right = float.MinValue, low = float.MaxValue, high = float.MinValue;
+                for (int i = 0; i < Pane.Count; i++)
+                {
+                    var p = Pane[i] - off;
+                    Pane[i] = p;
+                    left = Mathf.Min(left, p.x);
+                    right = Mathf.Max(right, p.x);
+                    low = Mathf.Min(low, p.y);
+                    high = Mathf.Max(high, p.y);
+                }
+                // the middle of what the blade leaves free
+                low += Mathf.Abs(card.right - card.left) * .5f;
+                rect = Rect.MinMaxRect(left, low, right, Mathf.Max(low + 1f, high));
+                soft = card.soft * .5f;
+            }
+            else
+            {
+                Pane.Add(new Vector2(rect.xMin, rect.yMin));
+                Pane.Add(new Vector2(rect.xMin, rect.yMax));
+                Pane.Add(new Vector2(rect.xMax, rect.yMax));
+                Pane.Add(new Vector2(rect.xMax, rect.yMin));
+            }
+            float half = Mathf.Max(.5f, Mathf.Min(rect.width, rect.height) * .5f), dots = Mathf.Clamp(half * .1f, 9f, 26f) / half;
+            int n = Pane.Count, step = soft > 0f ? 2 : 1, first = mesh.currentVertCount;
+            if (n < 3) return;
+            void Add(Vector2 p, Color c)
+            {
+                Vector2 q = (p - rect.center) / half + shift;
+                mesh.AddVert(p, c, new Vector4(q.x, q.y, dots, 0f));
+            }
+            Color clear = color;
+            clear.a = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                if (step == 1) { Add(Pane[i], color); continue; }
+                Vector2 o = CardPath.Out(Pane[(i + n - 1) % n], Pane[i], Pane[(i + 1) % n]) * soft;
+                Add(Pane[i] - o, color);
+                Add(Pane[i] + o, clear);
+            }
+            for (int i = 1; i < n - 1; i++) mesh.AddTriangle(first, first + i * step, first + (i + 1) * step);
+            if (step == 1) return;
+            for (int i = 0; i < n; i++)
+            {
+                int a = first + i * 2, b = first + (i + 1) % n * 2;
+                mesh.AddTriangle(a, a + 1, b + 1);
+                mesh.AddTriangle(a, b + 1, b);
+            }
+        }
+
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();
+            if (comic) { Flat(mesh); return; }
             var rect = rectTransform.rect;
             Color dark = Color.Lerp(color,new Color(.06f,.02f,.23f),.65f);
             Color light = Color.Lerp(color,Color.white,.58f);

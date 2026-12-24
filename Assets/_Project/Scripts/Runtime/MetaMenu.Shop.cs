@@ -62,12 +62,14 @@ namespace DawnOfPlay.HitMaster
             var star = Champions.Get(PlayerProfile.DealHero);
             HeroPop.On(T(Shelf + "Daily/Deal"), star);
             HeroBackdrop.On(T(Shelf + "Daily/Deal/Window/Rays"), PlayerProfile.DealHero);
+            Pic(Shelf + "Daily/Deal", rarityFrames[Mathf.Min((int)star.rarity, rarityFrames.Length - 1)]);
             Txt(Shelf + "Daily/Deal/Get/Amount", "x" + PlayerProfile.DealAmount);
             Txt(Shelf + "Daily/Deal/Title", star.displayName.ToUpperInvariant());
             Offer("Daily/Deal", PlayerProfile.DealOpen, PlayerProfile.DealOpen ? PlayerProfile.DealCoins.ToString() : "SOLD OUT", PlayerProfile.Coins >= PlayerProfile.DealCoins);
 
             HeroPop.On(T(Shelf + "Daily/Bundle"), def);
             HeroBackdrop.On(T(Shelf + "Daily/Bundle/Window/Rays"), hero);
+            Pic(Shelf + "Daily/Bundle", rarityFrames[Mathf.Min((int)def.rarity, rarityFrames.Length - 1)]);
             Txt(Shelf + "Daily/Bundle/Get/Amount", "x" + PlayerProfile.BundleAmount(hero));
             Txt(Shelf + "Daily/Bundle/Title", def.displayName.ToUpperInvariant());
             int left = PlayerProfile.BundlesLeft;

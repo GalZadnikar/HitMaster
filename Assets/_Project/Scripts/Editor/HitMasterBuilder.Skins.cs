@@ -45,6 +45,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                     skin.portrait = old.portrait;
                     skin.cardArt = old.cardArt;
                     skin.cardHead = old.cardHead;
+                    skin.cardSides = old.cardSides;
                 }
             book.list = list;
             SkinClay.SavePalette(SkinDir + "SkinPalette.asset");

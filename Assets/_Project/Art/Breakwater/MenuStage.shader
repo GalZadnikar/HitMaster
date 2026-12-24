@@ -14,6 +14,7 @@ Shader "HitMaster/Menu Stage" {
         _Pattern ("Pattern strength", Range(0,.3)) = .07
         _Calm ("Hero page: how muted the colour is", Range(0,1)) = .55
         _Cosmic ("Night sky for the legendary hero", Range(0,1)) = 0
+        [NoScaleOffset] _Clouds ("Its clouds (CardClouds)", 2D) = "gray" {}
         _Event ("That night sky in the event's colours", Range(0,1)) = 0
         _Hall ("Hero page look (0 = home, 1 = sunburst in the hero's colour)", Range(0,1)) = 0
     }
@@ -29,6 +30,8 @@ Shader "HitMaster/Menu Stage" {
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             TEXTURE2D(_IconA); SAMPLER(sampler_IconA);
             TEXTURE2D(_IconB); SAMPLER(sampler_IconB);
+            TEXTURE2D(_Clouds); SAMPLER(sampler_Clouds);
+            #include "CardSky.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half4 _Top, _Mid, _Low, _Near, _Tint;
                 float4 _Hero;
@@ -66,16 +69,11 @@ Shader "HitMaster/Menu Stage" {
                 float v = size * size * .14 - abs(f.x) * abs(f.y), w = max(fwidth(v), .0008);
                 return step(.5, seed) * smoothstep(-w, w, v) * step(max(abs(f.x), abs(f.y)), size);
             }
-            // the legendary hero stands in front of a slowly turning galaxy
+            // the legendary hero stands in front of the same living sky as on his card
             half3 Galaxy(float2 d, float t) {
-                float r = length(d), a = atan2(d.y, d.x);
-                half3 col = lerp(half3(.3, .08, .72), half3(.05, .02, .2), smoothstep(.6, 5.2, r));
-                float arms = sin(a * 2 + log(max(r, .1)) * 3.4 + t * .32);
-                col = lerp(col, half3(.95, .2, .62), smoothstep(.0, 1, arms) * smoothstep(4.6, .8, r) * .7);
-                float ray = sin(a * 11 - t * .22), edge = max(fwidth(ray), .001);
-                col = lerp(col, half3(1, .7, .18), smoothstep(-edge, edge, ray) * smoothstep(5.4, .6, r) * .34);
-                col = lerp(col, half3(1, .82, .42), exp(-r * r * .55) * .85);
-                return col + (Stars(d * 1.5 + float2(0, -t * .03), t) + Stars(d * 2.9 + float2(5, -t * .05), t * 1.4) * .6) * smoothstep(1.1, 2.2, r);
+                half3 col = CardSky(d / 2.7, t * .7, 1.7, half3(.012, .003, .085), half3(.24, .035, .90), half3(.72, .035, .72), half3(.04, .10, .88), TEXTURE2D_ARGS(_Clouds, sampler_Clouds));
+                // towards the floor it gets as dark as the floor
+                return lerp(half3(.05, .016, .25), col * 1.1, smoothstep(-1.0, 1.4, d.y));
             }
 
             // the event is chosen: deep space, light streaming out of a warp gate behind the hero
@@ -123,11 +121,16 @@ Shader "HitMaster/Menu Stage" {
                     if (_Hall > 0) {
                         half3 hall = Hall(d);
                         float turning = sin(atan2(d.y, d.x) * 11 - t * .16), edge = max(fwidth(turning), .001);
-                        hall *= 1 + (smoothstep(-edge, edge, turning) * .17 - .06) * smoothstep(.3, 1.8, r);
-                        // comic dots that grow towards the edges
-                        float2 g = mul(float2x2(.7071, .7071, -.7071, .7071), p) * 5.2;
-                        float dots = length(frac(g) - .5), size = .42 * smoothstep(2.6, 7.5, r), soft = max(fwidth(g.x), .001);
-                        hall *= 1 - .14 * smoothstep(size + soft, size - soft, dots) * step(.02, size);
+                        hall *= 1 + (smoothstep(-edge, edge, turning) * .10 - .035) * smoothstep(.3, 1.8, r);
+                        // the picture on his card, larger: dots that grow towards the edges, and streaks of light
+                        float2 g = mul(float2x2(.7071, .7071, -.7071, .7071), p) * 4.6;
+                        float dots = length(frac(g) - .5), size = .46 * smoothstep(1.5, 6.2, r), soft = max(fwidth(g.x), .001);
+                        hall *= 1 - .27 * smoothstep(size + soft, size - soft, dots) * step(.02, size);
+                        float away = r / 2.7, around = atan2(d.y, d.x) * (26 / 6.2831853) + 26 + t * .12, n = floor(around);
+                        float3 own = frac(sin(fmod(n, 26.0) * float3(12.9898, 78.233, 37.719) + 1.7) * float3(437.5453, 291.731, 613.17));
+                        float reach = away - lerp(.88, 1.24, own.z), px = max(fwidth(away), .0005);
+                        float wide = reach * lerp(.016, .058, own.y), off = abs(around - n - .5 - (own.x - .5) * .5) * away * (6.2831853 / 26);
+                        hall = lerp(hall, 1, saturate((wide - off) / px + .5) * step(0, reach) * .26);
                         col = lerp(col, hall, _Hall);
                     }
                     if (_Cosmic > 0) col = lerp(col, _Event > .5 ? Rift(d, t) : Galaxy(d, t), _Cosmic);
@@ -144,9 +147,9 @@ Shader "HitMaster/Menu Stage" {
                     // on the hero page the inner ring is a lit podium
                     col = lerp(col, lerp(HallTint(), 1, .16), _Hall * .7 * (1 - smoothstep(1.62 - w, 1.62, r)));
                     if (_Cosmic > 0) {
-                        half3 night = lerp(half3(.62, .2, .75), half3(.09, .03, .3), smoothstep(.4, 4.6, r));
+                        half3 night = lerp(half3(.36, .08, .78), half3(.035, .012, .21), smoothstep(.3, 4.4, r));
                         night += rings * half3(1, .72, .2) * .8;
-                        night = lerp(night, half3(1, .66, .25), .5 * exp(-r * r * .7));
+                        night = lerp(night, half3(1, .60, .22), .36 * exp(-r * r * .7));
                         if (_Event > .5) {
                             // no corner between wall and floor: the same dark further out
                             night = lerp(half3(.25, .07, .62), half3(.030, .018, .145), smoothstep(.3, 4.8, r));

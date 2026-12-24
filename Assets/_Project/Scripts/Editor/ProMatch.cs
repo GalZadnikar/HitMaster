@@ -106,7 +106,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
         {
             var art = Img(card, "Art", "Frame/PanelFrame01_Round_Bg", anchor, x, y, w, h);
             art.gameObject.AddComponent<Mask>().showMaskGraphic = false;
-            Rays(art.transform, "Rays", HeroBackdrop.ColorOf(0));
+            Rays(art.transform, "Rays", HeroBackdrop.ColorOf(0)).comic = true;
             PopOut(card, art.rectTransform, above);
             return art.transform;
         }
@@ -137,11 +137,10 @@ namespace DawnOfPlay.HitMaster.EditorTools
             foreach (string name in new[] { "Me0", "Me1", "Foe0", "Foe1" })
             {
                 bool mine = name[0] == 'M';
-                var card = Img(page, name, mine ? "Button/Button01_225_Blue" : "Button/Button01_225_Red", Top, 0, -462, 392, 400);
-                HeroWindow(card.transform, Top, 0, -143, 364, 262, 46);
-                RarityLook(card.transform, null, Top, 0, -272, 210, 36, 28);
-                Txt(card.transform, "Name", "HERO", 48, Bottom, 0, 84, 370, 56);
-                Txt(card.transform, "Who", "YOU", 32, Bottom, 0, 44, 370, 40, Yellow);
+                // nearly all picture; the frame shows the team
+                var card = PictureCard(page, name, Top, 0, -462, new PictureSize { w = 392, h = 400, k = .62f, feet = 52, fade = 168, above = 38, over = 14 }, mine ? CardInk.Mine : CardInk.Theirs);
+                PictureText(card, "Name", "HERO", 56, 78);
+                PictureText(card, "Who", "YOU", 32, 38, Yellow);
                 // on the corner, so the head has the top edge to itself
                 Img(card.transform, "Crown", "Icon_ItemIcons/128/Icon_Crown", TopLeft, 38, -8, 108, 108).rectTransform.localEulerAngles = new Vector3(0, 0, 16);
             }
@@ -298,15 +297,12 @@ namespace DawnOfPlay.HitMaster.EditorTools
             scroll.viewport = frame;
             scroll.vertical = false;
 
-            var card = Img(content, "Card", "Button/Button_Square06_Navy", Middle, 0, 0, 330, 322);
+            // nearly all picture: five seconds are enough to find a face, not to read
+            var card = PictureCard(content, "Card", Middle, 0, 0, new PictureSize { w = 330, h = 322, k = .56f, feet = 34, fade = 128, above = 28, over = 2 }, focus: true);
             Press(card);
-            Img(card.transform, "Selected", "Frame/CardFrame07_Focus", Middle, 0, 4, 366, 352).type = Image.Type.Sliced; // behind the hero
-            Img(card.transform, "Foot", "Frame/BasicFrame_Round20", Bottom, 0, 46, 312, 76, Hex("0b1640"));
-            HeroWindow(card.transform, Top, 0, -124, 312, 230, 36);
-            Txt(card.transform, "Name", "HERO", 42, Bottom, 0, 42, 306, 50);
-            RarityLook(card.transform, card, Top, 74, -232, 158, 32, 24);
-            PowerPill(card.transform, TopLeft, 76, -214, 126, 44, 32);
-            Img(card.transform, "Check", "UI_Etc/Toggle01_Check_Green", new Vector2(1, 0), -38, 46, 62, 62);   // beside the name: the rarity stays readable
+            PictureText(card, "Name", "HERO", 48, 46);
+            PowerPill(card.transform, TopLeft, 82, -222, 122, 44, 33);
+            Img(card.transform, "Check", "UI_Etc/Toggle01_Check_Green", TopRight, -38, -36, 80, 80);
             card.gameObject.SetActive(false);
             AddPressFeel(panel);
 
@@ -520,8 +516,6 @@ namespace DawnOfPlay.HitMaster.EditorTools
             intro.match = match;
             intro.net = Object.FindFirstObjectByType<NetSession>(FindObjectsInactive.Include);
             intro.stages = Object.FindFirstObjectByType<StageSelector>(FindObjectsInactive.Include);
-            intro.allyCard = Spr("Button/Button01_225_Blue");
-            intro.enemyCard = Spr("Button/Button01_225_Red");
             foreach (var stage in intro.stages.stages)
                 stage.preview = AssetDatabase.LoadAssetAtPath<Sprite>(StageArt + stage.title + ".png");
             EditorUtility.SetDirty(intro.stages);
@@ -564,34 +558,26 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var versus = Txt(cards, "Vs", "VS", 210, Middle, 0, 26, 500, 240, Yellow);
             versus.rectTransform.localEulerAngles = new Vector3(0, 0, 5);
 
-            var card = Img(cards, "Card", "Button/Button01_225_Blue", Middle, 0, 0, 440, 620);
-            var art = Img(card.transform, "Art", "Frame/PanelFrame01_Round_Bg", Middle, 0, 0, 0, 0);
-            art.rectTransform.anchorMin = Vector2.zero;
-            art.rectTransform.anchorMax = Vector2.one;
-            art.rectTransform.offsetMin = new Vector2(16, 268);
-            art.rectTransform.offsetMax = new Vector2(-16, -14);
-            art.gameObject.AddComponent<Mask>().showMaskGraphic = false;
-            Rays(art.transform, "Rays", HeroBackdrop.ColorOf(0));
-            PopOut(card.transform, art.rectTransform, 52);
-            RarityLook(card.transform, null, Bottom, 0, 276, 216, 38, 30);
-            Wide(Txt(card.transform, "Name", "PLAYER", 50, Bottom, 0, 230, 0, 58), 14, 24);
-            Wide(Txt(card.transform, "Hero", "HERO", 32, Bottom, 0, 193, 0, 40, Yellow), 14, 20);
+            // the same card as on the heroes page; its frame shows the team, the blade the rarity and the hero, the name is the player's
+            var card = HeroCard(cards, "Card", Middle, 0, 0, new CardSize { w = 440, h = 620, left = 268, k = .62f, blade = 46, above = 40, over = 18 }, CardInk.Mine);
+            BladeNote(card, "Hero", "HERO", 190);
+            CardName(card, 56, 296, 38);
             // rank and power side by side: what you are up against
-            var info = Box(card.transform, "Info", Bottom, 0, 128, 392, 84);
+            var info = Box(card.transform, "Info", Bottom, 0, 128, 392, 80);
             var level = Frame(info, "Rank", Middle, -99, 0, 194, 80, Hex("0a1440d8"));
             Img(level.transform, "Badge", null, Middle, -54, 2, 100, 100).preserveAspect = true;
             Txt(level.transform, "Number", "0", 42, Middle, 40, 0, 104, 54, Yellow);
             var power = Frame(info, "Power", Middle, 99, 0, 194, 80, Hex("2b1a5ce6"));
             Img(power.transform, "Icon", "Icon_ItemIcons/128/Icon_Energy_Yellow", Middle, -56, 0, 72, 72);
             Txt(power.transform, "Number", "100", 42, Middle, 34, 0, 110, 54);
-            var load = Bar(card.transform, "Load", Bottom, 0, 50, 0, 50, "Slider/Slider_Level01_Fill_White", 0f);
+            var load = Bar(card.transform, "Load", Bottom, -12, 55, 0, 48, "Slider/Slider_Level01_Fill_White", 0f);
             load.anchorMin = new Vector2(0, 0);
             load.anchorMax = new Vector2(1, 0);
-            load.sizeDelta = new Vector2(-40, 50);
+            load.sizeDelta = new Vector2(-84, 48);
             Txt(load, "Count", "0%", 34, Middle, 0, 1, 260, 44);
-            var bot = Plate(card.transform, "Bot", new Vector2(1, 0), -62, 292, 84, 42, Hex("0a0f26"), Hex("0a0f26"), 6, 0, 0, 6, 0);
+            var bot = Plate(card.transform, "Bot", new Vector2(1, 0), -76, 352, 84, 42, Hex("0a0f26"), Hex("0a0f26"), 6, 0, 0, 6, 0);
             Txt(bot.transform, "Label", "BOT", 26, Middle, 0, 0, 80, 34, Soft);
-            FlagImg(card.transform, "Flag", TopLeft, 64, -52, 88, 66);
+            FlagImg(card.transform, "Flag", new Vector2(1, 0), -70, 222, 84, 63);     // beside the name; the picture stays free
             card.gameObject.SetActive(false);
             cards.gameObject.SetActive(false);
 

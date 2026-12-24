@@ -15,6 +15,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
         {
             AsSprite(PackArt);
             AsSprite(BackArt);
+            HitMasterBuilder.CardMaterials();
             var opening = AssetDatabase.LoadAssetAtPath<RewardOpening>(OpeningPrefab);
             if (!opening) return null;
             var skin = opening.skin = new RewardOpening.Skin();
@@ -22,9 +23,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             skin.fonts = new TMP_FontAsset[FontSizes.Length];
             for (int i = 0; i < FontSizes.Length; i++) skin.fonts[i] = Font(FontSizes[i]);
             skin.cardBack = Spr(BackArt);
-            skin.frame = Spr("Button/Button01_225_White");
-            skin.window = Spr("Frame/PanelFrame01_Round_Bg");
-            skin.plate = Spr("Frame/BasicFrame_Round20");
+            skin.plain = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(Fonts.Replace(" Outline {0}", ""));
             skin.glow = Spr("Popup/Common_Popup_Glow");
             skin.rays = Spr(Effects + "fx_rotate_line.png");
             skin.ring = Spr(Effects + "fx_circle_blur.png");
@@ -32,14 +31,13 @@ namespace DawnOfPlay.HitMaster.EditorTools
             skin.bar = Spr("Slider/Slider_Level01_Bg");
             skin.fill = Spr("Slider/Slider_Level01_Fill_Blue");
             skin.fillReady = Spr("Slider/Slider_Level01_Fill_Green");
+            skin.fillBoost = Spr("Slider/Slider_Level01_Fill_White");
+            skin.starBig = Spr("Icon_ItemIcons/256/Icon_Star");
             skin.cards = Spr("Icon_ItemIcons/256/Icon_Cards");
             skin.coins = Spr("Icon_ShopItems/ShopItem_Coin_3");
-            skin.arrow = Spr("IconMisc/Icon_PictoIcon_Next01");
             skin.green = Spr("Button/Button01_175_Green");
             skin.blue = Spr("Button/Button01_175_Blue");
             skin.yellow = Spr("Button/Button01_175_Yellow");
-            skin.purple = Spr("Button/Button01_175_Purple");
-            skin.padlock = Spr("IconMisc/Icon_ImageIcon_Lock01_m");
             foreach (var field in typeof(RewardOpening.Skin).GetFields())
                 if (field.FieldType == typeof(Sprite) && !(Sprite)field.GetValue(skin)) Debug.LogWarning("Pack opening: no picture for '" + field.Name + "'");
             EditorUtility.SetDirty(opening);

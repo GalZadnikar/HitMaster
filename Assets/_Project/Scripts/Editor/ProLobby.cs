@@ -81,7 +81,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             return t;
         }
 
-        static Button Press(Image image)
+        static Button Press(Graphic image)
         {
             image.raycastTarget = true;
             var b = image.gameObject.AddComponent<Button>();

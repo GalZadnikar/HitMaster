@@ -86,6 +86,10 @@ namespace DawnOfPlay.HitMaster
         public Sprite cardArt;
         [Range(0.5f, 1f), Tooltip("Where the head ends in that picture (1 = its top edge). Measured by HitMaster > Build Main Menu.")]
         public float cardHead = 0.85f;
+        [Tooltip("Where that picture begins and ends sideways (0 = left edge, 1 = right edge). Measured like the head.")]
+        public Vector2 cardSides = new Vector2(0f, 1f);
+        [Range(-1, 1), Tooltip("Which side of him the window of a card cuts off, so that his weapon can stand out at the other: 1 = right, -1 = left (left-handed), 0 = both.")]
+        public int cardCut = 1;
         public Sprite specialIcon;
         public AnimatorOverrideController animations;
         public string shotHint;
@@ -124,7 +128,7 @@ namespace DawnOfPlay.HitMaster
             d.skin = s;
             d.scarf = false;
             if (s.portrait != null) d.portrait = s.portrait;
-            if (s.cardArt != null) { d.cardArt = s.cardArt; d.cardHead = s.cardHead; }
+            if (s.cardArt != null) { d.cardArt = s.cardArt; d.cardHead = s.cardHead; d.cardSides = s.cardSides; }
             if (s.lookParts != null && s.lookParts.Length > 0) 
             {
                 d.lookParts = s.lookParts;

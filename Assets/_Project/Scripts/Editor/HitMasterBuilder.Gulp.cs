@@ -61,7 +61,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             def.ownHorns = GoldMaterial("Gulp_Horns", "ffb21f", "fff0b8");
             def.ownBodyMesh = SkyBody();
             def.extras = BuildExtras();
-            CardMaterial();
+            CardMaterials();
             BuildVoidShots(def);
             BuildCastVoid();
             def.portrait = AssetDatabase.LoadAssetAtPath<Sprite>(LeaguePath + LegendName + ".png");
@@ -118,7 +118,31 @@ namespace DawnOfPlay.HitMaster.EditorTools
             return Keep(mat);
         }
 
-        static void CardMaterial() => Keep(Asset(DesignPath + "CosmicCard.mat", "HitMaster/UI Cosmic"));
+        /// <summary>What stands behind the heroes on their cards (HeroBackdrop): a comic picture, and the living sky of a legendary one.</summary>
+        internal static void CardMaterials()
+        {
+            const string clouds = "Assets/_Project/Art/Breakwater/CardClouds.png";   // Tools/draw_card_clouds.py
+            var importer = AssetImporter.GetAtPath(clouds) as TextureImporter;
+            if (importer && (importer.sRGBTexture || importer.wrapMode != TextureWrapMode.Repeat))
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.sRGBTexture = false;
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.mipmapEnabled = true;
+                importer.maxTextureSize = 256;
+                importer.SaveAndReimport();
+            }
+            Keep(Asset(DesignPath + "ComicCard.mat", "HitMaster/UI Comic"));
+            Keep(Asset(DesignPath + "GrayCard.mat", "HitMaster/UI Gray"));
+            var sky = Asset(DesignPath + "CosmicCard.mat", "HitMaster/UI Cosmic");
+            sky.SetTexture("_Clouds", AssetDatabase.LoadAssetAtPath<Texture2D>(clouds));
+            sky.SetColor("_Night", Rgb("160750"));
+            sky.SetColor("_Violet", Rgb("7a2cf0"));
+            sky.SetColor("_Pink", Rgb("d92bdc"));
+            sky.SetColor("_Blue", Rgb("2f52f2"));
+            sky.SetColor("_Gold", Rgb("ffcc4d"));
+            Keep(sky);
+        }
 
         /// <summary>His body mesh: the same as the hero design's, plus every point's place in the modelled pose (TEXCOORD2).</summary>
         static Mesh SkyBody()

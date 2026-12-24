@@ -74,6 +74,9 @@ namespace DawnOfPlay.HitMaster
         float _swellSmall, _swellTo, _swellFrom, _swellOver;
         readonly System.Collections.Generic.List<float> _widths = new System.Collections.Generic.List<float>();
 
+        // a beam: the line comes out of what he holds and ends where the light will end
+        Fighter _beamOf;
+
         /// <summary>What this fighter throws next: how many at once, at which angles, and whether they turn on the way.</summary>
         public void SetFan(Fighter by, bool ulti)
         {
@@ -81,6 +84,7 @@ namespace DawnOfPlay.HitMaster
             if (_angles.Length < _fan) _angles = new float[_fan];
             for (int i = 0; i < _fan; i++) _angles[i] = by == null ? 0f : by.PelletAngle(i, _fan, ulti);
             var shot = by == null ? null : by.ShotPrefab(ulti);
+            _beamOf = shot != null && shot.kind == ShotKind.Beam ? by : null;
             _swells = shot != null && shot.kind == ShotKind.Roller;
             if (_swells)
             {
@@ -242,6 +246,54 @@ namespace DawnOfPlay.HitMaster
             _ribbons[part].Show(_way, _widths, 0f, color, _scroll);
         }
 
+        /// <summary>
+        /// The way of a beam, the same as the light goes later (Projectile.UpdateBeam): not over the ground but from the hand, at
+        /// the height it has there, to the point where it ends. Thin at the hand.
+        /// </summary>
+        void LayBeam(Vector3 origin, Vector3 direction, float length, Color color)
+        {
+            HideFan(0);
+            strip.enabled = false;
+            if (_beyond != null) _beyond.enabled = false;
+            if (_ribbons.Length < 2) System.Array.Resize(ref _ribbons, 2);
+            for (int i = 0; i < 2; i++) if (_ribbons[i] == null) _ribbons[i] = new AimRibbon(strip, strip.name + "_Beam" + i);
+
+            origin += direction * Fighter.ShotAhead;
+            origin.y = _beamOf.transform.position.y + _beamOf.throwHeight;
+            Vector3 end = origin + direction * length, hand = _beamOf.ReleasePoint(origin);
+            float w = width * _widthScale;
+            var arena = Arena.Instance;
+            if (arena != null && arena.Warps)
+            {
+                _through = arena.IntoOwnGate(owner, origin, end, out Vector3 gate);
+                if (_through)
+                {
+                    Vector3 on = gate + arena.Skip(owner);
+                    _way.Clear();
+                    _way.Add(on);
+                    _way.Add(on + direction * arena.WayAfterGate(direction));
+                    _ribbons[1].Show(_way, w, color, _scroll);
+                    if (WarpCourt.Instance != null) WarpCourt.Instance.Aim(owner, gate, color);
+                    end = gate;
+                }
+                else end = origin + direction * Mathf.Min(length, arena.ToFarGate(owner, origin, direction));
+            }
+            float far = Vector3.Distance(hand, end);
+            _way.Clear();
+            _widths.Clear();
+            for (int i = 0; i < BeamOpens.Length && BeamOpens[i].x < far; i++)
+            {
+                _way.Add(Vector3.Lerp(hand, end, BeamOpens[i].x / far));
+                _widths.Add(w * BeamOpens[i].y);
+            }
+            _way.Add(end);
+            _widths.Add(w);
+            _ribbons[0].Show(_way, _widths, 0f, color, _scroll);
+        }
+
+        /// <summary>How the line of a beam opens: metres from the hand, and how much of its width it has there.</summary>
+        static readonly Vector2[] BeamOpens = { new Vector2(0f, 0.3f), new Vector2(0.25f, 0.62f), new Vector2(0.65f, 0.88f), new Vector2(1.3f, 1f) };
+
         /// <summary>The strips beside the middle one.</summary>
         void LayFan(Vector3 origin, Vector3 direction, float length, Color color)
         {
@@ -309,6 +361,11 @@ namespace DawnOfPlay.HitMaster
             float whole = length;
             var arena = Arena.Instance;
             _through = false;
+            if (_beamOf != null && !_lobbed)
+            {
+                LayBeam(origin, direction, length, color);
+                return;
+            }
             if (_bends && !_lobbed && !(arena != null && arena.Warps && arena.IntoOwnGate(owner, origin, origin + direction * length, out _)))
             {
                 HideFan(0);

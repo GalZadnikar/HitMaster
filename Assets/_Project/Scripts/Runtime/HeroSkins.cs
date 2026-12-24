@@ -72,6 +72,7 @@ namespace DawnOfPlay.HitMaster
         public Sprite portrait;
         public Sprite cardArt;
         [Range(0.5f, 1f)] public float cardHead = 0.85f;
+        public Vector2 cardSides = new Vector2(0f, 1f);
 
         [Header("Body")]
         [Tooltip("Party Monster parts instead of the hero's own.")]

@@ -44,7 +44,6 @@ namespace DawnOfPlay.HitMaster
         public GameObject introCamera;
         [Tooltip("The match camera.")]
         public Transform matchCamera;
-        public Sprite allyCard, enemyCard;
         [Tooltip("The word BOT on the loading cards in matches that count. Off = the opponents look like players. With friends it always shows, so nobody takes a bot for a friend.")]
         public bool botSign;
 
@@ -355,7 +354,7 @@ namespace DawnOfPlay.HitMaster
         {
             var def = Skins.Dress(p.champion);
             var card = p.card;
-            card.GetComponent<Image>().sprite = p.myTeam ? allyCard : enemyCard;
+            card.GetComponent<CardShape>().frame = p.myTeam ? CardInk.Mine : CardInk.Theirs; // RarityFrame paints it
             HeroBackdrop.On(card.Find("Art/Rays"), p.champion);
             RarityFrame.On(card, p.champion);
             HeroPop.On(card, def);

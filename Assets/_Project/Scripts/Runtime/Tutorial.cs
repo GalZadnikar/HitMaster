@@ -627,6 +627,7 @@ namespace DawnOfPlay.HitMaster
 
         void Stick(VirtualStick stick, bool on)
         {
+            if (_sticks != null && stick == _sticks.aim) _throws = on;
             if (stick != null && stick.baseRect != null && !Keys) stick.baseRect.gameObject.SetActive(on);
         }
 
@@ -928,6 +929,8 @@ namespace DawnOfPlay.HitMaster
         bool _plain;
         float _ringOpen = 1f, _moveAge = 9f, _aimAge = 9f;
         bool _aimWas;
+        /// <summary>The throw button is there: not while the player only has to run.</summary>
+        bool _throws;
         ControlsLook _look;
 
         void Plain(bool on, bool now = false)
@@ -944,7 +947,10 @@ namespace DawnOfPlay.HitMaster
             float dt = Time.unscaledDeltaTime;
             _moveAge += dt;
             _aimAge += dt;
-            bool aim = _sticks.aim.baseRect.gameObject.activeInHierarchy;
+            // the sticks put themselves back whenever the controls come on (TwinStickInput.ApplyInputMode)
+            var button = _sticks.aim.baseRect.gameObject;
+            if (_lessons && button.activeSelf != _throws) button.SetActive(_throws);
+            bool aim = button.activeInHierarchy;
             if (aim && !_aimWas && _lessons) _aimAge = 0f;
             _aimWas = aim;
             _ringOpen = Mathf.MoveTowards(_ringOpen, _plain ? 0f : 1f, dt / 0.4f);

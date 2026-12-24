@@ -43,7 +43,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
         static void DressUpgrades(MetaMenu menu)
         {
             menu.purpleButton = Spr("Button/Button01_225_Purple");
-            menu.boxIcon = Spr("Icon_ItemIcons/128/Icon_Chest");
+            menu.boxIcon = Spr(BoxPicture);
             menu.boostStar = Spr("Icon_ItemIcons/128/Icon_Star");
             var feel = Object.FindFirstObjectByType<GameFeel>(FindObjectsInactive.Include);
             if (feel && feel.itemTagPrefab) menu.bonusIcons = (Sprite[])feel.itemTagPrefab.bonusIcons.Clone();
@@ -220,8 +220,10 @@ namespace DawnOfPlay.HitMaster.EditorTools
         // ------------------------------------------------------------------ the bonus boxes
 
         const string BeachPhoto = "Assets/_Project/Art/Breakwater/BoxBeach.png", BeachMaterial = "Assets/_Project/Art/Breakwater/BoxBeach.mat",
-            BoxShadowMaterial = "Assets/_Project/Art/Breakwater/BoxShadow.mat", BoxPrefab = "Assets/_Project/Art/Breakwater/Bonus Chest.prefab";
+            BoxShadowMaterial = "Assets/_Project/Art/Breakwater/BoxShadow.mat", BoxPrefab = HitMasterBuilder.CubePrefab;
         const float BoxViewW = 924, BoxViewH = 590;
+        /// <summary>The bonus box as a picture (drawn like the shader Power Cube does it), wherever boxes are meant.</summary>
+        const string BoxPicture = "Assets/_Project/Art/Breakwater/BoxCube.png";
 
         static void MenuBox(Transform page)
         {
@@ -253,11 +255,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 float x = BoxStage.SlotX(i, BoxViewH);
                 var hit = Img(view, "B" + i, null, Middle, x, 0, 290, BoxViewH, new Color(0, 0, 0, 0));
                 Press(hit).transition = Selectable.Transition.None;
-                var tag = stage.tags[i] = Box(view, "T" + i, Middle, 0, 0, 132, 132);
-                var plate = Plate(tag, "Plate", Middle, 0, 0, 116, 116, Hex("1b2b66"), Hex("0c1536"), 0, 0, 0, 0, 6);
-                plate.rectTransform.localEulerAngles = new Vector3(0, 0, 45);
-                plate.rectTransform.sizeDelta = new Vector2(92, 92);
-                Img(tag, "Icon", null, Middle, 0, 0, 92, 92).preserveAspect = true;
+                stage.tags[i] = Box(view, "T" + i, Middle, 0, 0, 10, 10);   // the sign is in the box itself; this only follows it
                 var name = Plate(view, "N" + i, Bottom, x, 46, 272, 62, Hex("21337a"), Hex("121c4a"), 10, 0, 0, 10, 5);
                 var label = Txt(name.transform, "Label", "HEALING", 38, Middle, 0, 1, 246, 52);
                 label.enableAutoSizing = true;
@@ -292,7 +290,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 name.fontSizeMin = 20;
                 name.fontSizeMax = 32;
                 Img(card.transform, "Check", "UI_Etc/Toggle01_Check_Green", TopRight, -20, -16, 62, 62);
-                Img(card.transform, "Used", "Icon_ItemIcons/128/Icon_Chest", TopRight, -26, -20, 66, 66);
+                Img(card.transform, "Used", BoxPicture, TopRight, -26, -20, 66, 66);
                 var need = Img(card.transform, "Need", "Slider/Slider_Level01_Bg", Middle, 56, -44, 136, 46, Hex("0a0f26"));
                 Img(need.transform, "Lock", "IconMisc/Icon_ImageIcon_Lock01_s", Middle, -40, 2, 28, 38);
                 Txt(need.transform, "Number", "175", 32, Middle, 18, 0, 84, 40, Hex("d98bff"));

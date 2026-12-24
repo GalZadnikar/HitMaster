@@ -71,27 +71,22 @@ namespace DawnOfPlay.HitMaster.EditorTools
             scroll.vertical = false;
             scroll.scrollSensitivity = 40;
 
-            var card = Img(content, "Card", "Button/Button01_225_Green", Middle, 0, 0, cardW, cardH);
+            // nearly all picture: the look is what counts here. The frame shows the kind of the skin
+            var card = PictureCard(content, "Card", Middle, 0, 0, new PictureSize { w = cardW, h = cardH, k = .42f, feet = 40, fade = 122, above = 20, over = -2 }, focus: true);
             Press(card);
-            var focus = Img(card.transform, "Selected", "Frame/CardFrame07_Focus", Middle, 0, 3, cardW + 26, cardH + 22);
-            focus.type = Image.Type.Sliced;
-            HeroWindow(card.transform, Top, 0, -95, cardW - 18, 172, 24);
-            Frame(card.transform, "Foot", Bottom, 0, 62, cardW - 20, 104, Hex("0b1640"));
-            var label = Txt(card.transform, "Name", "SKIN", 32, Bottom, 0, 82, cardW - 32, 42);
-            label.enableAutoSizing = true;
-            label.fontSizeMin = 20;
-            label.fontSizeMax = 32;
-            Txt(card.transform, "Mine", "YOURS", 28, Bottom, 0, 40, cardW - 32, 36, Soft);
-            var price = Box(card.transform, "Price", Bottom, 0, 40, 140, 40);
-            Img(price, "Icon", "UI_Etc/ResourceBar_Icon_Gem_Purple", Middle, -38, 1, 36, 40).preserveAspect = true;
-            Txt(price, "Amount", "40", 34, Middle, 22, 0, 90, 42);
-            RarityLook(card.transform, card, Top, 0, -178, 136, 28, 22);
-            Img(card.transform, "Check", "UI_Etc/Toggle01_Check_Green", TopRight, -30, -26, 58, 58);
+            PictureText(card, "Name", "SKIN", 34, 58);
+            Txt(card.transform, "Mine", "YOURS", 25, Bottom, 0, 28, cardW - 50, 32, Soft);
+            var price = Box(card.transform, "Price", Bottom, 0, 28, 140, 36);
+            Img(price, "Icon", "UI_Etc/ResourceBar_Icon_Gem_Purple", Middle, -36, 1, 33, 37).preserveAspect = true;
+            Txt(price, "Amount", "40", 32, Middle, 22, 0, 90, 40);
+            Img(card.transform, "Check", "UI_Etc/Toggle01_Check_Green", TopRight, -28, -26, 58, 58);
             card.gameObject.SetActive(false);
 
-            var soon = Img(content, "Soon", "Button/Button_Square06_Navy", Middle, 0, 0, cardW, cardH, new Color(.62f, .68f, .82f));
-            Txt(soon.transform, "Mark", "?", 120, Middle, 0, 34, 180, 150, Hex("8fa6e8"));
-            Txt(soon.transform, "Name", "SOON", 32, Bottom, 0, 62, cardW - 20, 44, Soft);
+            var soon = PictureCard(content, "Soon", Middle, 0, 0, new PictureSize { w = cardW, h = cardH, k = .42f, feet = 30, fade = 100 }, CardInk.Shade);
+            Object.DestroyImmediate(soon.transform.Find("Pop").gameObject);
+            soon.transform.Find("Art/Rays").GetComponent<HeroBackdrop>().color = Hex("3a4a86");
+            Txt(soon.transform, "Mark", "?", 140, Middle, 0, 22, 180, 170, Hex("8fa6e8"));
+            PictureText(soon, "Name", "SOON", 32, 40, Soft);
             soon.gameObject.SetActive(false);
 
             // ---- one button: wear it, or get it

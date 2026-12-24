@@ -184,6 +184,11 @@ namespace DawnOfPlay.HitMaster
             Show(card + "/Pop", skin != null);
             Show(card + "/Any", skin == null);
             Txt(card + "/Name", skin != null ? skin.displayName.ToUpperInvariant() : "YOUR PICK");
+            if (t.TryGetComponent<RarityFrame>(out var frame))
+            {
+                if (skin != null) frame.Show(skin.tier);
+                else frame.Plain(null);
+            }
             if (skin == null) return;
             HeroBackdrop.On(t.Find("Art/Rays"), look);
             HeroPop.On(t, Skins.Dress(look));
@@ -227,6 +232,7 @@ namespace DawnOfPlay.HitMaster
             {
                 HeroBackdrop.On(T(PrizeFree + "/Art/Rays"), prize);
                 HeroPop.On(T(PrizeFree), Champions.Get(prize));
+                RarityFrame.On(T(PrizeFree), prize);
                 Txt(PrizeFree + "/Name", Champions.Get(prize).displayName.ToUpperInvariant());
                 Show(PrizeFree + "/Check", PlayerProfile.Owned(prize));
             }

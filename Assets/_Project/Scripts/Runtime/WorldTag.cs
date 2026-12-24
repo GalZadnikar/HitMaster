@@ -49,6 +49,13 @@ namespace DawnOfPlay.HitMaster
             LateUpdate();
         }
 
+        /// <summary>Nothing but the bar, in this colour: what is in a box shows on the box itself.</summary>
+        public void OnlyBar(Color color)
+        {
+            OnlyBar();
+            if (fillImage != null) fillImage.color = color;
+        }
+
         /// <summary>Nothing but the bar: for things without a name. With 'like' it looks like that health bar, only shorter (somebody who can be beaten).</summary>
         public void OnlyBar(FighterHud like = null)
         {

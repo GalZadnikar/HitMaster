@@ -26,7 +26,9 @@ namespace DawnOfPlay.HitMaster
         public float radius = 0.6f;
         [Tooltip("Seconds before an untouched box disappears.")]
         public float lifetime = 14f;
-        public float spinSpeed = 25f;
+        public float spinSpeed = 16f;
+        [Tooltip("It never lies quite still: up and down by this much.")]
+        public float bob = 0.045f;
 
         [Header("Falling in")]
         [Tooltip("Seconds only the shadow is there: time to step aside.")]
@@ -54,7 +56,7 @@ namespace DawnOfPlay.HitMaster
         public bool Blocker => IsBlocker(Type);
         int Look => Mathf.Clamp((int)Type - FirstBlocker, 0, Mathf.Max(0, looks.Length - 1));
         /// <summary>Colour of its effects.</summary>
-        public Color Tint => !Blocker ? Bonus.Color(Type) : lookColors.Length > Look ? lookColors[Look] : Color.white;
+        public Color Tint => !Blocker ? _color : lookColors.Length > Look ? lookColors[Look] : Color.white;
 
         /// <summary>Id shared by both phones in a multiplayer match.</summary>
         [System.NonSerialized] public int NetId;
@@ -67,7 +69,8 @@ namespace DawnOfPlay.HitMaster
         static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor"), FlashId = Shader.PropertyToID("_Flash");
 
         MaterialPropertyBlock _mpb;
-        Color _color;
+        Color _color, _deep;
+        int _sign;
         ChampionDef _displayOwner;
         WorldTag _tag;
         float _age, _flash, _punch, _air;
@@ -96,7 +99,7 @@ namespace DawnOfPlay.HitMaster
             Island = island;
             Health = maxHealth;
             _displayOwner = Blocker ? null : OwnerChampion(island);
-            _color = Tint;
+            _color = Blocker ? Tint : Bonus.Color(Type);
             if (Blocker)
             {
                 for (int i = 0; i < looks.Length; i++) looks[i].SetActive(i == Look);
@@ -140,11 +143,7 @@ namespace DawnOfPlay.HitMaster
             {
                 if (GameFeel.Instance != null) GameFeel.Instance.PlayBlockerLanding(transform.position);
             }
-            else if (GameFeel.Instance != null)
-            {
-                _tag = GameFeel.Instance.CreateTag(transform, Bonus.Label(Type, OwnerChampion(Island)), _color, new Vector3(0f, 1.7f, 0f));
-                GameFeel.Instance.PlayBoxLanding(transform.position, _color);
-            }
+            else if (GameFeel.Instance != null) GameFeel.Instance.PlayBoxLanding(transform.position, _color);
             RefreshBadge();
             Crush();
         }
@@ -170,14 +169,15 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
-        // An existing chest can outlive a respawn. Show the reward Resolve will actually grant.
+        // An existing box can outlive a respawn. Show the reward Resolve will actually grant.
         void RefreshBadge()
         {
             if (Blocker) { if (_flash <= 0f) ApplyColor(_color); return; }
             BonusType reward = _displayOwner != null && !_displayOwner.Allows(Type) ? BonusType.Special : Type;
-            _color = reward == BonusType.Special && _displayOwner?.specialIcon != null
-                ? _displayOwner.color : Bonus.Color(reward);
-            if (_tag != null) _tag.ShowBonus(reward, _displayOwner);
+            _color = PowerCube.ColorOf(reward, _displayOwner);
+            _deep = PowerCube.DeepOf(reward, _displayOwner);
+            _sign = PowerCube.SignOf(reward, _displayOwner);
+            if (_tag != null) _tag.OnlyBar(_color);
             if (_flash <= 0f) ApplyColor(_color);
         }
 
@@ -210,6 +210,7 @@ namespace DawnOfPlay.HitMaster
                 visual.localScale = new Vector3(1f + squash, 1f - squash, 1f + squash);
                 if (Blocker) return;    // it stays where and as it is
                 visual.Rotate(0f, spinSpeed * dt, 0f, Space.World);
+                visual.localPosition = Vector3.up * (bob * Mathf.Sin(_age * 2.4f) * Mathf.Clamp01(_age - 0.3f));
 
                 float left = lifetime - _age;
                 if (body != null) body.enabled = left > 2.5f || Mathf.Repeat(left * 5f, 1f) > 0.35f;
@@ -261,13 +262,15 @@ namespace DawnOfPlay.HitMaster
         public void SetHealth(float value)
         {
             Health = Mathf.Clamp(value, 0f, maxHealth);
-            // a blocker shows its bar once somebody works on it
-            if (Blocker && Landed && _tag == null && Health < maxHealth && Health > 0f && GameFeel.Instance != null)
+            // its bar shows once somebody works on it
+            if (Landed && _tag == null && Health < maxHealth && Health > 0f && GameFeel.Instance != null)
             {
-                _tag = GameFeel.Instance.CreateTag(transform, "", new Color(1f, 0.85f, 0.35f), new Vector3(0f, 1.75f, 0f));
-                if (_tag != null) _tag.OnlyBar();
+                var color = Blocker ? new Color(1f, 0.85f, 0.35f) : _color;
+                _tag = GameFeel.Instance.CreateTag(transform, "", color, new Vector3(0f, Blocker ? 1.75f : 1.95f, 0f));
+                if (_tag != null) _tag.OnlyBar(color);
             }
             if (_tag != null) _tag.SetFill(Health / maxHealth);
+            if (!Blocker) ApplyColor(_color); // more cracks
         }
 
         /// <summary>The box breaks: bonus for the island's own fighter, a deny when the other player broke it.</summary>
@@ -339,6 +342,12 @@ namespace DawnOfPlay.HitMaster
             if (body == null) return;
             _mpb ??= new MaterialPropertyBlock();
             body.GetPropertyBlock(_mpb);
+            if (!Blocker)
+            {
+                PowerCube.Dress(_mpb, _color, _deep, _sign, 1f - Health / Mathf.Max(1f, maxHealth), _flash > 0f ? 1f : 0f, true);
+                body.SetPropertyBlock(_mpb);
+                return;
+            }
             _mpb.SetFloat(FlashId, _flash > 0f ? 0.75f : 0f);   // blockers are painted, they only light up
             _mpb.SetColor(BaseColorId, color);
             _mpb.SetColor(EmissionColorId, color * 0.45f);

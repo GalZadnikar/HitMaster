@@ -70,6 +70,8 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("Added to the wind-up (the bot gets a little extra so its throws can be read).")]
         public float extraWindup;
         public float throwHeight = 1f;
+        /// <summary>A shot starts this far in front of the middle of its thrower.</summary>
+        public const float ShotAhead = 0.6f;
         [Range(0f, 1f)] public float windupMoveMultiplier = 0.55f;
 
         [Header("Ammo (set by the champion)")]
@@ -971,7 +973,7 @@ namespace DawnOfPlay.HitMaster
             {
                 slot = 0,
                 direction = dir,
-                origin = transform.position + dir * 0.6f + Vector3.up * throwHeight,
+                origin = transform.position + dir * ShotAhead + Vector3.up * throwHeight,
                 speed = projectileSpeed,
                 range = Charges ? _beamReach : range,
                 damage = Tenth(damage * DamageScale * (ulti ? UltiFactor : 1f) * (Charges ? _beamPower : 1f)),

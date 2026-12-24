@@ -140,6 +140,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             menu.arrowMissing = Spr("Button/Button01_175_Gray");
             menu.goldCell = Spr("Button/Button01_175_Yellow");
             menu.navyCell = Spr("Button/Button_Square06_Navy");
+            AsSprite(WarpIcon);
+            menu.eventIcon = Spr(WarpIcon);
             menu.paidCell = Spr("Button/Button01_175_Purple");
             menu.seasonFrame = Spr("Frame/CardFrame08_Single_Purple");
             menu.seasonGold = Spr("Button/Button01_225_Yellow");
@@ -484,6 +486,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             eager.breathe = .035f;
             eager.shakeEvery = 1.9f;
             eager.on = false;
+            HomeEvent(home);
             var free = Plate(home.Find("Shop"), "Free", Middle, 62, 62, 96, 42, Hex("5cf07a"), Hex("23b552"), 8, 0, 0, 8, 4);
             Txt(free.transform, "Label", "FREE", 30, Middle, 0, 1, 90, 38);
             free.gameObject.SetActive(false);

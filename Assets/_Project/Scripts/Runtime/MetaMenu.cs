@@ -51,6 +51,8 @@ namespace DawnOfPlay.HitMaster
         public Sprite upgradeReady, upgradeMissing, arrowReady, arrowMissing;
         [Tooltip("Gold = there is something to claim.")]
         public Sprite goldCell, navyCell, paidCell, seasonFrame, seasonGold;
+        [Tooltip("The event's own picture, for its button once the skin has been won.")]
+        public Sprite eventIcon;
         [Tooltip("The card pack that is torn open on screen. Without it the cards are listed in a window.")]
         public RewardOpening packOpening;
         public Color affordable = new Color(1f, 1f, 1f, 1f);
@@ -363,7 +365,7 @@ namespace DawnOfPlay.HitMaster
         }
         static readonly List<int> NoFriends = new List<int>();
 
-        static readonly string[] SideTiles = { "Shop", "Heroes", "Quests", "Pack" };
+        static readonly string[] SideTiles = { "Shop", "Heroes", "Quests", "Pack", "Event" };
         readonly Dictionary<string, Vector2> _sideRest = new Dictionary<string, Vector2>();
 
         void PaintParty()
@@ -498,7 +500,7 @@ namespace DawnOfPlay.HitMaster
         }
 
         /// <summary>The home screen with nothing on top of it.</summary>
-        public bool AtHome => isActiveAndEnabled && _tab == Home && !_tearing && !IsOn("Popup") && !IsOn("Invite") && !IsOn("Player") && !IsOn("Modes");
+        public bool AtHome => isActiveAndEnabled && _tab == Home && !_tearing && !IsOn("Popup") && !IsOn("Invite") && !IsOn("Player") && !IsOn("Modes") && !IsOn("Prizes");
         bool IsOn(string path) { var t = T(path); return t && t.gameObject.activeSelf; }
 
         /// <summary>Tears a pack open, as the button on the home screen does (debug panel).</summary>

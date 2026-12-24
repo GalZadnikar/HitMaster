@@ -878,6 +878,16 @@ namespace DawnOfPlay.HitMaster
             _returning = true;
             _touched.Clear();
             _metGuards.Clear();
+            if (_spared != null) _touched.Add(_spared);
+        }
+
+        Fighter _spared;
+
+        /// <summary>This throw doesn't hurt him any more, also not on its way back (the tutorial: he has dodged it).</summary>
+        public void Spare(Fighter f)
+        {
+            _spared = f;
+            _touched.Add(f);
         }
 
         // ------------------------------------------------------------------ splitter

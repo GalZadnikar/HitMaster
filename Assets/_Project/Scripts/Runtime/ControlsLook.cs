@@ -49,6 +49,9 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("Colour of the charge ring while it fills, and when it is full.")]
         public Color chargeColor = new Color(1f, 0.45f, 0.9f), fullColor = new Color(1f, 0.92f, 0.45f);
 
+        /// <summary>Size of the reload ring: smaller while the throw button has no ring of its own (Tutorial).</summary>
+        [System.NonSerialized] public float ringSize = 1f;
+
         static readonly int FillId = Shader.PropertyToID("_Fill"), ReadyId = Shader.PropertyToID("_Ready"), ClockId = Shader.PropertyToID("_Clock");
 
         ChampionDef _shown;
@@ -116,7 +119,7 @@ namespace DawnOfPlay.HitMaster
                     if (charges) reloadFill.color = fighter.Charge01 >= 1f ? Color.Lerp(chargedColor, Color.white, 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 18f)) : chargedColor;
                     else reloadFill.color = wait ? Color.Lerp(new Color(1f, 0.62f, 0.2f), new Color(1f, 0.93f, 0.55f), reloadFill.fillAmount) : Color.white;
                 }
-                reload.transform.localScale = Vector3.one * (wait ? 1f : 1f + 0.1f * (1f - _reloadShown));
+                reload.transform.localScale = Vector3.one * (ringSize * (wait ? 1f : 1f + 0.1f * (1f - _reloadShown)));
                 if (aimIcon != null) aimIcon.color = new Color(iconColor.r, iconColor.g, iconColor.b, wait ? 0.45f : 1f);
             }
 

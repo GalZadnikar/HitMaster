@@ -86,6 +86,9 @@ namespace DawnOfPlay.HitMaster
         /// <summary>The aim is locked onto a box or an opponent right now.</summary>
         public bool AimLocked => _lockBox != null || _lockFighter != null;
 
+        /// <summary>The first lesson in aiming: the own box is what is meant, whichever way the thumb pulls towards it.</summary>
+        [System.NonSerialized] public bool boxesFirst;
+
         /// <summary>The last throw was a tap, so it aimed by itself.</summary>
         public bool LastWasTap { get; private set; }
 
@@ -368,7 +371,7 @@ namespace DawnOfPlay.HitMaster
 
             // 1. stick pulled towards our own side: that can only mean "my box"
             //    (not where warp gates are: there it is also the way to the opponent's back, so only a box right in the line counts)
-            if (own == null && fromStick && Vector3.Dot(dir, Arena.Forward(fighter.team)) < -0.15f && !(lob && Warps))
+            if (own == null && fromStick && (boxesFirst || Vector3.Dot(dir, Arena.Forward(fighter.team)) < -0.15f) && !(lob && Warps))
             {
                 BonusBox best = null;
                 float bestAngle = Warps ? gateBoxAngle : ownBoxAngle;

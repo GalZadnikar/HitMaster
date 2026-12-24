@@ -8,14 +8,19 @@ using UnityEngine.UI;
 namespace DawnOfPlay.HitMaster
 {
     /// <summary>
-    /// The first minute of a new player: pick a common hero, learn by doing (run, tap to throw, dodge, aim at a box), knock
-    /// the opponent out, type a name and keep the hero. Every step ends the moment it is done; nobody has to read or wait.
-    /// Tapping comes first and most: the throws aim by themselves, only boxes need an own aim.
+    /// The first minute of a new player: pick one of two heroes on the beach (Tutorial.Pick.cs), learn by doing (run, tap to throw,
+    /// dodge, aim at a box), knock the opponent out, type a name and keep the hero. Every step ends the moment it is done; nobody
+    /// has to read or wait.
+    /// Each step teaches one thing, and the arena shows it better than the words do:
+    ///   - tapping comes first: four corners and a line on the ground hold on to the opponent wherever he walks, so it is plain that
+    ///     the throws aim by themselves. The throw button has no ring yet, nothing invites to drag it;
+    ///   - for dodging he takes aim with the same red line on the ground that every bot shows in a real match;
+    ///   - only for the box the button gets its ring: the hand pulls it, and the line on the ground follows the hand.
     /// It is a small scene of its own that the menu loads over the game when PlayerProfile.NeedsTutorial, and it uses the
     /// real match (MatchMode.Tutorial). Pressing Play with the Tutorial scene open starts it too.
     /// Built by HitMaster > Build Tutorial Scene; its parts are found by name.
     /// </summary>
-    public class Tutorial : UiView
+    public partial class Tutorial : UiView
     {
         public const string SceneName = "Tutorial";
 
@@ -34,9 +39,11 @@ namespace DawnOfPlay.HitMaster
         public int taps = 1;
         [Tooltip("Throws to dodge. Being hit doesn't count, however long it takes.")]
         public int dodges = 1;
+        [Tooltip("The dodge step: this long his red line follows the player before he throws along it.")]
+        public float takesAim = 0.75f;
         [Tooltip("Seconds between the opponent's practice throws.")]
-        public float throwGap = 0.7f;
-        [Tooltip("How long the opponent shows where he aims in the dodge step.")]
+        public float throwGap = 0.45f;
+        [Tooltip("How long the red line stays where it is before the throw leaves his hand.")]
         public float slowWindup = 0.42f;
         [Tooltip("Health of the box at most. It never has more than one throw takes off: every hero breaks it with one hit.")]
         public float boxHealth = 20f;
@@ -71,6 +78,7 @@ namespace DawnOfPlay.HitMaster
 
         int _hero = -1;
         bool _fight, _won, _skip, _named, _hurt, _guarding, _next, _lessons;
+        BonusType _bonus;
         float _windupBefore, _speedBefore;
         int _volley, _countedVolley, _tapHits;
         bool _volleyTapped;
@@ -148,6 +156,7 @@ namespace DawnOfPlay.HitMaster
             Show("Pick", false);
             Show("Coach", false);
             Show("Marks", false);
+            Show("Lock", false);
             Show("Sides", false);
             Show("Hand", false);
             Show("Skip", false);
@@ -197,75 +206,6 @@ namespace DawnOfPlay.HitMaster
 
         void OnMatchEnded(bool won, int mine, int theirs) => _won = true;
 
-        // ------------------------------------------------------------------ the hero
-
-        IEnumerator Pick()
-        {
-            At = Step.Pick;
-            var commons = new List<int>();
-            for (int i = 0; i < Champions.Count; i++)
-                if (ForBeginners(i)) commons.Add(i);
-            if (commons.Count == 0) commons.Add(0);
-
-            var page = R("Pick/Safe/Page");
-            var template = R("Pick/Safe/Page/Card");
-            var cards = new List<RectTransform>();
-            float step = template.sizeDelta.x + 44f;
-            for (int i = 0; i < commons.Count; i++)
-            {
-                int hero = commons[i];
-                var card = Instantiate(template, page);
-                card.name = "Hero" + hero;
-                card.gameObject.SetActive(true);
-                card.anchoredPosition = template.anchoredPosition + Vector2.right * ((i - (commons.Count - 1) * 0.5f) * step);
-                var def = Champions.Get(hero);
-                RarityFrame.On(card, hero);
-                HeroBackdrop.On(card.Find("Art/Rays"), hero);
-                HeroPop.On(card, def);
-                Set(card, "Name", def.displayName.ToUpperInvariant());
-                Set(card, "Line", ShortLine(def));
-                card.GetComponent<Button>().onClick.AddListener(() => { if (_hero < 0) _hero = hero; });
-                cards.Add(card);
-            }
-            template.gameObject.SetActive(false);
-            Show("Pick", true);
-            foreach (var card in cards) HeroPop.On(card, Champions.Get(commons[cards.IndexOf(card)])); // the window has its size now
-
-            for (float t = 0f; t < 1.2f && _hero < 0; t += Time.unscaledDeltaTime)
-            {
-                SetCover(1f - t / 0.25f);
-                for (int i = 0; i < cards.Count; i++) cards[i].localScale = Vector3.one * Mathf.Max(0.001f, Pop((t - 0.12f - i * 0.12f) / 0.4f));
-                yield return null;
-            }
-            SetCover(0f);
-            while (_hero < 0) yield return null;
-
-            Haptics.Play(HapticKind.Medium);
-            int chosen = commons.IndexOf(_hero);
-            for (float t = 0f; t < 0.55f; t += Time.unscaledDeltaTime)
-            {
-                for (int i = 0; i < cards.Count; i++)
-                {
-                    float k = Mathf.Clamp01(t / 0.25f);
-                    cards[i].localScale = Vector3.one * (i == chosen ? 1f + 0.12f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 0.4f)) : Mathf.Max(0.001f, 1f - Ease(k)));
-                }
-                SetCover((t - 0.3f) / 0.22f);
-                yield return null;
-            }
-            SetCover(1f);
-            Show("Pick", false);
-        }
-
-        static string ShortLine(ChampionDef def)
-        {
-            switch (def.kind)
-            {
-                case ShotKind.Boomerang: return "It flies out and comes back";
-                case ShotKind.Lob: return "Throws over everything";
-                default: return "Fast and straight";
-            }
-        }
-
         static void Set(Transform root, string path, string value)
         {
             var t = root.Find(path);
@@ -281,6 +221,8 @@ namespace DawnOfPlay.HitMaster
             int other = _hero;
             for (int i = 0; i < Champions.Count; i++)
                 if (i != _hero && ForBeginners(i)) { other = i; break; }
+            _match.player.gameObject.SetActive(true);
+            _match.enemy.gameObject.SetActive(true);
             _match.TutorialHero = _hero;
             _match.StartMatch(MatchMode.Tutorial, other);
             _me = _match.player;
@@ -291,6 +233,7 @@ namespace DawnOfPlay.HitMaster
             _foe.MoveInput = Vector2.zero;
             _windupBefore = _foe.extraWindup;
             _speedBefore = _foe.projectileSpeed;
+            _bonus = BonusFor(_me.Champion);
             _me.Damaged += OnHurt;
             _me.VolleyFired += OnThrow;
             _foe.Damaged += OnHit;
@@ -298,11 +241,18 @@ namespace DawnOfPlay.HitMaster
             if (_chat != null) _chat.gameObject.SetActive(false);
             if (_match.hudRoot != null) _match.hudRoot.SetActive(false);
             Stick(_sticks != null ? _sticks.aim : null, false);
+            if (_sticks != null) _sticks.SetUltiAvailable(_me.HasUlti); // not even for one frame
             Fighter.HoldFire = true;
-            yield return null;
+            if (_stand.Count > 0) yield return FlyIn();
+            else
+            {
+                yield return null;
+                for (float t = 0f; t < 0.3f; t += Time.unscaledDeltaTime) { SetCover(1f - t / 0.3f); yield return null; }
+                SetCover(0f);
+            }
+            if (_skip) { Tidy(); yield break; }
+            _moveAge = 0f;
             Show("Skip", true);
-            for (float t = 0f; t < 0.3f; t += Time.unscaledDeltaTime) { SetCover(1f - t / 0.3f); yield return null; }
-            SetCover(0f);
 
             _done = false;
             var steps = StartCoroutine(Run(Steps(from)));
@@ -327,7 +277,8 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
-        static bool Keys => TwinStickInput.ComputerBrowser;
+        /// <summary>Played with keyboard and mouse: a computer browser.</summary>
+        static bool Keys => TwinStickInput.KeyboardAndMouse;
 
         /// <summary>Where the opponent stands while the player practises.</summary>
         static Vector3 Post(float side) => Arena.Instance.Clamp(Team.Enemy, Arena.Instance.IslandCenter(Team.Enemy)
@@ -354,6 +305,7 @@ namespace DawnOfPlay.HitMaster
         {
             At = step;
             _next = false;
+            Progress(false);
         }
 
         /// <summary>Health bars and the throw button: they come with the first throw.</summary>
@@ -369,7 +321,7 @@ namespace DawnOfPlay.HitMaster
         {
             Begin(Step.Move);
             Vector3 goal = Arena.Instance.Clamp(Team.Player, Arena.Instance.IslandCenter(Team.Player) + new Vector3(2.7f, 0f, 3f));
-            Coach("MOVE", Keys ? "Run into the ring with WASD" : "Drag the joystick to run into the ring");
+            Coach(Keys ? "MOVE" : "DRAG TO MOVE", Keys ? "Run into the ring with WASD" : "Run into the ring");
             _ring = MakeRing(goal);
             Point(() => goal + Vector3.up * 0.3f);
             Guide(HandMove.Steer, _sticks != null ? _sticks.move : null, () => goal);
@@ -377,62 +329,41 @@ namespace DawnOfPlay.HitMaster
             yield return Praise("NICE!");
         }
 
-        // ---- 2: a tap is enough. He changes his place after every hit, and the next tap finds him again
+        // ---- 2: a tap is enough. He strolls, and the corners and the line stay on him: whenever the tap comes, it goes to him
         IEnumerator TapToThrow()
         {
             Begin(Step.Tap);
             Arm();
+            Plain(true);
             _tapHits = 0;
             _countedVolley = -1;
-            Coach("JUST TAP!", Keys ? "Click to throw. It aims for you!" : "Tap to throw. It aims for you!", taps > 1 ? taps : 0);
-            Point(OverHim);
+            Coach(Keys ? "CLICK TO THROW" : "TAP TO THROW", "It aims for you!");
+            HoldOn(true);
             Guide(HandMove.Tap, _sticks != null ? _sticks.aim : null, null);
-            int shown = 0;
-            while (!_next)
+            _strollAt = Time.time + 1.2f; // he is found standing first, then the line goes with him
+            _strollTo = Post(-2.2f);
+            while (!_next && _tapHits < taps)
             {
-                if (_tapHits > shown)
-                {
-                    shown = _tapHits;
-                    Pips(shown);
-                    Haptics.Play(HapticKind.Light);
-                    if (shown >= taps) break;
-                    CoachLine(shown == 1 ? "You never have to aim at him" : "Wherever he stands, a tap finds him");
-                    yield return Walk(shown % 2 == 1 ? 2.6f : -2.6f);
-                    _tapHits = shown; // a boomerang that hits again on its way back is no new throw
-                }
+                Stroll();
                 yield return null;
             }
-            yield return Praise("EASY!", "You never have to aim at him");
-        }
-
-        /// <summary>He walks to another place. Nobody throws meanwhile, so no tap goes to where he was.</summary>
-        IEnumerator Walk(float side)
-        {
-            for (float t = 0f; t < 2.5f && (_me.IsWindingUp || InAir(_me)); t += Time.deltaTime) yield return null;
-            Fighter.HoldFire = true;
-            Vector3 to = Post(side);
-            for (float t = 0f; t < 1.8f && Flat(to - _foe.transform.position) > 0.3f; t += Time.deltaTime)
-            {
-                Vector3 way = to - _foe.transform.position;
-                _foe.MoveInput = new Vector2(way.x, way.z).normalized;
-                yield return null;
-            }
+            HoldOn(false);
             _foe.MoveInput = Vector2.zero;
-            Fighter.HoldFire = false;
+            yield return Praise("HIT!", Keys ? "Click = auto aim" : "Tap = auto aim");
         }
 
-        // ---- 3: his turn. Only real dodges count. After a hit there are arrows and a hand, and he throws a little slower and
-        // behind a player who runs: trying works soon, standing still never does
+        // ---- 3: his turn. He takes aim with the red line that every bot shows, only slower. Only real dodges count. After a hit he
+        // throws a little slower and behind a player who runs: trying works soon, standing still never does
         IEnumerator Dodge()
         {
             Begin(Step.Dodge);
             Arm(false);
-            Coach("DODGE!", Keys ? "Run left or right with A and D" : "Run left or right when he throws", dodges > 1 ? dodges : 0);
+            Coach("DODGE!", Keys ? "Run out of the red line with A or D" : "Run out of the red line");
             Guide(HandMove.Sway, _sticks != null ? _sticks.move : null, null);
             _sides = true;
             _sidesHot = false;
-            yield return Wait(0.9f);
-            int dodged = 0, slow = 0;
+            yield return Wait(0.5f);
+            int dodged = 0, slow = 0, tries = 0;
             while (dodged < dodges && !_next)
             {
                 while (!_foe.CanThrow && !_next) yield return null;
@@ -440,62 +371,89 @@ namespace DawnOfPlay.HitMaster
                 _foe.extraWindup = slowWindup + 0.12f * slow;
                 _foe.projectileSpeed = _speedBefore * (1f - 0.08f * slow);
                 _hurt = false;
-                Vector3 to = _me.transform.position - _me.Velocity * (0.2f * slow) - _foe.transform.position;
-                to.y = 0f;
-                _foe.TryThrow(to.normalized, to.magnitude);
-                yield return Wait(0.35f);
-                for (float t = 0f; t < 5f && !_next && !_hurt && (_foe.IsWindingUp || InAir(_foe)); t += Time.deltaTime) yield return null;
-                if (_next) break;
-                if (_hurt)
+                // the line follows the player, then it stays where it is, and he throws along it. The first time he takes longer:
+                // there are words to read
+                Vector3 to = ToMe(0f);
+                for (float t = tries++ == 0 ? -0.8f : 0f; t < takesAim + 0.2f * slow && !_next; t += Time.deltaTime)
                 {
-                    slow = Mathf.Min(slow + 1, 3);
-                    _sides = _sidesHot = true;
-                    if (_ranWhenHurt) Say("ALMOST!", "Keep running, don't turn back");
-                    else Say("OUCH!", Keys ? "Don't stand still: press A or D" : "Don't stand still: run left or right");
-                    for (float t = 0f; t < 4f && InAir(_foe); t += Time.deltaTime) yield return null;
-                    yield return Wait(0.5f);
+                    to = Vector3.Lerp(to, ToMe(0.2f * slow), 1f - Mathf.Exp(-9f * Time.deltaTime));
+                    TakeAim(to);
+                    yield return null;
+                }
+                _foe.TryThrow(to.normalized, to.magnitude);
+                while (_foe.IsWindingUp && !_next) yield return null;
+                yield return Wait(0.1f);
+                TakeAim(null);
+                for (float t = 0f; t < 5f && !_next && !_hurt && !FlewPast(); t += Time.deltaTime) yield return null;
+                if (_next) break;
+                foreach (var p in Projectile.Active) if (p != null && p.Owner == _foe) p.Spare(_me); // a boomerang on its way back
+                if (!_hurt)
+                {
+                    if (++dodged >= dodges) break;
+                    Haptics.Play(HapticKind.Light);
+                    Say("DODGED!", "Keep running left and right");
                 }
                 else
                 {
-                    dodged++;
-                    Pips(dodged);
-                    Haptics.Play(HapticKind.Light);
-                    _sides = _sidesHot = false;
-                    if (dodged >= dodges) break;
-                    Say("DODGED!", "Keep running left and right");
+                    slow = Mathf.Min(slow + 1, 3);
+                    _sidesHot = true;
+                    if (_ranWhenHurt) Say("ALMOST!", "Keep running, don't turn back");
+                    else Say("OUCH!", Keys ? "Leave the red line: press A or D" : "Leave the red line: run left or right");
+                    for (float t = 0f; t < 4f && InAir(_foe); t += Time.deltaTime) yield return null;
                 }
                 yield return Wait(throwGap);
             }
             _sides = false;
+            TakeAim(null);
             _foe.extraWindup = _windupBefore;
             _foe.projectileSpeed = _speedBefore;
             _me.SetNetworkHealth(_me.maxHealth);
-            yield return Praise("GREAT!");
+            yield return Praise("DODGED!");
         }
 
-        // ---- 4: a box with a bonus lands next to the player; this is what aiming is for
+        /// <summary>From him to the player, or to a little behind a player who runs.</summary>
+        Vector3 ToMe(float behind)
+        {
+            Vector3 to = _me.transform.position - _me.Velocity * behind - _foe.transform.position;
+            to.y = 0f;
+            return to;
+        }
+
+        /// <summary>Nothing he threw can still reach the player on its way out.</summary>
+        bool FlewPast()
+        {
+            foreach (var p in Projectile.Active)
+                if (p != null && p.Owner == _foe && !p.IsReturning && Vector3.Dot(_me.transform.position - p.transform.position, p.Direction) > -0.8f) return false;
+            return true;
+        }
+
+        // ---- 4: a box with a bonus lands next to the player; this is what aiming is for. Now the button gets its ring
         IEnumerator Box()
         {
             Begin(Step.Box);
             Arm();
+            Plain(false);
+            if (_control != null) _control.boxesFirst = true;
             BonusBox box = null;
-            var bonus = BonusFor(_me.Champion);
-            Coach("BONUS BOX", Keys ? "Hold the mouse on the box, then let go" : "Only boxes need aiming: drag to it, let go");
-            Guide(HandMove.Drag, _sticks != null ? _sticks.aim : null, () => box != null ? box.transform.position : _me.transform.position + Vector3.back);
+            Coach(Keys ? "HOLD TO AIM" : "DRAG TO AIM", Keys ? "Hold the mouse on the box, then let go" : "Pull towards the box, then let go");
+            Guide(HandMove.Drag, _sticks != null ? _sticks.aim : null, () => box != null ? box.transform.position : _me.transform.position + Vector3.back * 3f);
             Point(() => box != null ? box.transform.position + Vector3.up * 2.5f : (Vector3?)null);
-            while (!_next && !_me.HasBonus(bonus))
+            while (!_next && !_me.HasBonus(_bonus))
             {
                 if (box == null)
                 {
                     yield return Wait(0.35f);
-                    if (_me.HasBonus(bonus)) break;
-                    box = DropBox(bonus);
+                    if (_me.HasBonus(_bonus)) break;
+                    box = DropBox(_bonus);
                     if (box == null) break;
                 }
+                Stroll();   // he doesn't stand there like a post, and is back at the front for the fight
                 yield return null;
             }
             if (box != null) box.Remove(false);
-            yield return Praise("BONUS!", "You are stronger for a while");
+            _foe.MoveInput = Vector2.zero;
+            if (_control != null) _control.boxesFirst = false;
+            yield return Praise("BONUS!", "Boxes make you stronger");
         }
 
         // ---- 5: the first duel. One K.O. wins it, and the red arrow says who has to go down
@@ -503,8 +461,10 @@ namespace DawnOfPlay.HitMaster
         {
             Begin(Step.Fight);
             Arm();
-            Coach("KNOCK HIM OUT!", Keys ? "Click, click, click: empty his red bar" : "Tap, tap, tap: empty his red bar");
+            if (_me.HasBonus(_bonus)) _me.ApplyBonus(_bonus); // its whole time again: it is meant for this fight
+            Coach("KNOCK HIM OUT!", Keys ? "Click until his health is empty" : "Tap until his health is empty");
             Point(OverHim, true);
+            HoldOn(true);
             Guide(HandMove.Tap, _sticks != null ? _sticks.aim : null, null);
             _handAge = -2.5f; // only for somebody who doesn't throw
             _fight = true;
@@ -519,9 +479,10 @@ namespace DawnOfPlay.HitMaster
             {
                 if (_match.MatchLive) PlayEasy();
                 if (_next && _match.MatchLive) _foe.TakeHit(9999f, Vector3.forward, _me);
-                if (_coachAge > 3.2f) Show("Coach", false);
+                if (_coachAge > 3.4f) Show("Coach", false);
                 yield return null;
             }
+            HoldOn(false);
             Guide(HandMove.None, null, null);
             _pointAt = null;
             Show("Coach", false);
@@ -533,32 +494,41 @@ namespace DawnOfPlay.HitMaster
         Vector3 _strollTo;
 
         /// <summary>
-        /// The opponent of the first duel, instead of the bot: he strolls a little, but stands still as soon as something is
-        /// thrown at him, so every tap hits. Now and then he throws at where the player stands.
+        /// The opponent of the first duel, instead of the bot: he strolls a little and now and then throws at where the player stands.
         /// </summary>
         void PlayEasy()
         {
+            if (!Stroll() || Time.time < _throwAt || !_foe.CanThrow || !_me.IsAlive) return;
             _foe.MoveInput = Vector2.zero;
-            if (!_foe.IsAlive) return;
-            if (_me.IsWindingUp || InAir(_me)) { _strollAt = Time.time + 0.4f; return; }
-            if (_foe.IsWindingUp) return;
-            if (Time.time >= _throwAt && _foe.CanThrow && _me.IsAlive)
-            {
-                Vector3 to = _me.transform.position - _foe.transform.position;
-                to.y = 0f;
-                _foe.TryThrow(to.normalized, to.magnitude);
-                _throwAt = Time.time + fightGap;
-                return;
-            }
-            if (Time.time < _strollAt) return;
-            Vector3 way = _strollTo - _foe.transform.position;
-            way.y = 0f;
-            if (way.magnitude > 0.25f) { _foe.MoveInput = new Vector2(way.x, way.z).normalized * fightStroll; return; }
-            _strollAt = Time.time + 0.7f;
-            _strollTo = Post(_foe.transform.position.x > 0f ? -2.2f : 2.2f);
+            Vector3 to = ToMe(0f);
+            if (!_foe.TryThrow(to.normalized, to.magnitude)) return;
+            _throwAt = Time.time + fightGap;
+            if (RedLine == null) return;
+            RedLine.SetFan(_foe, false);
+            RedLine.Flash(_foe.transform, to.normalized, _foe.range, _foe.windup + _foe.extraWindup + 0.08f);
         }
 
-        Vector3? OverHim() => _foe != null && _foe.IsAlive ? _foe.transform.position + Vector3.up * 2.7f : (Vector3?)null;
+        /// <summary>
+        /// He walks up and down, but stands still as soon as something is thrown at him, so every tap hits. False while he stands
+        /// there for that, or is busy.
+        /// </summary>
+        bool Stroll()
+        {
+            _foe.MoveInput = Vector2.zero;
+            if (!_foe.IsAlive || _foe.IsWindingUp) return false;
+            if (_me.IsWindingUp || InAir(_me)) { _strollAt = Time.time + 0.4f; return false; }
+            if (Time.time < _strollAt) return true;
+            Vector3 way = _strollTo - _foe.transform.position;
+            way.y = 0f;
+            if (way.magnitude > 0.25f) { _foe.MoveInput = new Vector2(way.x, way.z).normalized * fightStroll; return true; }
+            _strollAt = Time.time + 0.7f;
+            _strollTo = Post(_foe.transform.position.x > 0f ? -2.2f : 2.2f);
+            return true;
+        }
+
+        /// <summary>Where the health bar over a fighter is.</summary>
+        static readonly Vector3 AtBar = Vector3.up * 2.59f;
+        Vector3? OverHim() => _foe != null && _foe.IsAlive ? _foe.transform.position + AtBar : (Vector3?)null;
 
         bool _ranWhenHurt;
         void OnHurt(Fighter f, float amount, bool light)
@@ -573,11 +543,14 @@ namespace DawnOfPlay.HitMaster
             _volleyTapped = _control == null || _control.LastWasTap;
             if (_move == HandMove.Tap) _handAge = At == Step.Fight ? -2f : -1.1f; // the hand comes back when the thumb rests
             if (At == Step.Tap && !_volleyTapped) CoachLine(Keys ? "No need to hold: just click" : "No need to drag: just tap");
+            if (At == Step.Box && _volleyTapped) CoachLine(Keys ? "A click goes to him. Hold the mouse on the box" : "A tap goes to him. Drag towards the box");
+            _beat = 1f;
         }
 
         /// <summary>He was hit. In the tap step only throws that aimed by themselves count, each one once.</summary>
         void OnHit(Fighter f, float amount, bool light)
         {
+            _beat = 1f;
             if (At != Step.Tap || !_volleyTapped || _countedVolley == _volley) return;
             _countedVolley = _volley;
             _tapHits++;
@@ -619,10 +592,18 @@ namespace DawnOfPlay.HitMaster
         void Tidy()
         {
             _fight = _guarding = _lessons = _sides = false;
-            _move = HandMove.None;
+            Guide(HandMove.None, null, null);
+            PaintHand();
+            HoldOn(false);
+            _lock = 0f;
+            TakeAim(null);
+            PaintRedLine();
+            Plain(false, true);
+            if (_control != null) _control.boxesFirst = false;
             _pointAt = null;
             if (_ring != null) Destroy(_ring);
             Show("Coach", false);
+            Show("Lock", false);
             Show("Marks", false);
             Show("Sides", false);
             Show("Hand", false);
@@ -637,6 +618,7 @@ namespace DawnOfPlay.HitMaster
             {
                 _foe.Damaged -= OnHit;
                 _foe.MoveInput = Vector2.zero;
+                _foe.AimOverride = null;
                 _foe.extraWindup = _windupBefore;
                 _foe.projectileSpeed = _speedBefore;
             }
@@ -645,7 +627,7 @@ namespace DawnOfPlay.HitMaster
 
         void Stick(VirtualStick stick, bool on)
         {
-            if (stick != null && stick.baseRect != null && !TwinStickInput.ComputerBrowser) stick.baseRect.gameObject.SetActive(on);
+            if (stick != null && stick.baseRect != null && !Keys) stick.baseRect.gameObject.SetActive(on);
         }
 
         // ------------------------------------------------------------------ the name and the hero
@@ -655,6 +637,7 @@ namespace DawnOfPlay.HitMaster
             Begin(Step.Name);
             for (float t = 0f; t < 0.25f; t += Time.unscaledDeltaTime) { SetCover(t / 0.2f); yield return null; }
             SetCover(1f);
+            if (_stand.Count > 0) ClearTheBeach();
             _match.StopMatch();
 
             var def = Champions.Get(_hero);
@@ -721,6 +704,7 @@ namespace DawnOfPlay.HitMaster
                 Live = null;
                 Running = false;
             }
+            if (_stand.Count > 0) ClearTheBeach();
             if (_chat != null) _chat.gameObject.SetActive(true);
             var scene = gameObject.scene;
             Destroy(gameObject);
@@ -740,22 +724,22 @@ namespace DawnOfPlay.HitMaster
         GameObject _ring;
         float _coachAge, _handAge;
 
-        void Coach(string title, string line, int pips = 0)
+        void Coach(string title, string line)
         {
             Txt("Coach/Bubble/Title", title);
-            R("Coach/Bubble/Title").anchoredPosition = new Vector2(0f, 40f);
+            R("Coach/Bubble/Title").anchoredPosition = new Vector2(0f, TitleUp);
             CoachLine(line);
             Show("Coach/Bubble/Done", false);
-            Show("Coach/Bubble/Pips", pips > 0);
-            for (int i = 0; i < 6; i++) Show("Coach/Bubble/Pips/P" + i, i < pips);
-            Pips(0);
             Show("Coach", true);
             _coachAge = 0f;
         }
 
+        /// <summary>Where the title stands with a line below it.</summary>
+        const float TitleUp = 26f;
+
         void CoachLine(string line) => Txt("Coach/Bubble/Line", line);
 
-        /// <summary>Other words in the same step: the bubble jumps once, the points stay.</summary>
+        /// <summary>Other words in the same step: the bubble jumps once.</summary>
         void Say(string title, string line)
         {
             Txt("Coach/Bubble/Title", title);
@@ -763,14 +747,20 @@ namespace DawnOfPlay.HitMaster
             _coachAge = 0.08f;
         }
 
-        void Pips(int done)
+        /// <summary>The five marks at the foot of the bubble: how far it is. 'done' = the step that is on is done, too.</summary>
+        void Progress(bool done)
         {
-            for (int i = 0; i < 6; i++) Show("Coach/Bubble/Pips/P" + i + "/On", i < done);
+            int now = At - Step.Move;
+            for (int i = 0; i < 5; i++)
+            {
+                Show("Coach/Bubble/Steps/S" + i + "/On", i < now || (i == now && done));
+                Show("Coach/Bubble/Steps/S" + i + "/Now", i == now && !done);
+            }
         }
 
         void Guide(HandMove move, VirtualStick stick, System.Func<Vector3> goal)
         {
-            _move = TwinStickInput.ComputerBrowser || stick == null ? HandMove.None : move;
+            _move = Keys || stick == null ? HandMove.None : move;
             _stick = stick;
             _handGoal = goal;
             _handAge = 0f;
@@ -797,14 +787,16 @@ namespace DawnOfPlay.HitMaster
             _pointAt = null;
             if (_ring != null) Destroy(_ring);
             Txt("Coach/Bubble/Title", word);
-            R("Coach/Bubble/Title").anchoredPosition = new Vector2(0f, line.Length > 0 ? 40f : 4f);
+            R("Coach/Bubble/Title").anchoredPosition = new Vector2(0f, line.Length > 0 ? TitleUp : 2f);
             CoachLine(line);
-            Show("Coach/Bubble/Pips", false);
+            Progress(true);
             Show("Coach/Bubble/Done", true);
             Show("Coach", true);
             _coachAge = 0f;
+            var burst = T("Coach/Burst");
+            if (burst) burst.GetComponent<UiBurst>().Fire(new Color(0.45f, 1f, 0.45f), new Color(1f, 0.9f, 0.35f));
             Haptics.Play(HapticKind.Medium);
-            yield return Wait(line.Length > 0 ? 1.2f : 0.75f);
+            yield return Wait(line.Length > 0 ? 1.25f : 0.75f);
         }
 
         /// <summary>The ring to run into: the ring under the heroes, in yellow.</summary>
@@ -846,15 +838,124 @@ namespace DawnOfPlay.HitMaster
             }
             var bubble = R("Coach/Bubble");
             if (bubble && bubble.gameObject.activeInHierarchy) bubble.localScale = Vector3.one * Mathf.Max(0.001f, Pop(_coachAge / 0.32f));
+            CutCamera();
             if (_ring != null) _ring.transform.localScale = Vector3.one * (2.3f + 0.22f * Mathf.Sin(Time.unscaledTime * 6f));
         }
 
         void LateUpdate()
         {
             if (_view == null) _view = Camera.main;
+            CutCamera();
             PaintArrow();
             PaintSides();
+            PaintRedLine();
+            PaintLock();
             PaintHand();
+            PaintButtons();
+        }
+
+        // ------------------------------------------------------------------ auto aim, his aim, and the throw button
+
+        /// <summary>The corners around the opponent and the line to him: 0 = gone, 1 = locked.</summary>
+        float _lock;
+        /// <summary>Auto aim has him: they are on. 'beat' = 1 at every throw and hit, and dies away.</summary>
+        bool _holdsOn;
+        float _beat;
+
+        /// <summary>Shows that auto aim has the opponent: four corners around him, and the line a tap would throw along.</summary>
+        void HoldOn(bool on) => _holdsOn = on;
+
+        void PaintLock()
+        {
+            float dt = Time.unscaledDeltaTime;
+            _beat = Mathf.MoveTowards(_beat, 0f, dt * 4.5f);
+            // while the thumb aims by itself, auto aim lets go of him
+            bool on = _holdsOn && _foe != null && _foe.IsAlive && _match.MatchLive && !(_sticks != null && _sticks.AimManual);
+            _lock = Mathf.MoveTowards(_lock, on ? 1f : 0f, dt / (on ? 0.3f : 0.2f));
+            Show("Lock", _lock > 0f);
+            if (_lock <= 0f || _foe == null) return;
+            Vector3 him = _foe.transform.position;
+            if (ToLayer(_view, him + Vector3.up * 0.78f, out var at)) R("Lock").anchoredPosition = at;
+            // they snap onto him from outside; when they let go they fly apart
+            var corners = R("Lock/Corners");
+            corners.localScale = Vector3.one * ((on ? Mathf.Lerp(2.1f, 1f, Pop(_lock)) : Mathf.Lerp(1.5f, 1f, _lock)) * (1f + 0.02f * Mathf.Sin(Time.unscaledTime * 5f) - 0.13f * _beat));
+            SetAlpha(corners, on ? Mathf.Clamp01(_lock * 2f) : _lock);
+            bool word = on && At == Step.Tap;   // the last fight has the red arrow there
+            Show("Lock/Tag", word);
+            if (word)
+            {
+                var tag = R("Lock/Tag");
+                tag.localScale = Vector3.one * Mathf.Max(0.001f, Pop((_lock - 0.35f) / 0.65f));
+                if (ToLayer(_view, him + AtBar, out var bar)) tag.anchoredPosition = Vector2.up * (bar.y - R("Lock").anchoredPosition.y + 54f);
+            }
+            // the line on the ground, as long as there is something to throw
+            if (!on || _control == null || _control.indicator == null || Fighter.HoldFire || !_me.IsAlive || _me.Ammo < 1f || _me.IsWindingUp || InAir(_me)) return;
+            Vector3 way = him - _me.transform.position;
+            way.y = 0f;
+            _control.indicator.Show(_me.transform.position, way, Mathf.Max(0.5f, (way.magnitude - 0.5f) * Ease(_lock)), true, true);
+        }
+
+        /// <summary>The line on the ground where the opponent aims: the same one every bot shows in a match.</summary>
+        AimIndicator RedLine => _match != null && _match.enemyAI != null ? _match.enemyAI.telegraph : null;
+        Vector3? _aimsAt;
+        bool _redLine;
+
+        /// <summary>He aims that way (and looks there), or no longer.</summary>
+        void TakeAim(Vector3? way)
+        {
+            _aimsAt = way;
+            if (_foe != null) _foe.AimOverride = way;
+        }
+
+        void PaintRedLine()
+        {
+            var line = RedLine;
+            if (line == null) return;
+            if (!_aimsAt.HasValue)
+            {
+                if (_redLine) line.Hide();
+                _redLine = false;
+                return;
+            }
+            _redLine = true;
+            line.owner = Team.Enemy;
+            line.SetShot(false);
+            line.SetFan(_foe, false);
+            line.Show(_foe.transform.position, _aimsAt.Value, _foe.range, true);
+        }
+
+        /// <summary>The throw button without its ring: a button to tap, nothing to pull. The ring opens around it with the first own aim.</summary>
+        bool _plain;
+        float _ringOpen = 1f, _moveAge = 9f, _aimAge = 9f;
+        bool _aimWas;
+        ControlsLook _look;
+
+        void Plain(bool on, bool now = false)
+        {
+            _plain = on;
+            if (on || now) _ringOpen = on ? 0f : 1f;
+            if (now) { _moveAge = _aimAge = 9f; PaintButtons(); }
+        }
+
+        /// <summary>Both thumb buttons pop up when they come, and the ring opens around the throw button.</summary>
+        void PaintButtons()
+        {
+            if (_sticks == null || Keys || (!_lessons && _aimAge < 9f)) return;
+            float dt = Time.unscaledDeltaTime;
+            _moveAge += dt;
+            _aimAge += dt;
+            bool aim = _sticks.aim.baseRect.gameObject.activeInHierarchy;
+            if (aim && !_aimWas && _lessons) _aimAge = 0f;
+            _aimWas = aim;
+            _ringOpen = Mathf.MoveTowards(_ringOpen, _plain ? 0f : 1f, dt / 0.4f);
+            if (_moveAge < 1f + dt || _moveAge >= 9f) _sticks.move.baseRect.localScale = Vector3.one * Mathf.Max(0.001f, Pop(_moveAge / 0.35f));
+            _sticks.aim.baseRect.localScale = Vector3.one * (Mathf.Max(0.001f, Pop(_aimAge / 0.35f)) * Mathf.Lerp(1.3f, 1f, Ease(_ringOpen)));
+            var ring = _sticks.aim.baseRect.Find("Base");
+            if (ring == null) return;
+            ring.localScale = Vector3.one * (_ringOpen >= 1f ? 1f : Mathf.Lerp(0.45f, 1f, Pop(_ringOpen)));
+            SetAlpha(ring, Mathf.Clamp01(_ringOpen * 2f));
+            if (_look == null) _sticks.TryGetComponent(out _look);
+            if (_look != null) _look.ringSize = Mathf.Lerp(0.54f, 1f, _ringOpen);
         }
 
         void PaintArrow()
@@ -866,8 +967,8 @@ namespace DawnOfPlay.HitMaster
             ToLayer(_view, at.Value, out var p);
             var arrow = R("Marks/Arrow");
             float hop = Mathf.Abs(Mathf.Sin(Time.unscaledTime * (_target ? 6f : 5f)));
-            arrow.anchoredPosition = p + Vector2.up * ((_target ? 50f : 44f) + (_target ? 24f : 16f) * hop);
-            arrow.localScale = Vector3.one * (_target ? 1.3f : 1f);
+            arrow.anchoredPosition = p + Vector2.up * ((_target ? 60f : 44f) + 14f * hop);
+            arrow.localScale = Vector3.one;
         }
 
         /// <summary>A small, soft arrow at each side of the player's feet: that is where to run. None where the island ends.</summary>
@@ -890,40 +991,73 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
+        /// <summary>The knob that the hand pulls along while it shows how.</summary>
+        VirtualStick _shown;
+
         void PaintHand()
         {
             // while the thumb does it, nobody has to show it
             bool on = _move != HandMove.None && _stick != null && !_stick.Held && _stick.baseRect.gameObject.activeInHierarchy && _handAge > 0.35f;
             Show("Hand", on);
+            if (_shown != null && (!on || _shown != _stick))
+            {
+                if (!_shown.Held) _shown.knob.anchoredPosition = Vector2.zero;
+                _shown = null;
+            }
             if (!on) return;
             var hand = R("Hand");
             var finger = R("Hand/Finger");
             var ring = R("Hand/Ring");
             ScreenToLayer(StickOnScreen(_stick), out var home);
-            float reach = _stick.radius * 1.1f, press = 0f, fade = 1f;
+            float reach = _stick.radius, press = 0f, fade = 1f;
             Vector2 offset = Vector2.zero;
             if (_move == HandMove.Tap)
             {
-                float t = Mathf.Repeat(_handAge, 0.9f) / 0.9f;
-                press = Mathf.Clamp01(1f - Mathf.Abs(t - 0.4f) / 0.16f);
-                ring.localScale = Vector3.one * (0.5f + 1.2f * Mathf.Clamp01((t - 0.4f) / 0.45f));
-                SetAlpha(ring, t < 0.4f ? 0f : 1f - Mathf.Clamp01((t - 0.4f) / 0.45f));
+                float t = Mathf.Repeat(_handAge, 1.05f) / 1.05f;
+                press = Mathf.Clamp01(1f - Mathf.Abs(t - 0.36f) / 0.13f);
+                float run = Mathf.Clamp01((t - 0.36f) / 0.5f);
+                ring.localScale = Vector3.one * Mathf.Lerp(0.55f, 1.55f, Ease(run));
+                SetAlpha(ring, t < 0.36f ? 0f : 0.95f * (1f - run));
+                // the button gives way under the finger, and the corners answer
+                if (press > 0.1f) _stick.knob.localScale = Vector3.one * (1f - 0.12f * press);
+                if (press > 0.6f && _holdsOn) _beat = Mathf.Max(_beat, 0.55f);
             }
             else if (_move == HandMove.Sway)
             {
                 press = 1f;
                 offset = Vector2.right * (reach * Mathf.Sin(_handAge * 4.2f));
-                ring.localScale = Vector3.one * 0.7f;
-                SetAlpha(ring, 0.8f);
+                SetAlpha(ring, 0f);
             }
             else
             {
-                float t = Mathf.Repeat(_handAge, 1.5f) / 1.5f;
-                press = Mathf.Clamp01(t / 0.12f) * (1f - Mathf.Clamp01((t - 0.8f) / 0.08f));
-                offset = Aim() * (reach * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.14f) / 0.4f)));
-                fade = Mathf.Clamp01(t / 0.1f) * (1f - Mathf.Clamp01((t - 0.88f) / 0.12f));
-                ring.localScale = Vector3.one * 0.7f;
-                SetAlpha(ring, 0.8f * press);
+                // press, pull, wait a moment, let go
+                const float Round = 1.9f;
+                float t = Mathf.Repeat(_handAge, Round) / Round;
+                press = Mathf.Clamp01(t / 0.1f) * (1f - Mathf.Clamp01((t - 0.72f) / 0.06f));
+                float pull = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - 0.14f) / 0.3f));
+                bool holds = t < 0.75f;
+                offset = Aim() * (reach * pull);
+                fade = Mathf.Clamp01(t / 0.08f) * (1f - Mathf.Clamp01((t - 0.88f) / 0.12f));
+                float run = Mathf.Clamp01((t - 0.75f) / 0.2f);
+                ring.localScale = Vector3.one * Mathf.Lerp(0.5f, 1.3f, Ease(run));
+                SetAlpha(ring, holds || _move != HandMove.Drag ? 0f : 0.95f * (1f - run));
+                // the line on the ground does what the hand does
+                if (_move == HandMove.Drag && holds && pull > 0.04f && _control != null && _control.indicator != null && _me != null && _me.IsAlive)
+                {
+                    Vector3 way = _handGoal() - _me.transform.position;
+                    way.y = 0f;
+                    _control.indicator.Show(_me.transform.position, way, Mathf.Max(0.4f, way.magnitude * pull), true, pull > 0.97f);
+                }
+                if (!holds)
+                {
+                    _stick.knob.anchoredPosition = Vector2.zero;
+                    _shown = null;
+                }
+            }
+            if (_move != HandMove.Tap && press > 0.5f)
+            {
+                _stick.knob.anchoredPosition = offset;
+                _shown = _stick;
             }
             hand.anchoredPosition = home + offset;
             finger.localScale = Vector3.one * (1f - 0.14f * press);
@@ -966,9 +1100,11 @@ namespace DawnOfPlay.HitMaster
             g.color = c;
         }
 
+        float _cover;
+
         void SetCover(float a)
         {
-            a = Mathf.Clamp01(a);
+            _cover = a = Mathf.Clamp01(a);
             Show("Cover", a > 0f);
             SetAlpha(T("Cover"), a);
         }

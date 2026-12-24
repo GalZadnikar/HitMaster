@@ -35,6 +35,15 @@ namespace DawnOfPlay.HitMaster
         readonly RectTransform[] _clouds = new RectTransform[4];
         Vector2 _bombRest;
 
+        /// <summary>The picture still hides everything behind it. A new player's first screen waits for that.</summary>
+        public static bool Covering { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Fresh() => Covering = false;
+
+        void Awake() => Covering = true;
+        void OnDestroy() => Covering = false;
+
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject);
@@ -107,6 +116,7 @@ namespace DawnOfPlay.HitMaster
             yield return null;
             Show("Scene", false);
             Show("Front", false);
+            Covering = false;
             for (float t = 0f; t < 1f; t += Step / 0.4f)
             {
                 if (group != null)

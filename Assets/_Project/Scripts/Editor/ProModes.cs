@@ -37,6 +37,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 AddPressFeel(made);
             }
             var home = menu.transform.Find("Home");
+            Again(home, "Event", home.Find("Pack").GetSiblingIndex() + 1, () => HomeEvent(home));
             Again(home, "Mode", home.childCount, () => HomeMode(home));
             Again(menu.transform, "Modes", menu.transform.childCount, () => MenuModes(Stretch(menu.transform, "Modes")));
             Again(menu.transform, "Prizes", menu.transform.Find("Modes").GetSiblingIndex() + 1, () => MenuPrizes(Stretch(menu.transform, "Prizes")));
@@ -44,6 +45,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Again(menu.transform, "Warp", popup ? popup.GetSiblingIndex() : menu.transform.childCount, () => MenuWarp(menu.transform));
             menu.transform.Find("Modes").gameObject.SetActive(false);
             menu.transform.Find("Prizes").gameObject.SetActive(false);
+            menu.eventIcon = Spr(WarpIcon);
             EditorUtility.SetDirty(menu);
             EditorSceneManager.MarkSceneDirty(scene);
         }
@@ -108,13 +110,49 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Txt(mode.transform, "Reward", "+15", 38, Middle, 296, 0, 180, 50, Yellow, TextAlignmentOptions.Right).rectTransform.pivot = new Vector2(.5f, .5f);
             var change = Img(mode.transform, "Change", "Button/Button01_175_Yellow", Middle, 448, 0, 96, 98);
             Img(change.transform, "Icon", "IconMisc/Icon_PictoIcon_Next01", Middle, 0, 4, 26, 46);
-            // an event has begun that the player has not looked at yet
-            var tag = Plate(mode.transform, "New", Middle, 300, 62, 214, 46, Hex("ff5fd6"), Hex("b02bff"), 8, 0, 0, 8, 5);
-            Txt(tag.transform, "Label", "NEW EVENT!", 34, Middle, 0, 1, 200, 40);
-            tag.rectTransform.localEulerAngles = new Vector3(0, 0, 2);
-            tag.gameObject.AddComponent<UiPulse>().amount = .09f;
-            tag.gameObject.SetActive(false);
-            AlertDot(mode.transform, 498, 50).gameObject.SetActive(false);  // prizes of the event wait
+        }
+
+        /// <summary>
+        /// The event on the home screen, below the packs, for as long as it is open: what can be won, its name and the time that is left.
+        /// A tap opens its prizes. It always looks the same and stays still, unlike the other buttons (the user's wish): prizes that wait
+        /// are only a red number.
+        /// </summary>
+        static void HomeEvent(Transform home)
+        {
+            AsSprite(WarpIcon);
+            const float h = 178;
+            var tile = Img(home, "Event", "Button/Button_Square06_Navy", new Vector2(1, .5f), -24 - TileW * .5f, SideLow - TileH * .5f - 44 - h * .5f, TileW, h);
+            Press(tile);
+            // the only tile with something moving behind it: the light of the gate
+            var space = Box(tile.transform, "Space", Middle, 0, 0, TileW, h);
+            Img(space, "Edge", "Frame/BasicFrame_Round20", Middle, 0, 0, TileW + 2, h + 2, Hex("cf8bff"));
+            WarpWindow(space, "Window", TileW - 8, h - 8, new Vector2(.5f, .68f), .8f, .8f);
+
+            // whoever can be won looks out over the top edge; the dark foot hides where his picture ends
+            var icon = Img(tile.transform, "Icon", WarpIcon, Middle, 0, 57, 152, 152);
+            icon.preserveAspect = true;
+            var front = Img(tile.transform, "Front", "Frame/BasicFrame_Round20", Middle, 0, 0, TileW - 8, h - 8);
+            front.gameObject.AddComponent<Mask>().showMaskGraphic = false;
+            Plate(front.transform, "Foot", Middle, 0, -50, TileW, 78, Hex("2c1068"), Hex("1d0a4a"), 0, 0, 0, 0, 0);
+            Plate(front.transform, "Clock", Middle, 0, -66, TileW, 44, Hex("4a22c4"), Hex("33178f"), 0, 0, 0, 0, 0);
+            var name = Txt(tile.transform, "Label", GameEvent.Name, 30, Middle, 0, -26, TileW - 14, 38);
+            name.enableAutoSizing = true;
+            name.fontSizeMin = 20;
+            name.fontSizeMax = 30;
+            Img(tile.transform, "Watch", "Icon_ItemIcons/128/Icon_Stopwatch", Middle, -52, -62, 50, 50);
+            var time = Txt(tile.transform, "Time", "6d 23h", 30, Middle, 22, -65, 98, 40);
+            time.enableAutoSizing = true;
+            time.fontSizeMin = 18;
+            time.fontSizeMax = 30;
+
+            // it has begun and the player has not looked at it yet
+            var fresh = Plate(tile.transform, "New", Middle, 36, 97, 92, 42, Hex("ff5fd6"), Hex("b02bff"), 8, 0, 0, 8, 4);
+            Txt(fresh.transform, "Label", "NEW!", 30, Middle, 0, 1, 84, 38);
+            fresh.gameObject.AddComponent<UiPulse>().amount = .09f;
+            fresh.gameObject.SetActive(false);
+
+            AlertDot(tile.transform, -70, 83).gameObject.SetActive(false);
+            tile.gameObject.SetActive(false);
         }
 
         // ------------------------------------------------------------------ the window
@@ -123,16 +161,14 @@ namespace DawnOfPlay.HitMaster.EditorTools
         {
             AsSprite(WarpShot);
             AsSprite(WarpStar);
-            const float strip = 134;    // the event's prizes, between its card and the other modes
-            var panel = Sheet(modes, 1196 + strip, "CHOOSE MODE");
+            var panel = Sheet(modes, 1196, "CHOOSE MODE");
             EventCard(panel.transform, -336);
-            PrizeStrip(panel.transform, -604);
             string[] names = { "QUICK DUEL", "CREW BATTLE" };
             string[] notes = { "1v1  ·  first to 2 K.O.s", "2v2 with a bot partner" };
             string[] icons = { "IconMisc/Icon_ImageIcon_Knife_Battle", "Icon_ItemIcons/128/Icon_Clan" };
             for (int i = 0; i < names.Length; i++)
             {
-                var row = Img(panel.transform, "M" + i, "Button/Button_Square06_Navy", Top, 0, -634 - strip - i * 188, 900, 170);
+                var row = Img(panel.transform, "M" + i, "Button/Button_Square06_Navy", Top, 0, -634 - i * 188, 900, 170);
                 Press(row);
                 row.gameObject.AddComponent<CanvasGroup>();
                 var on = Img(row.transform, "On", "Button/Button01_175_Sky", Middle, 0, 0, 900, 170);
@@ -143,7 +179,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 Img(row.transform, "Trophy", "IconMisc/Icon_ImageIcon_Trophy_m", Middle, 178, 34, 60, 50);
                 Txt(row.transform, "Reward", "+" + PlayerRank.WinTrophies(i == 1), 48, Middle, 262, 34, 100, 58, Yellow, Left);
             }
-            var arena = Frame(panel.transform, "Arena", Top, 0, -1008 - strip, 900, 140, Row);
+            var arena = Frame(panel.transform, "Arena", Top, 0, -1008, 900, 140, Row);
             arena.gameObject.AddComponent<CanvasGroup>();
             Img(arena.transform, "Icon", "Icon_ItemIcons/128/Icon_Map", Middle, -358, 0, 108, 108);
             Txt(arena.transform, "Key", "ARENA", 28, Middle, -170, 0, 200, 38, Soft, Left);
@@ -189,8 +225,11 @@ namespace DawnOfPlay.HitMaster.EditorTools
             name.fontSizeMax = 100;
             Txt(card.transform, "Line", GameEvent.Line.Replace(", ", ",\n"), 38, Middle, -152, -48, 560, 96, Hex("8ff3ff"), Left);
             Txt(card.transform, "Note", "1v1  ·  first to 2 K.O.s", 32, Middle, -262, -146, 340, 42, Soft, Left);
-            Img(card.transform, "Trophy", "IconMisc/Icon_ImageIcon_Trophy_m", Middle, 16, -144, 60, 50);
-            Txt(card.transform, "Reward", "+15", 48, Middle, 100, -144, 100, 58, Yellow, Left);
+            // what a win brings: trophies as everywhere, and the event's own stars
+            Img(card.transform, "Trophy", "IconMisc/Icon_ImageIcon_Trophy_m", Middle, -56, -144, 56, 47);
+            Txt(card.transform, "Reward", "+15", 44, Middle, 18, -144, 84, 54, Yellow, Left);
+            Img(card.transform, "Star", WarpStar, Middle, 88, -143, 54, 54).preserveAspect = true;
+            Txt(card.transform, "Stars", "+" + PlayerProfile.WinStars, 44, Middle, 148, -144, 60, 54, Yellow, Left);
 
             EventFilm(card.transform, 312, 0, 252, h - 46);
 
@@ -218,32 +257,6 @@ namespace DawnOfPlay.HitMaster.EditorTools
         // ------------------------------------------------------------------ the event's prizes
 
         const string WarpStar = "Assets/_Project/Art/Breakwater/WarpStar.png";
-
-        /// <summary>Under the event's card: how many stars, what the next ones bring, and the skin at the end of it.</summary>
-        static void PrizeStrip(Transform panel, float y)
-        {
-            var strip = Img(panel, "Stars", "Button/Button01_175_Purple", Top, 0, y, 900, 130);
-            Press(strip);
-            strip.gameObject.AddComponent<CanvasGroup>();
-            var alive = strip.gameObject.AddComponent<UiAlive>();
-            alive.breathe = .02f;
-            alive.shakeDegrees = .7f;
-            Img(strip.transform, "Star", WarpStar, Middle, -376, 8, 100, 100).preserveAspect = true;
-            Txt(strip.transform, "Label", "WARP STARS", 36, Middle, -92, 34, 440, 44, Color.white, Left);
-            var bar = Bar(strip.transform, "Bar", Middle, -92, -20, 440, 52, "Slider/Slider_Level01_Fill_Yellow", .4f);
-            Txt(bar, "Count", "0 / 5", 34, Middle, 0, 1, 420, 44);
-            var next = Box(strip.transform, "Next", Middle, 196, 6, 120, 110);
-            Img(next, "Icon", "UI_Etc/ResourceBar_Icon_Coin", Middle, 0, 12, 76, 76).preserveAspect = true;
-            Txt(next, "Amount", "50", 36, Middle, 0, -36, 120, 44, Yellow);
-            // the goal: the skin looks out of its own little window
-            Img(strip.transform, "Dots", "IconMisc/Icon_PictoIcon_Next01", Middle, 270, 6, 18, 32, new Color(1, 1, 1, .6f)).preserveAspect = true;
-            var goal = Box(strip.transform, "Goal", Middle, 354, 8, 122, 122);
-            var window = Img(goal, "Window", "Frame/BasicFrame_Round20", Middle, 0, 0, 112, 104, Hex("2b1470"));
-            window.type = Image.Type.Sliced;
-            Img(goal, "Face", null, Middle, 0, 4, 120, 120).preserveAspect = true;
-            var tag = Plate(goal, "Tag", Middle, 0, -46, 92, 32, Hex("ff62d2"), Hex("a92bff"), 0, 6, 6, 0, 3);
-            Txt(tag.transform, "Label", "SKIN", 26, Middle, 0, 1, 86, 30);
-        }
 
         /// <summary>The event's prizes: the skin that exists nowhere else on top, how to get stars, and the eight steps.</summary>
         static void MenuPrizes(Transform prizes)

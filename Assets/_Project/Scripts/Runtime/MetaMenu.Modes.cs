@@ -15,6 +15,8 @@ namespace DawnOfPlay.HitMaster
         static readonly Color Cyan = new Color(0.38f, 0.94f, 1f), Chosen = new Color(0.45f, 1f, 0.62f), Resting = new Color(0.81f, 0.55f, 1f);
 
         [Header("Event")]
+        [Tooltip("The foot of the button on the home screen, where the time stands (top and bottom colour).")]
+        public Color tileTop = new Color(0.29f, 0.13f, 0.77f), tileLow = new Color(0.2f, 0.09f, 0.56f);
         [Tooltip("The clock's plate: normal, and on the last day (top and bottom colour).")]
         public Color clockTop = new Color(0.2f, 0.1f, 0.5f), clockLow = new Color(0.11f, 0.05f, 0.33f), lateTop = new Color(1f, 0.35f, 0.4f), lateLow = new Color(0.78f, 0.12f, 0.28f);
 
@@ -124,7 +126,7 @@ namespace DawnOfPlay.HitMaster
 
         // ------------------------------------------------------------------ the window
 
-        static readonly string[] Rows = { "Event", "Stars", "M0", "M1", "Arena" };
+        static readonly string[] Rows = { "Event", "M0", "M1", "Arena" };
         readonly System.Collections.Generic.Dictionary<string, Vector2> _rowRest = new System.Collections.Generic.Dictionary<string, Vector2>();
 
         void OpenModes()
@@ -198,7 +200,6 @@ namespace DawnOfPlay.HitMaster
             Show(Bar1 + "Icon", !chosen);
             Show(Bar1 + "Gate", chosen);
             Show(Bar1 + "Clock", chosen && open);
-            Show(Bar1 + "New", !chosen && GameEvent.News && !Guest);
             Txt(Bar1 + "Clock/Label", "ENDS IN " + GameEvent.Clock);
             PaintClock(Bar1 + "Clock");
             PaintPrizes();
@@ -215,6 +216,8 @@ namespace DawnOfPlay.HitMaster
             Txt(EventCard + "/Note", together ? "1v1 against your friend" : "1v1  \u00b7  first to 2 K.O.s");
             Show(EventCard + "/Trophy", !together && open);
             Show(EventCard + "/Reward", !together && open);
+            Show(EventCard + "/Star", !together && open);
+            Show(EventCard + "/Stars", !together && open);
             Txt(EventCard + "/Reward", "+" + PlayerRank.WinTrophies(false));
             var loop = T(EventCard + "/Loop");
             if (loop != null && loop.TryGetComponent<UiWarpLoop>(out var show))

@@ -5,15 +5,15 @@ using UnityEngine.UI;
 
 namespace DawnOfPlay.HitMaster
 {
-    // The event's prizes: a strip under its card in the mode window, and a window of their own behind it. Stars come from every duel
-    // of the event (PlayerProfile.Event). Built by ProModes (HitMaster > Refresh Mode Window).
+    // The event's prizes: a button on the home screen below the packs, with the time that is left, and the window it opens. Stars come
+    // from every duel of the event (PlayerProfile.Event). Built by ProModes (HitMaster > Refresh Mode Window).
     public partial class MetaMenu
     {
-        const string PrizeStrip = "Modes/Panel/Stars", PrizePage = "Prizes/Panel/";
+        const string EventTile = "Home/Event", PrizePage = "Prizes/Panel/";
 
         void WirePrizes()
         {
-            Click(PrizeStrip, OpenPrizes);
+            Click(EventTile, OpenPrizes);
             Click("Prizes/Dim", ClosePrizes);
             Click(PrizePage + "Close", ClosePrizes);
             Click(PrizePage + "Show", LookAtEventSkin);
@@ -30,11 +30,26 @@ namespace DawnOfPlay.HitMaster
             if (_jumping) return;
             if (!GameEvent.Open) { Toast(GameEvent.Name + " is back in " + GameEvent.Clock); return; }
             if (!GameEvent.Unlocked) { Toast(LockedEvent); return; }
+            GameEvent.Seen();
             Show("Prizes", true);
             PaintPrizes();
+            StartCoroutine(PopUp(PrizePage.TrimEnd('/')));
         }
 
         void ClosePrizes() => Show("Prizes", false);
+
+        /// <summary>A window comes in a little too big and settles.</summary>
+        IEnumerator PopUp(string path)
+        {
+            var panel = T(path);
+            if (panel == null) yield break;
+            for (float t = 0f; t < 1f && panel.gameObject.activeInHierarchy; t += Time.unscaledDeltaTime / 0.26f)
+            {
+                panel.localScale = Vector3.one * Mathf.Lerp(0.8f, 1f, Overshoot(t));
+                yield return null;
+            }
+            panel.localScale = Vector3.one;
+        }
 
         static string LockedEvent
         {
@@ -60,15 +75,10 @@ namespace DawnOfPlay.HitMaster
             else Toast((PlayerProfile.EventNeed(step) - PlayerProfile.EventStars) + " more stars for this one");
         }
 
-        /// <summary>CLAIM ALL while something waits, otherwise straight into the event.</summary>
+        /// <summary>CLAIM ALL while something waits, otherwise straight into a duel of the event.</summary>
         void PrizeButton()
         {
-            if (PlayerProfile.EventToClaim == 0)
-            {
-                ClosePrizes();
-                PickEvent();
-                return;
-            }
+            if (PlayerProfile.EventToClaim == 0) { PlayEvent(); return; }
             var got = new List<Claimed>();
             int skin = 0;
             for (int i = 0; i < PlayerProfile.EventSteps; i++)
@@ -86,6 +96,19 @@ namespace DawnOfPlay.HitMaster
             }
             if (got.Count > 0) ClaimMany(got, "Prizes/Panel", "Play the event to get stars");
             if (skin > 0) StartCoroutine(ShowEventSkin(skin, got.Count > 0 ? 1.4f : 0f));
+        }
+
+        void PlayEvent()
+        {
+            if (Guest) { Toast("The host picks the mode"); return; }
+            if (InParty && _partySize > 2) { Toast(GameEvent.Name + " is for two players"); return; }
+            ClosePrizes();
+            if (_mode != Special || InParty)
+            {
+                Keep(Special);
+                Refresh();
+            }
+            Play();
         }
 
         /// <summary>It turns over on the whole screen; then it is there to be put on.</summary>
@@ -116,7 +139,6 @@ namespace DawnOfPlay.HitMaster
         void HowToWinIt()
         {
             ShowTab(Home);
-            OpenModes();
             OpenPrizes();
         }
 
@@ -128,28 +150,7 @@ namespace DawnOfPlay.HitMaster
             bool open = GameEvent.Open && GameEvent.Unlocked;
             int look = Skins.Find(GameEvent.Skin);
             var skin = look > 0 ? Skins.Get(look) : null;
-            Alert(Bar1 + "Alert", ready > 0 && !Guest ? ready.ToString() : null);
-
-            // ---- the strip: how far, what comes next, and what waits at the end
-            if (IsOn("Modes"))
-            {
-                Show(PrizeStrip, true);
-                var group = T(PrizeStrip);
-                if (group && group.TryGetComponent<CanvasGroup>(out var fade)) fade.alpha = open ? 1f : 0.55f;
-                Pic(PrizeStrip, ready > 0 ? goldCell : paidCell);
-                Txt(PrizeStrip + "/Label", ready > 0 ? (ready == 1 ? "A PRIZE WAITS!" : ready + " PRIZES WAIT!") : "WARP STARS");
-                PaintStars(PrizeStrip, stars, next);
-                Alive(PrizeStrip, ready > 0);
-                Show(PrizeStrip + "/Next", next >= 0);
-                if (next >= 0)
-                {
-                    PlayerProfile.EventReward(next, out var kind, out int amount);
-                    Pic(PrizeStrip + "/Next/Icon", Icon(kind, amount));
-                    Txt(PrizeStrip + "/Next/Amount", IsStar(kind) ? "" : kind == PassRewardKind.Pack ? "x" + amount : amount.ToString());
-                }
-                Show(PrizeStrip + "/Goal", skin != null);
-                if (skin != null) Pic(PrizeStrip + "/Goal/Face", skin.portrait);
-            }
+            PaintEventTile(open, ready, skin);
 
             // ---- the window
             if (!IsOn("Prizes")) return;
@@ -191,6 +192,30 @@ namespace DawnOfPlay.HitMaster
             }
             Txt(PrizePage + "Go/Label", ready > 0 ? "CLAIM ALL  (" + ready + ")" : "PLAY " + GameEvent.Name);
             Pic(PrizePage + "Go", ready > 0 ? upgradeReady : seasonGold);
+        }
+
+        /// <summary>
+        /// The button on the home screen. It is only there while the event is, and not in a party of three or four: they can't play it,
+        /// and one of them stands there.
+        /// </summary>
+        void PaintEventTile(bool open, int ready, HeroSkin skin)
+        {
+            var tile = T(EventTile);
+            if (tile == null) return;
+            open &= _partySize <= 2;
+            bool comes = open && !tile.gameObject.activeSelf;
+            Show(EventTile, open);
+            if (!open) return;
+            if (comes && _tab == Home) tile.localScale = Vector3.one * 0.6f; // UiPress lets it grow
+            // it always looks the same and stays still; prizes that wait are only a number on it
+            bool face = skin != null && !PlayerProfile.SkinOwned(skin); // whoever has him already sees the gate
+            Pic(EventTile + "/Icon", face ? skin.portrait : eventIcon);
+            if (T(EventTile + "/Icon") is RectTransform picture) picture.sizeDelta = Vector2.one * (face ? 152f : 134f);
+            Txt(EventTile + "/Label", GameEvent.Name);
+            Txt(EventTile + "/Time", GameEvent.Clock);
+            Paint(EventTile + "/Front/Clock", GameEvent.Ending ? lateTop : tileTop, GameEvent.Ending ? lateLow : tileLow);
+            Alert(EventTile + "/Alert", ready > 0 ? ready.ToString() : null);
+            Show(EventTile + "/New", ready == 0 && GameEvent.News);
         }
 
         void PaintStars(string bar, int stars, int next)

@@ -8,11 +8,13 @@ using UnityEngine.UI;
 
 namespace DawnOfPlay.HitMaster.EditorTools
 {
-    // The tutorial: a small scene with only its own screens. The game itself comes from the Breakwater scene (see Tutorial).
+    // The tutorial: a small scene with only its own screens. The game itself comes from the Breakwater scene (see Tutorial), and so do
+    // the two heroes and the beach of the first screen. Its pictures: Tools/draw_tutorial_hand.py and Tools/draw_tutorial_art.py.
     internal static partial class ProLobby
     {
         const string TutorialScene = "Assets/_Project/Scenes/Tutorial.unity";
-        const string HandArt = "Assets/_Project/Art/Breakwater/TutorialHand.png";
+        const string HandArt = "Assets/_Project/Art/Breakwater/TutorialHand.png", LockArt = "Assets/_Project/Art/Breakwater/TutorialLock.png",
+            RingArt = "Assets/_Project/Art/Breakwater/TutorialRing.png", SkyArt = "Assets/_Project/Art/Breakwater/TutorialSky.png";
 
         [MenuItem("HitMaster/Build Tutorial Scene")]
         public static void BuildTutorial()
@@ -50,6 +52,9 @@ namespace DawnOfPlay.HitMaster.EditorTools
             view.canvas = canvas;
             view.group = go.AddComponent<CanvasGroup>();
             view.ownCamera = cam.gameObject;
+            view.sky = TutorialSky();
+            AsControl(LockArt);
+            AsControl(RingArt);
             var root = go.transform;
 
             TutorialGuides(root);
@@ -72,7 +77,28 @@ namespace DawnOfPlay.HitMaster.EditorTools
             }
         }
 
-        /// <summary>What stands over the running match: the words, the arrow, the hand and SKIP.</summary>
+        /// <summary>The daylight behind the beach: plain, no light falls on it.</summary>
+        static Material TutorialSky()
+        {
+            var import = (TextureImporter)AssetImporter.GetAtPath(SkyArt);
+            if (import.wrapModeU != TextureWrapMode.Repeat || import.wrapModeV != TextureWrapMode.Clamp || import.textureCompression != TextureImporterCompression.CompressedHQ)
+            {
+                import.textureType = TextureImporterType.Default;
+                import.wrapModeU = TextureWrapMode.Repeat;
+                import.wrapModeV = TextureWrapMode.Clamp;
+                import.textureCompression = TextureImporterCompression.CompressedHQ;
+                import.SaveAndReimport();
+            }
+            string path = SkyArt.Replace(".png", ".mat");
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (!mat) AssetDatabase.CreateAsset(mat = new Material(Shader.Find("Universal Render Pipeline/Unlit")), path);
+            mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(SkyArt));
+            mat.SetColor("_BaseColor", Color.white);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        /// <summary>What stands over the running match: the corners of auto aim, the words, the arrow, the hand and SKIP.</summary>
         static void TutorialGuides(Transform root)
         {
             // left and right of the player: where to run
@@ -85,8 +111,14 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 arrow.rectTransform.localScale = new Vector3(right ? 1 : -1, 1, 1);
             }
 
+            // auto aim has him. The same green as the aim line when it is locked on something
+            var hold = Box(root, "Lock", Middle, 0, 0, 10, 10);
+            Img(hold, "Corners", LockArt, Middle, 0, 0, 232, 232, Hex("7dff78"));
+            var tag = Plate(hold, "Tag", Middle, 0, 192, 214, 50, Hex("1c5a2e"), Hex("0c2f1c"), 9, 0, 0, 9, 5);
+            Txt(tag.transform, "Text", "AUTO AIM", 36, Middle, 0, 1, 210, 48, Hex("a6ff9a"));
+
             var hand = Box(root, "Hand", Middle, 0, 0, 10, 10);
-            Img(hand, "Ring", "IconMisc/Icon_ImageIcon_Tutorial_LineCircle", Middle, 0, 0, 210, 210, Yellow);
+            Img(hand, "Ring", RingArt, Middle, 0, 0, 200, 200);
             // our own glove (Tools/draw_tutorial_hand.py)
             var importer = (TextureImporter)AssetImporter.GetAtPath(HandArt);
             if (importer.textureType != TextureImporterType.Sprite || importer.spriteImportMode != SpriteImportMode.Single)
@@ -102,25 +134,28 @@ namespace DawnOfPlay.HitMaster.EditorTools
             finger.rectTransform.anchoredPosition = Vector2.zero;
             finger.rectTransform.localEulerAngles = new Vector3(0, 0, 24);
 
+            // a low sign right below SKIP: everything over the opponent's head stays free (his health, the numbers, the arrow)
             var coach = Stretch(root, "Coach");
             coach.gameObject.AddComponent<SafeArea>();
-            var bubble = Plate(coach, "Bubble", Top, 0, -280, 880, 168, Hex("2b57d6"), Hex("16307f"), 14, 0, 0, 14, 7).transform;
-            Txt(bubble, "Title", "MOVE", 68, Middle, 0, 40, 840, 84, Yellow);
-            var line = Txt(bubble, "Line", "", 36, Middle, 0, -34, 830, 88);
-            line.textWrappingMode = TextWrappingModes.Normal;
-            line.lineSpacing = -18;
-            Img(bubble, "Done", "UI_Etc/Toggle01_Check_Green", Middle, -400, 26, 104, 116).preserveAspect = true;
-            var pips = Box(bubble, "Pips", Middle, 0, -88, 300, 50);
-            var row = pips.gameObject.AddComponent<HorizontalLayoutGroup>();
-            row.childAlignment = TextAnchor.MiddleCenter;
-            row.childForceExpandWidth = row.childForceExpandHeight = false;
-            row.childControlWidth = row.childControlHeight = false;
-            row.spacing = 14;
-            for (int i = 0; i < 6; i++)
+            var bubble = Plate(coach, "Bubble", Top, 0, -260, 800, 126, Hex("22388c"), Hex("0f1b4e"), 12, 0, 0, 12, 6).transform;
+            Txt(bubble, "Title", "DRAG TO MOVE", 62, Middle, 0, 26, 770, 76, Yellow);
+            Txt(bubble, "Line", "", 38, Middle, 0, -25, 780, 46);
+            Img(bubble, "Done", "UI_Etc/Toggle01_Check_Green", Middle, -362, 14, 96, 106).preserveAspect = true;
+            // how far it is: five marks on the lower edge
+            var steps = Box(bubble, "Steps", Middle, 0, -66, 300, 20);
+            for (int i = 0; i < 5; i++)
             {
-                var pip = Img(pips, "P" + i, "Frame/BasicFrame_Circle77", Middle, 0, 0, 46, 46, Deep);
-                Img(pip.transform, "On", "Frame/BasicFrame_Circle77", Middle, 0, 0, 34, 34, Green);
+                var mark = Plate(steps, "S" + i, Middle, (i - 2) * 58, 0, 46, 13, Hex("33478f"), Hex("33478f"), 4, 0, 0, 4, 4);
+                Plate(mark.transform, "Now", Middle, 0, 0, 46, 13, Yellow, Hex("ffb01e"), 4, 0, 0, 4, 0);
+                Plate(mark.transform, "On", Middle, 0, 0, 46, 13, Hex("7dff78"), Hex("37cf55"), 4, 0, 0, 4, 0);
             }
+            var burst = Box(coach, "Burst", Top, -362, -246, 10, 10).gameObject.AddComponent<UiBurst>();
+            burst.raycastTarget = false;
+            burst.count = 16;
+            burst.reach = 170;
+            burst.size = 14;
+            burst.fall = 160;
+            burst.life = .7f;
 
             // over the bubble: nothing may cover who has to be hit
             var marks = Stretch(root, "Marks");
@@ -134,22 +169,34 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Txt(button.transform, "Label", "SKIP", 34, Middle, 0, 3, 140, 44, Soft);
         }
 
+        /// <summary>
+        /// The words of the first screen. The heroes stand in the 3D picture behind it, and Tutorial.Pick.cs puts a name and a button
+        /// at the feet of each. All of "Hero" is one button, from the word PICK up to over his head: a tap on him picks him, too.
+        /// </summary>
         static void TutorialPick(Transform pick)
         {
-            Rays(pick, "Back", Hex("2168ff")).raycastTarget = true;
-            var page = SafePage(pick, 1640);
-            Txt(page, "Title", "PICK YOUR HERO", 116, Middle, 0, 590, 1040, 140, Yellow);
-            Txt(page, "Line", "THE ONE YOU PLAY IS YOURS TO KEEP", 44, Middle, 0, 490, 1040, 60);
+            const float below = 236, above = 660;
+            var hero = Img(pick, "Hero", null, Middle, 0, 0, 520, below + above, new Color(0, 0, 0, 0));
+            var feet = new Vector2(.5f, below / (below + above));
+            hero.rectTransform.pivot = feet;
+            hero.rectTransform.anchoredPosition = Vector2.zero;
+            Press(hero);
+            var body = Box(hero.transform, "Body", feet, 0, 0, 10, 10);
+            Txt(body, "Name", "HERO", 76, Middle, 0, -30, 500, 90);
+            Txt(body, "Line", "", 36, Middle, 0, -84, 500, 46, Hex("fff3cf"));
+            var go = Img(body, "Go", "Button/Button01_175_Green", Middle, 0, -166, 340, 106);
+            Txt(go.transform, "Label", "PICK", 58, Middle, 0, 5, 320, 72);
 
-            var card = Img(page, "Card", "Button/Button01_225_Green", Middle, 0, 0, 480, 740);
-            Press(card);
-            Img(card.transform, "Foot", "Frame/BasicFrame_Round20", Bottom, 0, 166, 450, 302, Hex("0b1640"));
-            HeroWindow(card.transform, Top, 0, -224, 456, 426, 70);
-            RarityLook(card.transform, card, Top, 0, -438, 316, 54, 40);
-            Txt(card.transform, "Name", "HERO", 66, Bottom, 0, 222, 440, 80);
-            Txt(card.transform, "Line", "", 32, Bottom, 0, 162, 440, 44, Soft);
-            var go = Img(card.transform, "Go", "Button/Button01_175_Green", Bottom, 0, 76, 380, 108);
-            Txt(go.transform, "Label", "PICK", 56, Middle, 0, 5, 340, 72);
+            var burst = Box(pick, "Burst", Middle, 0, 0, 10, 10).gameObject.AddComponent<UiBurst>();
+            burst.raycastTarget = false;
+            burst.count = 40;
+            burst.reach = 560;
+            burst.size = 26;
+            burst.life = .9f;
+
+            var page = SafePage(pick, 1640);
+            Txt(page, "Title", "PICK YOUR HERO", 116, Top, 0, -168, 1040, 140, Yellow);
+            Txt(page, "Line", "THE ONE YOU PLAY IS YOURS TO KEEP", 42, Top, 0, -262, 1040, 60);
         }
 
         static void TutorialName(Transform name)

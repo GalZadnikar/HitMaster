@@ -288,6 +288,8 @@ namespace DawnOfPlay.HitMaster
             if (director != null && Mode != MatchMode.Client) director.BeginRound();
             // the event's rule in one line, until the player has seen it a few times
             if (Arena.Instance != null && Arena.Instance.Warps && GameEvent.TakeTip()) ShowBanner("FIGHT!", Color.white, 2.8f, "THROW BACKWARDS TO HIT FROM BEHIND");
+            // how a match is won, in the first two of a new player
+            else if (Ranked && PlayerProfile.Matches < 2) ShowBanner("FIGHT!", Color.white, 2.4f, Teams ? "LAST TEAM STANDING WINS" : "FIRST TO " + roundsToWin + " K.O.s WINS");
             else ShowBanner("FIGHT!", Color.white, 0.9f);
         }
 
@@ -619,6 +621,9 @@ namespace DawnOfPlay.HitMaster
             if (BookRank(playerWon) && !_gaveUp) LastReward = PlayerProfile.GrantMatch(playerWon, stats, Teams, player.ChampionIndex, Arena.Instance != null && Arena.Instance.Warps);
             MatchLive = false;
             _resultPlayerWon = playerWon;
+            // what the loser still has in the air doesn't hit the winner any more
+            for (int i = Projectile.Active.Count - 1; i >= 0; i--)
+                if (Projectile.Active[i].Owner != null && (Projectile.Active[i].Owner.team == Team.Player) != playerWon) Projectile.Active[i].Despawn();
             if (director != null) director.StopRound();
             if (respawnPicker != null) respawnPicker.Hide();
             if (Teams) court.Finish(this,playerWon);

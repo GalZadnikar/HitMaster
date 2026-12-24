@@ -97,8 +97,8 @@ namespace DawnOfPlay.HitMaster
             }
             Head(Tutorial.Running ? "AGAIN" : "PLAY IT");
             Row(B("FROM THE START", () => PlayTutorial(Tutorial.Step.Pick), Look.Green));
-            Row(B("MOVE", () => PlayTutorial(Tutorial.Step.Move)), B("JUST TAP", () => PlayTutorial(Tutorial.Step.Tap)), B("DODGE", () => PlayTutorial(Tutorial.Step.Dodge)));
-            Row(B("BONUS BOX", () => PlayTutorial(Tutorial.Step.Box)), B("K.O.", () => PlayTutorial(Tutorial.Step.Fight)), B("NAME", () => PlayTutorial(Tutorial.Step.Name)));
+            Row(B("MOVE", () => PlayTutorial(Tutorial.Step.Move)), B("TAP", () => PlayTutorial(Tutorial.Step.Tap)), B("DODGE", () => PlayTutorial(Tutorial.Step.Dodge)));
+            Row(B("AIM", () => PlayTutorial(Tutorial.Step.Box)), B("K.O.", () => PlayTutorial(Tutorial.Step.Fight)), B("NAME", () => PlayTutorial(Tutorial.Step.Name)));
             Head("WHEN THE GAME STARTS");
             Note(() => PlayerProfile.NeedsTutorial ? "The tutorial comes at the next start." : "The tutorial is done. It does not come again.");
             Row(Switch("TUTORIAL AT THE NEXT START", () => PlayerProfile.NeedsTutorial, on => PlayerProfile.Cheat.TutorialDone(!on)));

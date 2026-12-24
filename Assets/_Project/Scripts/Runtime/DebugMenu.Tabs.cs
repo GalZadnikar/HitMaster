@@ -6,8 +6,8 @@ namespace DawnOfPlay.HitMaster
     // What is on each tab. To add something: one more B(...) in a Row(...).
     public partial class DebugMenu
     {
-        static readonly string[] Tabs = { "TUTORIAL", "MONEY", "HEROES", "FRIENDS", "PROGRESS", "MATCH", "SYSTEM" };
-        const int MatchPage = 5;
+        static readonly string[] Tabs = { "TUTORIAL", "PLAYER", "MONEY", "HEROES", "FRIENDS", "PROGRESS", "MATCH", "SYSTEM" };
+        const int MatchPage = 6;
 
         // these stay on until they are switched off again
         bool _cantDie, _endless, _still, _fps;
@@ -20,16 +20,67 @@ namespace DawnOfPlay.HitMaster
             switch (tab)
             {
                 case 0: TutorialTab(); break;
-                case 1: MoneyTab(); break;
-                case 2: HeroesTab(); break;
-                case 3: FriendsTab(); break;
-                case 4: ProgressTab(); break;
+                case 1: PlayerTab(); break;
+                case 2: MoneyTab(); break;
+                case 3: HeroesTab(); break;
+                case 4: FriendsTab(); break;
+                case 5: ProgressTab(); break;
                 case MatchPage: MatchTab(); break;
                 default: SystemTab(); break;
             }
         }
 
         static string NameOf(int hero) => Champions.Get(hero).displayName.ToUpperInvariant();
+
+        /// <summary>The heroes that are in the game now: without the new ones while they are switched off.</summary>
+        static IEnumerable<int> Heroes()
+        {
+            for (int i = 0; i < Champions.Count; i++) if (Champions.Visible(i)) yield return i;
+        }
+
+        // ------------------------------------------------------------------ a player at a rank
+
+        int _asRank = -1;
+        string _how = "";
+
+        /// <summary>Makes this phone a normal player's at a rank: with the heroes, upgrades, power-ups and coins he has by then.</summary>
+        void PlayerTab()
+        {
+            Head("A NORMAL PLAYER AT THIS RANK");
+            if (Tutorial.Running || match.InMatch) { Note(() => "Go back to the main screen to change the player."); return; }
+            if (_asRank < 0) _asRank = PlayerRank.LeagueIndex(PlayerRank.Trophies);
+            var leagues = new List<Knob>();
+            for (int i = 0; i < PlayerRank.Leagues.Length; i++) { int league = i; leagues.Add(Choice(PlayerRank.Leagues[i].name.ToUpperInvariant(), () => _asRank == league, () => _asRank = league)); }
+            Rows(3, leagues);
+            Row(B(() => "SET ME TO " + PlayerRank.Leagues[_asRank].name.ToUpperInvariant(), SetPlayer, Look.Green));
+            Note(() => "Plays all duels up to that rank for you: packs, quests, rank rewards, the free season pass, upgrades and unlocks, as a normal player does. "
+                + "Every tap gives another player. Your own progress is kept.", 3);
+            Head("YOU ARE NOW");
+            Note(Who, 7);
+            if (PlayerProfile.Cheat.HasAside) Row(B("BACK TO MY OWN PROGRESS", BackToMine, Look.Yellow));
+        }
+
+        void SetPlayer()
+        {
+            Champions.AnyHero = false;
+            int days = PlayerProfile.Cheat.PlayTo(_asRank);
+            _how = PlayerProfile.Matches + " duels, " + Mathf.RoundToInt(100f * PlayerProfile.Wins / Mathf.Max(1, PlayerProfile.Matches)) + "% won, " + days + (days == 1 ? " day" : " days") + " of playing\n";
+            lobby.ShowMenu(null);
+            menu.ShowTab(2);
+            Go(_tab);
+            Said("You are a " + PlayerRank.Leagues[_asRank].name + " player now");
+        }
+
+        string Who()
+        {
+            var league = PlayerRank.LeagueOf(PlayerRank.Trophies);
+            string text = "<color=#" + ColorUtility.ToHtmlStringRGB(league.color) + ">" + league.name.ToUpperInvariant() + "</color>, " + PlayerRank.Trophies.ToString("N0") + " trophies\n" + _how
+                + "Season pass at tier " + PlayerProfile.PassTier + ", " + PlayerProfile.PassToClaim + " rewards to claim\n";
+            var line = new System.Text.StringBuilder();
+            foreach (int i in Heroes())
+                if (PlayerProfile.Owned(i)) line.Append(line.Length > 0 ? "   ·   " : "").Append("<color=#FFFFFF>").Append(NameOf(i)).Append("</color> LV\u00a0").Append(PlayerProfile.Level(i));
+            return text + line;
+        }
 
         // ------------------------------------------------------------------ tutorial
 
@@ -112,11 +163,14 @@ namespace DawnOfPlay.HitMaster
 
         void HeroesTab()
         {
+            Head("NEW HEROES, NOT IN THE GAME YET");
+            Row(Switch("QUILL, ROLLO, BUZZY, VOLT", () => Champions.ShowSecret, ShowNew));
+            Note(() => Champions.ShowSecret ? "They are in the roster, and bots play them too." : "Nobody sees them: not in the roster, the shop or packs, and no bot plays them.");
             Head("ALL HEROES");
             Row(B("UNLOCK ALL", () => PlayerProfile.Cheat.OwnAll(true), Look.Green), B("LOCK ALL BUT MINE", () => PlayerProfile.Cheat.OwnAll(false), Look.Red, true));
             Row(B("LEVEL 1", () => AllTo(1)), B("LEVEL " + PlayerProfile.UltiLevel + ": ULTI", () => AllTo(PlayerProfile.UltiLevel)), B("TOP LEVEL", () => AllTo(PlayerProfile.MaxLevel)), B("+50 CARDS", () => AllCards(50)));
             Head("ONE BY ONE");
-            for (int i = 0; i < Champions.Count; i++)
+            foreach (int i in Heroes())
             {
                 int hero = i;
                 float y = _y;
@@ -139,7 +193,7 @@ namespace DawnOfPlay.HitMaster
             Head("SKINS");
             Row(B("GIVE ME ALL SKINS", () => { PlayerProfile.Cheat.OwnAllSkins(true); Said("Heroes > a hero > SKINS"); }, Look.Green), B("TAKE ALL SKINS AWAY", () => { PlayerProfile.Cheat.OwnAllSkins(false); Redress(); }, Look.Red));
             Row(Switch("BOTS ALWAYS WEAR ONE", () => Skins.BotsAlways, on => Skins.BotsAlways = on));
-            for (int i = 0; i < Champions.Count; i++)
+            foreach (int i in Heroes())
             {
                 int hero = i;
                 var skins = Skins.Of(hero);
@@ -153,6 +207,22 @@ namespace DawnOfPlay.HitMaster
                 Rows(4, knobs);
             }
             Note(() => "A tap puts the skin on, also in the middle of a match against bots.");
+        }
+
+        /// <summary>Switches the new heroes on (and gives them to the player) or off again.</summary>
+        void ShowNew(bool on)
+        {
+            Champions.ShowSecret = on;
+            for (int i = 0; on && i < Champions.Count; i++)
+                if (Champions.Get(i).secret && !PlayerProfile.Owned(i)) PlayerProfile.Cheat.Own(i, true);
+            if (!on) Champions.AnyHero = false;
+            if (!on && !NetGame.Online && !Tutorial.Running && !Champions.Visible(match.player.ChampionIndex))
+            {
+                if (match.InMatch) match.ChangeHero(match.player, Skins.Mine);
+                else if (menu.isActiveAndEnabled) menu.ShowTab(2);
+            }
+            PlayerProfile.Cheat.Give(); // everything that shows heroes looks again
+            Go(_tab);
         }
 
         static void AllTo(int level)
@@ -245,8 +315,10 @@ namespace DawnOfPlay.HitMaster
             Row(B("FINISH TODAY'S", () => { PlayerProfile.Cheat.FinishQuests(false); Said("Daily quests can be claimed"); }, Look.Green), B("FINISH THE WEEK'S", () => { PlayerProfile.Cheat.FinishQuests(true); Said("Weekly quests can be claimed"); }, Look.Green));
             Row(B("NEW DAY", () => { PlayerProfile.Cheat.NewDay(); Said("New quests, shop and daily wins"); }), B("NEW WEEK", () => { PlayerProfile.Cheat.NewWeek(); Said("New weekly quests"); }));
             Head("SEASON PASS");
-            Note(() => "Tier " + PlayerProfile.PassTier + " of " + PlayerProfile.PassTiers + (PlayerProfile.PremiumPass ? ", premium" : ""));
+            Note(() => "Season " + Season.Number + ", " + Season.Clock + " left. Tier " + PlayerProfile.PassTier + " of " + PlayerProfile.PassTiers + ", " + PlayerProfile.PassXp + " of " + PlayerProfile.PassXpAt(PlayerProfile.PassTiers) + " XP" + (PlayerProfile.PremiumPass ? ", premium" : ""), 2);
             Row(B("+1 TIER", () => PlayerProfile.Cheat.PassTiers(1)), B("ALL TIERS", () => PlayerProfile.Cheat.PassTiers(PlayerProfile.PassTiers)), B("START OVER", PlayerProfile.Cheat.PassAgain, Look.Red));
+            Row(B("LAST MINUTE", () => { Season.Pretend(true); PlayerProfile.Cheat.Give(); Said("This season ends in a minute, then the next one starts"); }),
+                B("REAL DATE", () => { Season.Pretend(false); PlayerProfile.Cheat.Give(); Said("The season follows the calendar again"); }));
         }
 
         static Knob Streak(int wins) => Choice(wins.ToString(), () => PlayerRank.Streak == wins, () => PlayerRank.ForceStreak(wins));
@@ -267,7 +339,7 @@ namespace DawnOfPlay.HitMaster
             {
                 Head("DUEL AGAINST");
                 var foes = new List<Knob>();
-                for (int i = 0; i < Champions.Count; i++) { int hero = i; foes.Add(B(NameOf(i), () => Fight(hero, false))); }
+                foreach (int i in Heroes()) { int hero = i; foes.Add(B(NameOf(i), () => Fight(hero, false))); }
                 foes.Add(B("ANYBODY", () => Fight(-1, false), Look.Green));
                 Rows(4, foes);
                 Row(B("2v2 WITH BOTS", () => Fight(-1, true), Look.Green));
@@ -290,7 +362,7 @@ namespace DawnOfPlay.HitMaster
             Head("ME");
             Row(B("FULL HEALTH", () => match.player.SetNetworkHealth(match.player.maxHealth)), B("ULTI READY", Ulti, Look.Purple));
             var mine = new List<Knob>();
-            for (int i = 0; i < Champions.Count; i++) { int hero = i; mine.Add(Choice(NameOf(i), () => match.player.ChampionIndex == hero, () => PlayAs(hero))); }
+            foreach (int i in Heroes()) { int hero = i; mine.Add(Choice(NameOf(i), () => match.player.ChampionIndex == hero, () => PlayAs(hero))); }
             Rows(4, mine);
             Head("BONUS FOR ME");
             var bonuses = new List<Knob>();
@@ -304,7 +376,7 @@ namespace DawnOfPlay.HitMaster
             Row(B("BOX ON MY SIDE", () => Drop(Team.Player)), B("BOX ON HIS SIDE", () => Drop(Team.Enemy)), B("MAP HAZARD", () => { match.director.SpawnTrapWave(2); Close(); }));
             Head("THE ENEMY PLAYS");
             var his = new List<Knob>();
-            for (int i = 0; i < Champions.Count; i++) { int hero = i; his.Add(Choice(NameOf(i), () => match.enemy.ChampionIndex == hero, () => match.ChangeHero(match.enemy, hero))); }
+            foreach (int i in Heroes()) { int hero = i; his.Add(Choice(NameOf(i), () => match.enemy.ChampionIndex == hero, () => match.ChangeHero(match.enemy, hero))); }
             Rows(4, his);
             if (match.enemyAI == null) return;
             Head("WHO HE IS");
@@ -387,6 +459,8 @@ namespace DawnOfPlay.HitMaster
             Note(() => Application.productName + " " + Application.version + (Debug.isDebugBuild ? ", development build" : "") + Kind + ", Unity " + Application.unityVersion
                 + "\n" + SystemInfo.deviceModel + ", " + SystemInfo.operatingSystem
                 + "\n" + Screen.width + " x " + Screen.height + ", quality " + QualitySettings.names[QualitySettings.GetQualityLevel()] + ", " + _frames + " fps", 3);
+            Head("PICTURE (to compare two phones)");
+            Note(Picture, 4);
         }
 
         void NewPlayer()
@@ -413,8 +487,39 @@ namespace DawnOfPlay.HitMaster
             PlayTutorial(Tutorial.Step.Pick);
         }
 
+        string Picture()
+        {
+            var rp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            float scale = rp != null ? rp.renderScale : 1f;
+            return "Draws " + Mathf.RoundToInt(Screen.width * scale) + " x " + Mathf.RoundToInt(Screen.height * scale) + ", edges smoothed " + (rp != null ? rp.msaaSampleCount : 1) + "x, screen " + Mathf.RoundToInt(Screen.dpi) + " dpi"
+                + "\nScreen " + Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value) + " Hz, game asks for " + Application.targetFrameRate + " fps"
+                + "\nLast 5 seconds: " + _average.ToString("0.0") + " fps, slowest frame " + _slowest.ToString("0") + " ms, " + _late + " late frames"
+                + "\n" + SystemInfo.graphicsDeviceName + ", " + SystemInfo.graphicsDeviceType;
+        }
+
+        // the last five seconds, frame by frame: the average hides the hitches a player feels
+        float _average, _slowest, _spanFrom, _spanWorst;
+        int _late, _spanCount, _spanLate;
+
+        void WatchFrames()
+        {
+            float ms = Time.unscaledDeltaTime * 1000f, wanted = 1000f / Mathf.Max(30, Application.targetFrameRate);
+            _spanCount++;
+            _spanWorst = Mathf.Max(_spanWorst, ms);
+            if (ms > wanted * 1.5f) _spanLate++;
+            float span = Time.unscaledTime - _spanFrom;
+            if (span < 5f) return;
+            _average = _spanCount / span;
+            _slowest = _spanWorst;
+            _late = _spanLate;
+            _spanFrom = Time.unscaledTime;
+            _spanCount = _spanLate = 0;
+            _spanWorst = 0f;
+        }
+
         void CountFrames()
         {
+            WatchFrames();
             _counted++;
             if (Time.unscaledTime < _countUntil) return;
             float seconds = 1f + Time.unscaledTime - _countUntil;

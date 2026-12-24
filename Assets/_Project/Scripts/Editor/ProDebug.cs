@@ -69,12 +69,11 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Img(close.transform, "Icon", "IconMisc/Icon_PictoIcon_Close", Middle, 0, 4, 42, 42);
             Txt(sheet.transform, "Said", "", 30, Top, 0, -128, 1000, 42, Soft);
             var tabs = Box(sheet.transform, "Tabs", Top, 0, -254, 1010, 190);
-            for (int i = 0; i < 7; i++)     // four and three
+            for (int i = 0; i < 8; i++)     // two rows of four
             {
-                bool first = i < 4;
-                var tab = Img(tabs, "T" + i, "Button/Button01_175_Blue", Middle, first ? (i - 1.5f) * 254 : (i - 5) * 338, first ? 48 : -48, first ? 244 : 326, 90);
+                var tab = Img(tabs, "T" + i, "Button/Button01_175_Blue", Middle, (i % 4 - 1.5f) * 254, i < 4 ? 48 : -48, 244, 90);
                 Press(tab);
-                Txt(tab.transform, "Label", "TAB", 34, Middle, 0, 4, first ? 226 : 300, 50);
+                Txt(tab.transform, "Label", "TAB", 34, Middle, 0, 4, 226, 50);
             }
 
             var frame = Box(sheet.transform, "View", Middle, 0, -180, 1000, 1400);

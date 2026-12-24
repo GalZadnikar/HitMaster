@@ -121,17 +121,19 @@ namespace DawnOfPlay.HitMaster
                 bool own = i == 0 || PlayerProfile.SkinOwned(skins[i - 1]);
                 Show(card + "/Selected", look == _tryLook);
                 Show(card + "/Check", look == worn);
-                Show(card + "/Price", !own);
-                Show(card + "/Mine", own);
-                Txt(card + "/Mine", look == worn ? "<color=#5CF07A>WORN</color>" : "YOURS");
+                bool prize = !own && Season.IsPrize(skins[i - 1]); // comes with the premium pass, not for gems
+                Show(card + "/Price", !own && !prize);
+                Show(card + "/Mine", own || prize);
+                Txt(card + "/Mine", prize ? "<color=#FFD63A>SEASON PASS</color>" : look == worn ? "<color=#5CF07A>WORN</color>" : "YOURS");
                 if (!own) Txt(card + "/Price/Amount", skins[i - 1].Price.ToString());
             }
 
             // ---- one button: wear it, or get it first
             bool mine = PlayerProfile.SkinOwned(tried), on = _tryLook == worn, hero = PlayerProfile.Owned(_viewed);
             bool rich = tickets > 0 || tried == null || PlayerProfile.Gems >= tried.Price;
-            Txt("Skins/Wear/Label", !hero ? "UNLOCK " + def.displayName.ToUpperInvariant() + " FIRST" : on ? "WORN" : mine ? "WEAR IT" : "GET IT");
-            bool price = hero && !mine;
+            bool season = !mine && Season.IsPrize(tried);
+            Txt("Skins/Wear/Label", season ? "IN THE PREMIUM PASS" : !hero ? "UNLOCK " + def.displayName.ToUpperInvariant() + " FIRST" : on ? "WORN" : mine ? "WEAR IT" : "GET IT");
+            bool price = hero && !mine && !season;
             Show("Skins/Wear/Gems", price);
             var label = T("Skins/Wear/Label") as RectTransform;
             if (label) label.anchoredPosition = new Vector2(0f, price ? 36f : 8f);
@@ -140,13 +142,20 @@ namespace DawnOfPlay.HitMaster
                 Pic("Skins/Wear/Gems/Icon", tickets > 0 ? skinIcon : gemIcon);
                 Txt("Skins/Wear/Gems/Count", tickets > 0 ? "FREE SKIN x" + tickets : (rich ? "" : "<color=#FFB3A6>") + tried.Price.ToString("N0"));
             }
-            Pic("Skins/Wear", !hero || on || (price && !rich) ? upgradeMissing : mine ? seasonGold : upgradeReady);
-            Show("Skins/Wear/Shine", hero && !on && (mine || rich));
+            Pic("Skins/Wear", season ? purpleButton : !hero || on || (price && !rich) ? upgradeMissing : mine ? seasonGold : upgradeReady);
+            Show("Skins/Wear/Shine", season || (hero && !on && (mine || rich)));
         }
 
         void WearTried()
         {
             var skin = Skins.Get(_tryLook);
+            if (!PlayerProfile.SkinOwned(skin) && Season.IsPrize(skin))
+            {
+                ShowTab(Pass);
+                ScrollTo("Pass/View", skin.id == Season.Current.firstSkin ? 0 : PlayerProfile.PassTiers, PlayerProfile.PassTiers);
+                if (!PlayerProfile.PremiumPass) OpenOffer();
+                return;
+            }
             if (!PlayerProfile.Owned(_viewed)) { Refuse("Skins/Wear", "Unlock " + Champions.Get(_viewed).displayName + " first"); return; }
             if (_tryLook == Skins.Worn(_viewed)) { CheerNow(); return; }
             if (PlayerProfile.SkinOwned(skin)) { Wear(); return; }

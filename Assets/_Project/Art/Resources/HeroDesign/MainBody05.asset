@@ -1773,12 +1773,892 @@ Mesh:
       normal: {x: 0, y: 0, z: 0}
       tangent: {x: 0, y: 0, z: 0}
       index: 1028
+    - vertex: {x: 0.21043599, y: -0.033869714, z: -0.06262416}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 810
+    - vertex: {x: 0.20886993, y: -0.037307218, z: -0.062640965}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 811
+    - vertex: {x: 0.20928323, y: -0.031002775, z: -0.062616765}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 812
+    - vertex: {x: 0.21020663, y: -0.037368402, z: -0.06263763}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 813
+    - vertex: {x: 0.21123707, y: -0.03547208, z: -0.06262791}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 814
+    - vertex: {x: 0.20935345, y: -0.04101847, z: -0.0626533}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 815
+    - vertex: {x: 0.21047497, y: -0.039427996, z: -0.06264448}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 816
+    - vertex: {x: 0.21102881, y: -0.030981377, z: -0.06261206}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 817
+    - vertex: {x: 0.20928323, y: -0.031002775, z: -0.062616765}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 818
+    - vertex: {x: 0.21035135, y: -0.02579818, z: -0.06259483}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 819
+    - vertex: {x: 0.21163762, y: -0.030395374, z: -0.06260824}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 820
+    - vertex: {x: 0.21144855, y: -0.024742246, z: -0.062588036}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 821
+    - vertex: {x: 0.21190608, y: -0.032454938, z: -0.0626151}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 822
+    - vertex: {x: 0.21193206, y: -0.028453484, z: -0.062600374}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 823
+    - vertex: {x: 0.21045756, y: -0.019035645, z: -0.0625698}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 824
+    - vertex: {x: 0.2116766, y: -0.03595364, z: -0.06262851}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 825
+    - vertex: {x: 0.21151876, y: -0.034757942, z: -0.06262457}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 826
+    - vertex: {x: 0.21105301, y: -0.023605816, z: -0.06258494}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 827
+    - vertex: {x: 0.21151876, y: -0.034757942, z: -0.06262457}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 828
+    - vertex: {x: 0.20886087, y: -0.015147917, z: -0.06255978}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 829
+    - vertex: {x: 0.21108389, y: -0.038841993, z: -0.06264073}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 830
+    - vertex: {x: 0.21151876, y: -0.034757942, z: -0.06262457}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 831
+    - vertex: {x: 0.21045065, y: -0.0399625, z: -0.06264651}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 832
+    - vertex: {x: 0.20935345, y: -0.04101847, z: -0.0626533}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 833
+    - vertex: {x: 0.21054399, y: -0.031369373, z: -0.06261474}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 834
+    - vertex: {x: 0.21045065, y: -0.0399625, z: -0.06264651}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 835
+    - vertex: {x: 0.20941126, y: -0.019372098, z: -0.06257379}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 836
+    - vertex: {x: 0.20717943, y: -0.013190161, z: -0.0625571}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 837
+    - vertex: {x: 0.20759165, y: -0.01635357, z: -0.06256759}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 838
+    - vertex: {x: 0.20894074, y: -0.026547857, z: -0.06260133}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 839
+    - vertex: {x: 0.20723927, y: -0.021727376, z: -0.062588215}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 840
+    - vertex: {x: 0.20922875, y: -0.037778527, z: -0.06264174}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 841
+    - vertex: {x: 0.20935345, y: -0.04101847, z: -0.0626533}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 842
+    - vertex: {x: 0.20772505, y: -0.03247176, z: -0.0626263}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 843
+    - vertex: {x: 0.20632887, y: -0.026163667, z: -0.06260693}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 844
+    - vertex: {x: 0.20787764, y: -0.03907886, z: -0.062650084}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 845
+    - vertex: {x: 0.20886993, y: -0.037307218, z: -0.062640965}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 846
+    - vertex: {x: 0.20647621, y: -0.03367366, z: -0.06263405}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 847
+    - vertex: {x: 0.20539367, y: -0.027078971, z: -0.06261277}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 848
+    - vertex: {x: 0.20728219, y: -0.034508675, z: -0.062634945}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 849
+    - vertex: {x: 0.20928323, y: -0.031002775, z: -0.062616765}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 850
+    - vertex: {x: 0.20592582, y: -0.029451564, z: -0.062620044}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 851
+    - vertex: {x: 0.20498157, y: -0.023929186, z: -0.06260234}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 852
+    - vertex: {x: 0.20779121, y: -0.02674511, z: -0.06260514}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 853
+    - vertex: {x: 0.21035135, y: -0.02579818, z: -0.06259483}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 854
+    - vertex: {x: 0.20639634, y: -0.022273697, z: -0.06259251}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 855
+    - vertex: {x: 0.20533383, y: -0.018537447, z: -0.0625816}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 856
+    - vertex: {x: 0.20910645, y: -0.02033598, z: -0.06257814}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 857
+    - vertex: {x: 0.21144855, y: -0.024742246, z: -0.062588036}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 858
+    - vertex: {x: 0.21045756, y: -0.019035645, z: -0.0625698}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 859
+    - vertex: {x: 0.20761204, y: -0.016349815, z: -0.06256753}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 860
+    - vertex: {x: 0.20624423, y: -0.01409024, z: -0.06256288}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 861
+    - vertex: {x: 0.20886087, y: -0.015147917, z: -0.06255978}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 862
+    - vertex: {x: 0.20717943, y: -0.013190161, z: -0.0625571}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 863
+    - vertex: {x: 0.2878735, y: -0.020432904, z: 0.105166554}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 864
+    - vertex: {x: 0.28788137, y: -0.022652715, z: 0.10515845}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 865
+    - vertex: {x: 0.287889, y: -0.024759874, z: 0.10515082}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 866
+    - vertex: {x: 0.28786933, y: -0.019263491, z: 0.105170846}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 867
+    - vertex: {x: 0.28784978, y: -0.013808578, z: 0.105190754}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 868
+    - vertex: {x: 0.28785193, y: -0.014419109, z: 0.10518861}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 869
+    - vertex: {x: 0.28785288, y: -0.014694184, z: 0.105187535}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 870
+    - vertex: {x: 0.28786302, y: -0.017517373, z: 0.10517728}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 871
+    - vertex: {x: 0.287889, y: -0.024759874, z: 0.10515082}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 872
+    - vertex: {x: 0.28787017, y: -0.019506335, z: 0.10517001}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 873
+    - vertex: {x: 0.28784406, y: -0.012224838, z: 0.105196536}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 874
+    - vertex: {x: 0.28783596, y: -0.0099694505, z: 0.10520488}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 875
+    - vertex: {x: 0.28786767, y: -0.01881738, z: 0.105172515}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 876
+    - vertex: {x: 0.28782558, y: -0.007073298, z: 0.10521537}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 877
+    - vertex: {x: 0.28782773, y: -0.0076555386, z: 0.105213284}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 878
+    - vertex: {x: 0.28783596, y: -0.0099694505, z: 0.10520488}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 879
+    - vertex: {x: 0.2878065, y: -0.0017358661, z: 0.10523498}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 880
+    - vertex: {x: 0.28782356, y: -0.0064861327, z: 0.105217576}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 881
+    - vertex: {x: 0.287799, y: 0.00037131459, z: 0.10524261}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 882
+    - vertex: {x: 0.28783393, y: -0.009401634, z: 0.10520697}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 883
+    - vertex: {x: 0.287799, y: 0.00037131459, z: 0.10524261}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 884
+    - vertex: {x: 0.28781784, y: -0.004882261, z: 0.10522342}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 885
+    - vertex: {x: 0.28785193, y: -0.014419109, z: 0.10518861}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 886
+    - vertex: {x: 0.2878908, y: -0.025286824, z: 0.10514879}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 887
+    - vertex: {x: 0.287889, y: -0.024759874, z: 0.10515082}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 888
+    - vertex: {x: 0.2878815, y: -0.02269195, z: 0.10515833}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 889
+    - vertex: {x: 0.28788137, y: -0.022652715, z: 0.10515845}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 890
+    - vertex: {x: 0.28784525, y: -0.012552768, z: 0.1051954}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 891
+    - vertex: {x: 0.28785193, y: -0.014419109, z: 0.10518861}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 892
+    - vertex: {x: 0.28780317, y: -0.0008087009, z: 0.10523832}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 893
+    - vertex: {x: 0.28781784, y: -0.004882261, z: 0.10522342}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 894
+    - vertex: {x: 0.28778005, y: 0.0056607574, z: 0.10526192}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 895
+    - vertex: {x: 0.287799, y: 0.00037131459, z: 0.10524261}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 896
+    - vertex: {x: 0.28778934, y: 0.0030658767, z: 0.105252504}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 897
+    - vertex: {x: 0.2878065, y: -0.0017358661, z: 0.10523498}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 898
+    - vertex: {x: 0.28782558, y: -0.007073298, z: 0.10521537}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 899
+    - vertex: {x: 0.28783596, y: -0.0099694505, z: 0.10520488}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 900
+    - vertex: {x: 0.28781605, y: -0.0043866336, z: 0.105225205}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 901
+    - vertex: {x: 0.28778243, y: 0.0049848966, z: 0.10525954}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 902
+    - vertex: {x: 0.28780878, y: -0.0023543462, z: 0.105232656}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 903
+    - vertex: {x: 0.28778362, y: 0.004663825, z: 0.105258286}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 904
+    - vertex: {x: 0.28777385, y: 0.0073833205, z: 0.1052683}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 905
+    - vertex: {x: 0.2877772, y: 0.006459955, z: 0.1052649}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 906
+    - vertex: {x: 0.2877953, y: 0.0014036596, z: 0.105246425}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 907
+    - vertex: {x: 0.28779328, y: 0.001981914, z: 0.10524857}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 908
+    - vertex: {x: 0.28783417, y: -0.009451285, z: 0.10520673}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 909
+    - vertex: {x: 0.28782237, y: -0.006147146, z: 0.10521877}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 910
+    - vertex: {x: 0.28786767, y: -0.018822819, z: 0.105172515}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 911
+    - vertex: {x: 0.2878474, y: -0.013165325, z: 0.10519314}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 912
+    - vertex: {x: 0.28787625, y: -0.021221235, z: 0.10516369}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 913
+    - vertex: {x: 0.28785384, y: -0.014961451, z: 0.10518652}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 914
+    - vertex: {x: 0.2878549, y: -0.015241608, z: 0.10518557}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 915
+    - vertex: {x: 0.28783786, y: -0.0104834065, z: 0.10520297}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 916
+    - vertex: {x: 0.28781605, y: -0.0043866336, z: 0.105225205}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 917
+    - vertex: {x: 0.28780878, y: -0.0023543462, z: 0.105232656}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 918
+    - vertex: {x: 0.2790041, y: -0.12284402, z: -0.088837564}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 919
+    - vertex: {x: 0.27904165, y: -0.13332772, z: -0.08887589}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 920
+    - vertex: {x: 0.27900398, y: -0.12279596, z: -0.088837385}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 921
+    - vertex: {x: 0.27902508, y: -0.1286887, z: -0.0888589}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 922
+    - vertex: {x: 0.27900445, y: -0.12293666, z: -0.08883786}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 923
+    - vertex: {x: 0.27905762, y: -0.1377977, z: -0.08889222}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 924
+    - vertex: {x: 0.2790339, y: -0.13116935, z: -0.08886796}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 925
+    - vertex: {x: 0.27898347, y: -0.11705905, z: -0.088816404}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 926
+    - vertex: {x: 0.27900398, y: -0.12279596, z: -0.088837385}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 927
+    - vertex: {x: 0.27896667, y: -0.11237181, z: -0.08879924}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 928
+    - vertex: {x: 0.2790041, y: -0.12281685, z: -0.088837445}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 929
+    - vertex: {x: 0.27897513, y: -0.11472254, z: -0.08880788}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 930
+    - vertex: {x: 0.27895153, y: -0.10816157, z: -0.08878386}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 931
+    - vertex: {x: 0.27895808, y: -0.10998012, z: -0.088790536}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 932
+    - vertex: {x: 0.27895153, y: -0.10816157, z: -0.08878386}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 933
+    - vertex: {x: 0.27900434, y: -0.122911036, z: -0.0888378}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 934
+    - vertex: {x: 0.2789395, y: -0.104795456, z: -0.08877158}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 935
+    - vertex: {x: 0.27896762, y: -0.11263156, z: -0.08880019}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 936
+    - vertex: {x: 0.2789619, y: -0.111046165, z: -0.08879441}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 937
+    - vertex: {x: 0.2790048, y: -0.123034574, z: -0.08883822}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 938
+    - vertex: {x: 0.27897298, y: -0.1141492, z: -0.088805735}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 939
+    - vertex: {x: 0.27894473, y: -0.106254034, z: -0.08877689}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 940
+    - vertex: {x: 0.27896023, y: -0.11056046, z: -0.08879262}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 941
+    - vertex: {x: 0.27895927, y: -0.11029999, z: -0.08879173}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 942
+    - vertex: {x: 0.2790053, y: -0.12316331, z: -0.0888387}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 943
+    - vertex: {x: 0.27896297, y: -0.11134182, z: -0.08879554}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 944
+    - vertex: {x: 0.27897382, y: -0.1143706, z: -0.08880651}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 945
+    - vertex: {x: 0.27900565, y: -0.12326922, z: -0.088839054}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 946
+    - vertex: {x: 0.2790426, y: -0.13358745, z: -0.088876784}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 947
+    - vertex: {x: 0.2790059, y: -0.12332915, z: -0.08883929}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 948
+    - vertex: {x: 0.279006, y: -0.123347685, z: -0.08883941}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 949
+    - vertex: {x: 0.27905166, y: -0.13610595, z: -0.08888602}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 950
+    - vertex: {x: 0.27905762, y: -0.1377977, z: -0.08889222}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 951
+    - vertex: {x: 0.27904832, y: -0.13519402, z: -0.088882685}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 952
+    - vertex: {x: 0.2790377, y: -0.13223307, z: -0.08887184}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 953
+    - vertex: {x: 0.27907014, y: -0.1412906, z: -0.08890498}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 954
+    - vertex: {x: 0.27904165, y: -0.13332772, z: -0.08887589}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 955
+    - vertex: {x: 0.2790655, y: -0.13998614, z: -0.08890021}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 956
+    - vertex: {x: 0.2790506, y: -0.13582179, z: -0.08888495}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 957
+    - vertex: {x: 0.27905047, y: -0.13578609, z: -0.08888483}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 958
+    - vertex: {x: 0.27900398, y: -0.12279596, z: -0.088837385}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 959
+    - vertex: {x: 0.2790041, y: -0.12281685, z: -0.088837445}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 960
+    - vertex: {x: 0.27904725, y: -0.13489836, z: -0.08888161}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 961
+    - vertex: {x: 0.279037, y: -0.13201165, z: -0.08887106}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 962
+    - vertex: {x: 0.27900434, y: -0.122911036, z: -0.0888378}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 963
+    - vertex: {x: 0.2790048, y: -0.123034574, z: -0.08883822}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 964
+    - vertex: {x: 0.2790426, y: -0.13358745, z: -0.088876784}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 965
+    - vertex: {x: 0.27905762, y: -0.1377977, z: -0.08889222}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 966
+    - vertex: {x: 0.27902555, y: -0.12883285, z: -0.08885944}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 967
+    - vertex: {x: 0.2790053, y: -0.12316331, z: -0.0888387}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 968
+    - vertex: {x: 0.2790048, y: -0.12304787, z: -0.08883828}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 969
+    - vertex: {x: 0.27898395, y: -0.1172032, z: -0.08881694}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 970
+    - vertex: {x: 0.27895153, y: -0.10816157, z: -0.08878386}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 971
+    - vertex: {x: 0.27896762, y: -0.11263156, z: -0.08880019}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 972
+    - vertex: {x: 0.2790053, y: -0.12316331, z: -0.0888387}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 973
+    - vertex: {x: 0.28125548, y: -0.22647223, z: -0.14320135}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 974
+    - vertex: {x: 0.28127944, y: -0.23319232, z: -0.14322591}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 975
+    - vertex: {x: 0.2812494, y: -0.22479019, z: -0.14319521}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 976
+    - vertex: {x: 0.28127217, y: -0.23113504, z: -0.1432184}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 977
+    - vertex: {x: 0.28126836, y: -0.23008448, z: -0.14321458}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 978
+    - vertex: {x: 0.28130722, y: -0.24093975, z: -0.14325428}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 979
+    - vertex: {x: 0.28128755, y: -0.23543456, z: -0.14323413}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 980
+    - vertex: {x: 0.28124726, y: -0.22417746, z: -0.143193}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 981
+    - vertex: {x: 0.2812494, y: -0.22479019, z: -0.14319521}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 982
+    - vertex: {x: 0.28123462, y: -0.22065522, z: -0.14318013}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 983
+    - vertex: {x: 0.28125226, y: -0.22559506, z: -0.14319819}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 984
+    - vertex: {x: 0.2812438, y: -0.2232096, z: -0.14318943}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 985
+    - vertex: {x: 0.28126764, y: -0.22989458, z: -0.14321387}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 986
+    - vertex: {x: 0.2812438, y: -0.2232096, z: -0.14318943}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 987
+    - vertex: {x: 0.28127146, y: -0.23095705, z: -0.14321774}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 988
+    - vertex: {x: 0.28128433, y: -0.23455739, z: -0.14323092}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 989
+    - vertex: {x: 0.2813015, y: -0.23935919, z: -0.1432485}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 990
+    - vertex: {x: 0.28129256, y: -0.23685214, z: -0.14323932}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 991
+    - vertex: {x: 0.2813015, y: -0.23935919, z: -0.1432485}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 992
+    - vertex: {x: 0.2813164, y: -0.24349415, z: -0.14326358}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 993
+    - vertex: {x: 0.28130722, y: -0.24093975, z: -0.14325428}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 994
+    - vertex: {x: 0.2813363, y: -0.2490729, z: -0.14328396}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 995
+    - vertex: {x: 0.2813251, y: -0.2459273, z: -0.14327246}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 996
+    - vertex: {x: 0.28131807, y: -0.24398091, z: -0.14326537}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 997
+    - vertex: {x: 0.2813015, y: -0.23935919, z: -0.1432485}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 998
+    - vertex: {x: 0.28134525, y: -0.25157633, z: -0.14329314}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 999
+    - vertex: {x: 0.28133488, y: -0.24866886, z: -0.14328253}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1000
+    - vertex: {x: 0.28134537, y: -0.25160193, z: -0.1432932}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1001
+    - vertex: {x: 0.28133762, y: -0.2494246, z: -0.14328527}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1002
+    - vertex: {x: 0.28133273, y: -0.24807736, z: -0.14328033}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1003
+    - vertex: {x: 0.28132844, y: -0.24686985, z: -0.14327592}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1004
+    - vertex: {x: 0.2813071, y: -0.24091552, z: -0.14325416}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1005
+    - vertex: {x: 0.28129423, y: -0.23730645, z: -0.14324099}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1006
+    - vertex: {x: 0.2812835, y: -0.23431173, z: -0.14323002}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1007
+    - vertex: {x: 0.2812811, y: -0.2336342, z: -0.14322752}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1008
+    - vertex: {x: 0.28127146, y: -0.23095705, z: -0.14321774}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1009
+    - vertex: {x: 0.28126264, y: -0.22848824, z: -0.14320874}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1010
+    - vertex: {x: 0.28127575, y: -0.23213437, z: -0.1432221}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1011
+    - vertex: {x: 0.2812469, y: -0.22409368, z: -0.14319265}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1012
+    - vertex: {x: 0.2812438, y: -0.2232096, z: -0.14318943}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1013
+    - vertex: {x: 0.28125226, y: -0.22558081, z: -0.14319813}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1014
+    - vertex: {x: 0.28128827, y: -0.23565897, z: -0.14323497}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1015
+    - vertex: {x: 0.2812357, y: -0.22094809, z: -0.14318115}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1016
+    - vertex: {x: 0.28123462, y: -0.22065522, z: -0.14318013}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1017
+    - vertex: {x: 0.28126907, y: -0.23028728, z: -0.1432153}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1018
+    - vertex: {x: 0.2813139, y: -0.24282081, z: -0.14326113}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1019
+    - vertex: {x: 0.2812538, y: -0.22604004, z: -0.1431998}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1020
+    - vertex: {x: 0.2812494, y: -0.22479019, z: -0.14319521}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1021
+    - vertex: {x: 0.2813033, y: -0.23985067, z: -0.14325029}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1022
+    - vertex: {x: 0.28133762, y: -0.2494246, z: -0.14328527}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1023
+    - vertex: {x: 0.28133488, y: -0.24866886, z: -0.14328253}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1024
+    - vertex: {x: 0.2812909, y: -0.23638679, z: -0.14323759}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1025
+    - vertex: {x: 0.28127944, y: -0.23319232, z: -0.14322591}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1026
+    - vertex: {x: 0.2813251, y: -0.2459273, z: -0.14327246}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1027
+    - vertex: {x: 0.28130722, y: -0.24093975, z: -0.14325428}
+      normal: {x: 0, y: 0, z: 0}
+      tangent: {x: 0, y: 0, z: 0}
+      index: 1028
     shapes:
     - firstVertex: 0
       vertexCount: 219
       hasNormals: 0
       hasTangents: 0
     - firstVertex: 219
+      vertexCount: 219
+      hasNormals: 0
+      hasTangents: 0
+    - firstVertex: 438
       vertexCount: 219
       hasNormals: 0
       hasTangents: 0
@@ -1791,7 +2671,12 @@ Mesh:
       nameHash: 3584443125
       frameIndex: 1
       frameCount: 1
+    - name: GripCrate
+      nameHash: 1182280390
+      frameIndex: 2
+      frameCount: 1
     fullWeights:
+    - 100
     - 100
     - 100
   m_BindPose:

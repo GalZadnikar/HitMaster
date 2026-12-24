@@ -109,7 +109,7 @@ namespace DawnOfPlay.HitMaster
             {
                 if (i >= Projectile.Active.Count) continue;
                 var p = Projectile.Active[i];
-                if (p.Owner == null || p.InGate || p.Owner.team == Owner.team || Flat(p.transform.position).magnitude > Reach) continue;
+                if (p.Owner == null || p.InGate || p.kind == ShotKind.Guard || p.Owner.team == Owner.team || Flat(p.transform.position).magnitude > Reach) continue;
                 _swallowed++;
                 if (GameFeel.Instance != null) GameFeel.Instance.PlaySwallow(p.transform.position, Owner.team);
                 p.Despawn();
@@ -133,6 +133,7 @@ namespace DawnOfPlay.HitMaster
                 f.TakeHit(damage, away, Owner);
                 if (GameFeel.Instance != null) GameFeel.Instance.PlayHit(f, Owner, f.transform.position + Vector3.up, away, damage, _volley);
             }
+            Projectile.CrushGuards(Owner, centre, biteRadius * _size, _damage);
             if (inflow != null) inflow.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             if (GameFeel.Instance != null) GameFeel.Instance.PlayHoleClose(centre, closeVfx, Reach / FlashRadius, Owner);
             // the phone that plays the thrower gives the shots back; the others are told like about any shot

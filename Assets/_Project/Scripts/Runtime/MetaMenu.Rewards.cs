@@ -55,7 +55,7 @@ namespace DawnOfPlay.HitMaster
                 return;
             }
             Reveal(new Claimed { cell = cell, kind = kind, amount = amount }, T(cell));
-            if (kind != PassRewardKind.Coins && kind != PassRewardKind.Gems) Toast(PlayerProfile.RewardName(kind, amount));
+            if (kind != PassRewardKind.Coins && kind != PassRewardKind.Gems && !IsStar(kind)) Toast(PlayerProfile.RewardName(kind, amount));
         }
 
         void ClaimMany(List<Claimed> all, string view, string none)
@@ -82,16 +82,19 @@ namespace DawnOfPlay.HitMaster
             var total = new Dictionary<PassRewardKind, int>();
             var window = T(view) as RectTransform;
             float gap = Mathf.Clamp(1.4f / got.Count, 0.09f, 0.22f);
+            var stars = new List<Claimed>();
             foreach (var c in got)
             {
                 Reveal(c, T(c.cell), window);
-                total[c.kind] = (total.TryGetValue(c.kind, out int had) ? had : 0) + c.amount;
+                if (IsStar(c.kind)) stars.Add(c);
+                else total[c.kind] = (total.TryGetValue(c.kind, out int had) ? had : 0) + c.amount;
                 float until = Time.unscaledTime + gap;
                 while (Time.unscaledTime < until) yield return null;
             }
             string line = "";
             foreach (var g in total) line += (line == "" ? "" : "   ") + PlayerProfile.RewardName(g.Key, g.Value);
-            Toast(line);
+            if (line != "") Toast(line);
+            if (stars.Count > 0) yield return ShowStars(stars);
         }
 
         void Reveal(Claimed c, Transform cell, RectTransform window = null)
@@ -106,6 +109,7 @@ namespace DawnOfPlay.HitMaster
             }
             Haptics.Play(HapticKind.Medium);
             if (fly == null || cell == null) { Land(c.kind, c.amount); return; }
+            if (IsStar(c.kind)) { if (window == null) fly.Flash(cell as RectTransform); return; } // shown on its own, see ShowStars
             var icon = cell.Find("Icon");
             Vector3 from = (icon != null ? icon : cell).position;
             if (_tab == Quests) PaintQuests(); // there the check mark replaces the reward
@@ -147,7 +151,7 @@ namespace DawnOfPlay.HitMaster
             if (this == null) return;
             if (kind == PassRewardKind.Coins) _coinsComing = Mathf.Max(0, _coinsComing - amount);
             else if (kind == PassRewardKind.Gems) _gemsComing = Mathf.Max(0, _gemsComing - amount);
-            else if (isActiveAndEnabled)
+            else if (isActiveAndEnabled && !IsStar(kind))
             {
                 _bagAmount += amount;
                 _bagUntil = Time.unscaledTime + 1.3f;

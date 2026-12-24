@@ -80,6 +80,10 @@ namespace DawnOfPlay.HitMaster
             ToParty,
             /// <summary>A box landed on a fighter: stunned (the push shows in its position).</summary>
             BoxCrush,
+            /// <summary>1v1: the friend who joined gives up (to the host, who decides the match).</summary>
+            Surrender,
+            /// <summary>Somebody who hunts on her own (Buzzy's big sister) was hit: decided by the phone of the one who threw it.</summary>
+            GuardHit,
         }
 
         // Every "champion" in the messages, seats and party is a look: the hero and its skin in one number (see Skins).
@@ -1212,6 +1216,20 @@ namespace DawnOfPlay.HitMaster
             SendAll(w);
         }
 
+        /// <summary>A shot of a fighter this phone plays hit somebody who was sent out ('shot' 0 = a black hole).</summary>
+        public void OnLocalGuardHit(Fighter owner, int id, Fighter by, int shot, float damage)
+        {
+            byte seat = SeatOf(owner), thrower = SeatOf(by);
+            if (seat == NoSeat || thrower == NoSeat) return;
+            var w = Begin(Op.GuardHit);
+            w.WriteValueSafe(seat);
+            w.WriteValueSafe(id);
+            w.WriteValueSafe(thrower);
+            w.WriteValueSafe(shot);
+            w.WriteValueSafe(damage);
+            SendAll(w);
+        }
+
         /// <summary>The number of a trap that a fighter threw with this shot (below 0, so it never meets one of the arena's).</summary>
         public int ThrownTrapId(Fighter owner, int shot) => -((SeatOf(owner) + 1) * 100000 + shot);
 
@@ -1269,6 +1287,13 @@ namespace DawnOfPlay.HitMaster
             w.WriteValueSafe(ColorOfTeam(box.Island));
             w.WriteValueSafe(SwapYaw(box.transform.eulerAngles.y));
             SendAll(w);
+        }
+
+        /// <summary>Joined phone, 1v1: give up. The host ends the match and tells everyone.</summary>
+        public void SendSurrender()
+        {
+            if (!InMatch || IsHost || Teams) return;
+            SendAll(Begin(Op.Surrender));
         }
 
         void OnMatchEnded(bool hostWon, int hostScore, int otherScore)
@@ -1461,7 +1486,8 @@ namespace DawnOfPlay.HitMaster
 
         /// <summary>Messages about a fighter that every phone needs, so the host passes them on.</summary>
         static bool PassedOn(Op op) =>
-            op == Op.ThrowStart || op == Op.Shot || op == Op.ShotEnd || op == Op.Hit || op == Op.Respawn || op == Op.TrapHit || op == Op.Chat || op == Op.BoxCrush;
+            op == Op.ThrowStart || op == Op.Shot || op == Op.ShotEnd || op == Op.Hit || op == Op.Respawn || op == Op.TrapHit || op == Op.Chat || op == Op.BoxCrush ||
+            op == Op.GuardHit;
 
         void Handle(Op op, FastBufferReader r, ulong sender)
         {
@@ -1593,6 +1619,11 @@ namespace DawnOfPlay.HitMaster
                     match.ApplyRemoteMatchEnd(blue == blueWon, blue ? blueScore : redScore, blue ? redScore : blueScore);
                     return;
                 }
+                case Op.Surrender:
+                {
+                    if (IsHost && InMatch && !Teams) match.FriendGaveUp();
+                    return;
+                }
                 case Op.Rematch:
                 {
                     r.ReadValueSafe(out byte champion);
@@ -1615,8 +1646,11 @@ namespace DawnOfPlay.HitMaster
                     Vector3 d = Swap(dir);
                     f.PlayRemoteThrowStart(d);
                     var telegraph = f.team == Team.Enemy ? TelegraphOf(f) : null;
-                    if (telegraph != null && !f.Lobs(false))
+                    if (telegraph != null && !f.Lobs(false) && !f.Charges)
+                    {
+                        telegraph.SetFan(f, false);
                         telegraph.Flash(f.transform, d, f.range, Mathf.Max(0.15f, f.windup + 0.08f));
+                    }
                     return;
                 }
                 case Op.Shot:
@@ -1678,6 +1712,19 @@ namespace DawnOfPlay.HitMaster
                     }
                     if (_shots.TryGetValue(ShotKey(attackerSeat, id), out Projectile shot) && shot != null) shot.ConfirmHit(victim, damage);
                     else if (GameFeel.Instance != null) GameFeel.Instance.PlayHit(victim, attacker, victim.transform.position + Vector3.up, d, damage);
+                    return;
+                }
+                case Op.GuardHit:
+                {
+                    r.ReadValueSafe(out byte seat);
+                    r.ReadValueSafe(out int id);
+                    r.ReadValueSafe(out byte throwerSeat);
+                    r.ReadValueSafe(out int shotId);
+                    r.ReadValueSafe(out float damage);
+                    var by = FighterOf(throwerSeat);
+                    if (!InMatch || by == null || !by.isRemote) return;
+                    if (_shots.TryGetValue(ShotKey(seat, id), out Projectile guard) && guard != null) guard.GuardStruck(damage, by, guard.transform.position);
+                    if (shotId != 0 && _shots.TryGetValue(ShotKey(throwerSeat, shotId), out Projectile thrown) && thrown != null) thrown.StopAtGuard();
                     return;
                 }
                 case Op.Respawn:

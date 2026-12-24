@@ -20,6 +20,10 @@ namespace DawnOfPlay.HitMaster.EditorTools
             { "Leaf", new[] { "0b4636", "169a6c", "49dfad", "c3ff5a", "f6ffd2" } },
             { "Void", SpellColors[3] },
             { "Fuse", new[] { "46210a", "c8500f", "ff9a24", "ffe06a", "fffbe0" } },
+            { "Quill", new[] { "2a1409", "7a4322", "e8b67c", "fff0d8", "ffffff" } },
+            { "Volt", new[] { "1a1266", "3a4bff", "ffe53b", "fff9b0", "ffffff" } },
+            { "Mud", new[] { "2e170c", "6b3d1f", "a8683a", "d9a066", "f6dcae" } },
+            { "Honey", new[] { "4a2408", "d97a0a", "ffc21f", "ffe98a", "fffbe0" } },
         };
 
         static readonly string[] ShotPrefabs =
@@ -27,6 +31,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             ChampDir + "/Projectile_Fireball.prefab", ChampDir + "/Projectile_Frostball.prefab", ChampDir + "/Projectile_Bolt.prefab",
             ChampDir + "/Projectile_Shard.prefab", ChampDir + "/Projectile_Void.prefab", ChampDir + "/Projectile_Spit.prefab", ChampDir + "/Projectile_Bomb.prefab", ChampDir + "/Projectile_Boomerang.prefab",
             "Assets/_Project/Art/Breakwater/Azure Throw.prefab", "Assets/_Project/Art/Breakwater/Flare Throw.prefab",
+            ChampDir + "/Projectile_Quill.prefab", ChampDir + "/Projectile_Mud.prefab", ChampDir + "/Projectile_Bee.prefab", ChampDir + "/Projectile_Beam.prefab", ChampDir + "/Projectile_Sister.prefab",
         };
 
         [MenuItem("HitMaster/Art/Dress projectiles (orbs, trails, impacts)")]
@@ -247,7 +252,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 p.sparkles = Wake(t, "Sparkles", "sparkle2", Color.white, Rgb(TrailColors[side][2]), .24f, .4f, 2f, .3f);
                 p.impactVfx = BuildImpact(side, "sparkle2", 1, "ffffff", TrailColors[side][2], TrailColors[side][1], .85f);
             }
-            p.tintRenderers = new[] { TeamGlow(t, name.Contains("Shard") ? 1.5f : 2.1f) };
+            if (DressNewShot(p, spin, t, name) && p.beams.Length > 0) { EditorUtility.SetDirty(p); return; }
+            p.tintRenderers = new[] { TeamGlow(t, name.Contains("Shard") ? 1.5f : name.EndsWith("Quill") ? 1.1f : 2.1f) };
             EditorUtility.SetDirty(p);
         }
 

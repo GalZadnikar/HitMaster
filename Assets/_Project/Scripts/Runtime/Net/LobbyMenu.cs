@@ -64,8 +64,9 @@ namespace DawnOfPlay.HitMaster
 
         [Header("Other")]
         public Text toast;
-        [Tooltip("In-game button that goes back to this menu.")]
+        [Tooltip("In-game button: opens the menu of the match (go on, give up).")]
         public Button leaveButton;
+        public MatchSheet matchSheet;
         public VictoryScreen victory;
         [Tooltip("The main menu's invite sheet. While it is open it shows the room and its problems itself.")]
         public InviteSheet invite;
@@ -126,7 +127,7 @@ namespace DawnOfPlay.HitMaster
             joinBack.onClick.AddListener(() => ShowMenu(null));
             joinAddressButton.onClick.AddListener(JoinTypedAddress);
             SetUpOnlineUi();
-            if (leaveButton != null) leaveButton.onClick.AddListener(BackToMenu);
+            if (leaveButton != null) leaveButton.onClick.AddListener(() => { if (matchSheet != null) matchSheet.Open(); else BackToMenu(); });
             if (championButton != null) championButton.onClick.AddListener(OpenChampions);
             if (championSelect != null && championSelect.confirm != null) championSelect.confirm.onClick.AddListener(ConfirmChampion);
             if (victory != null)
@@ -471,7 +472,9 @@ namespace DawnOfPlay.HitMaster
             var kb = Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
             {
-                if (!Tutorial.Running && (!root.activeSelf || !menuPanel.activeSelf)) BackToMenu();
+                bool fight = match != null && match.InMatch && (match.MatchLive || match.Starting);
+                if (fight && matchSheet != null && !Tutorial.Running) matchSheet.Toggle(); // nobody loses a match by a slip on the back button
+                else if (!Tutorial.Running && (!root.activeSelf || !menuPanel.activeSelf)) BackToMenu();
             }
 
             if (!root.activeSelf) return;

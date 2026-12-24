@@ -27,9 +27,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             if (Application.isPlaying) { Debug.LogWarning("Leave Play mode to build the skins."); return; }
             foreach (string dir in new[] { SkinDir, SkinCardDir, "Assets/_Project/Art/Resources/Skins/" }) System.IO.Directory.CreateDirectory(dir);
             AssetDatabase.Refresh();
-            SkinClay.NewPalette();
-            SkinClay.SavePalette(SkinDir + "SkinPalette.asset");   // the materials need it before it has its colours
-            _props = null;
+            UseClay("Skin");
             HeroDesign.InkParts("Bodypart07", "Mouth01");
 
             var book = AssetDatabase.LoadAssetAtPath<SkinBook>(BookPath);
@@ -65,18 +63,36 @@ namespace DawnOfPlay.HitMaster.EditorTools
             SantaBombo(), SnowmanFrost(),
             // ---- Blaze, Prism
             MagmaBlaze(), GlitchPrism(),
+            // ---- the second pack: two of them only come with the first season pass (see Season.cs)
+            ZeusVolt(), DiscoPrism(), PirateBombo(), PenguinFrost(), AbyssGulp(),
+            // ---- with the second pack of heroes
+            NikolaVolt(), UrchinQuill(),
         };
 
         // ---------------------------------------------------------------- materials
 
         static Material _props;
+        static string _clay = "Skin";
+
+        /// <summary>
+        /// Everything modelled from now on takes its colours from this palette: "Skin" for the skins, "Hero" for heroes that are made of
+        /// clay. Each is written anew as a whole, so they must not share one.
+        /// </summary>
+        static void UseClay(string palette)
+        {
+            _clay = palette;
+            _things = null;     // their colours belong to the palette
+            SkinClay.NewPalette();
+            if (!AssetDatabase.LoadAssetAtPath<Texture2D>(SkinDir + palette + "Palette.asset")) SkinClay.SavePalette(SkinDir + palette + "Palette.asset");   // the materials need it before it has its colours
+            _props = null;
+        }
 
         /// <summary>The material of every modelled piece: the heroes' own cel shading, with the skins' palette.</summary>
         static Material Props()
         {
             if (_props) return _props;
-            _props = Asset(SkinDir + "SkinProps.mat", "HitMaster/League");
-            _props.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(SkinDir + "SkinPalette.asset"));
+            _props = Asset(SkinDir + _clay + "Props.mat", "HitMaster/League");
+            _props.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(SkinDir + _clay + "Palette.asset"));
             _props.SetFloat("_SmoothHull", 1);
             _props.SetFloat("_Width", .022f);
             _props.SetFloat("_Accent", 0);
@@ -86,9 +102,9 @@ namespace DawnOfPlay.HitMaster.EditorTools
         /// <summary>The same for pieces that fly around as particles (they have no outline directions).</summary>
         static Material PropBits()
         {
-            var mat = Asset(SkinDir + "SkinBits.mat", "HitMaster/League");
+            var mat = Asset(SkinDir + _clay + "Bits.mat", "HitMaster/League");
             mat.CopyPropertiesFromMaterial(Props());
-            mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(SkinDir + "SkinPalette.asset"));
+            mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(SkinDir + _clay + "Palette.asset"));
             mat.SetFloat("_SmoothHull", 0);
             mat.SetFloat("_Width", .012f);
             return Keep(mat);
@@ -168,6 +184,30 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 return this;
             }
 
+            /// <summary>Everything that was sculpted for him, each piece in its place. Those named in 'apart' are left to the caller.</summary>
+            public Outfit Wear(HeroSculpt sculpt, params string[] apart)
+            {
+                foreach (var piece in sculpt.pieces)
+                {
+                    if (apart.Contains(piece.name)) continue;
+                    var mesh = piece.Save(MeshPath(_name + "_" + piece.name), sculpt.Bindposes);
+                    if (piece.Cloth)
+                    {
+                        var go = new GameObject(piece.name);
+                        go.transform.SetParent(_root.transform, false);
+                        var r = go.AddComponent<SkinnedMeshRenderer>();
+                        r.sharedMesh = mesh;
+                        r.sharedMaterial = Props();
+                        _pieces.Add(new HeroExtras.Piece { part = go });
+                        continue;
+                    }
+                    var solid = Solid(_root.transform, piece.name, mesh, Props(), piece.hinge);
+                    solid.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.On;
+                    _pieces.Add(new HeroExtras.Piece { part = solid, bone = piece.bone });
+                }
+                return this;
+            }
+
             public Outfit Add(GameObject part, string bone = "")
             {
                 part.transform.SetParent(_root.transform, false);
@@ -184,6 +224,41 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 Object.DestroyImmediate(_root);
                 return prefab.GetComponent<HeroExtras>();
             }
+        }
+
+        /// <summary>One of the things that were sculpted for a hand or to be thrown.</summary>
+        static Mesh Prop(string name) => (_things ?? (_things = new HeroSculpt("Props")))[name].Save(MeshPath(name));
+        static HeroSculpt _things;
+
+        /// <summary>Little lightning between pairs of points (see HeroArcs).</summary>
+        static HeroArcs Arcs(Transform parent, string name, Material mat, float width, float wild, float often, params Vector3[] ends)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var arcs = go.AddComponent<HeroArcs>();
+            arcs.ends = ends;
+            arcs.width = width;
+            arcs.wild = wild;
+            arcs.often = often;
+            arcs.lines = new LineRenderer[ends.Length / 2];
+            for (int i = 0; i < arcs.lines.Length; i++)
+            {
+                var line = new GameObject("Arc" + i).AddComponent<LineRenderer>();
+                line.transform.SetParent(go.transform, false);
+                line.useWorldSpace = false;
+                line.sharedMaterial = mat;
+                line.positionCount = 2;
+                line.SetPosition(0, ends[i * 2]);
+                line.SetPosition(1, ends[i * 2 + 1]);
+                line.widthMultiplier = width;
+                line.numCornerVertices = 1;
+                line.numCapVertices = 2;
+                line.textureMode = LineTextureMode.Stretch;
+                line.shadowCastingMode = ShadowCastingMode.Off;
+                line.receiveShadows = false;
+                arcs.lines[i] = line;
+            }
+            return arcs;
         }
 
         static GameObject SkinPrefab(string name, Action<Transform> fill)

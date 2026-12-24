@@ -304,6 +304,8 @@ namespace DawnOfPlay.HitMaster
         }
 
         float _ultiCharge;
+        /// <summary>How full the ulti is, 0..1 (for ControlsLook).</summary>
+        public float UltiCharge01 => _ultiCharge;
         bool _ultiAvailable = true;
 
         /// <summary>Hides the ulti button for a hero that has not unlocked its ulti yet.</summary>

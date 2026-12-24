@@ -1,12 +1,15 @@
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace DawnOfPlay.HitMaster
 {
-    /// <summary>Floating number / word that pops over a world position and drifts up.</summary>
+    /// <summary>
+    /// Floating number / word that pops over a world position and drifts up. In the same lettering as every other word of the
+    /// game (made by HitMaster > Build Match Controls).
+    /// </summary>
     public class DamagePopup : MonoBehaviour
     {
-        public Text label;
+        public TMP_Text label;
         public float lifetime = 0.8f;
         public float riseDistance = 150f;
         public float sideJitter = 45f;

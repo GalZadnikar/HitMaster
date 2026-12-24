@@ -198,11 +198,13 @@ namespace DawnOfPlay.HitMaster
             else ClearLock();
 
             fighter.AimOverride = canAct ? aimDir : null;
+            HoldBeam(aimDir, canAct);
             if (indicator != null)
             {
                 indicator.SetShot(_ultiAiming, ShotWidthScale());
+                indicator.SetFan(fighter, _ultiAiming);
                 indicator.owner = fighter.team;
-                if (aimDir.HasValue && canAct)
+                if (aimDir.HasValue && canAct && !fighter.IsRooted && !(fighter.Charges && (fighter.IsCharging || fighter.IsBeamLocked) && !_ultiAiming)) // a beam that charges shows its own line (ChargeSight)
                 {
                     bool ready = _ultiAiming ? fighter.UltiReady : fighter.Ammo >= 1f;
                     if (fighter.Lobs(_ultiAiming))
@@ -226,7 +228,8 @@ namespace DawnOfPlay.HitMaster
                     }
                     else
                     {
-                        float length = locked && aimDistance > 0f ? Mathf.Min(fighter.range, aimDistance) : fighter.range;
+                        float reach = _ultiAiming && fighter.SecondUlti ? 3.2f : fighter.Charges && !_ultiAiming ? fighter.BeamLength : fighter.range;
+                        float length = locked && aimDistance > 0f ? Mathf.Min(reach, aimDistance) : reach;
                         indicator.Show(fighter.transform.position, aimDir.Value, length, ready, locked);
                     }
                 }
@@ -243,13 +246,45 @@ namespace DawnOfPlay.HitMaster
             if (sticks != null)
             {
                 sticks.SetCooldown(fighter.Cooldown01);
-                sticks.SetUltiAvailable(fighter.ultiUnlocked);
+                sticks.SetUltiAvailable(fighter.HasUlti);
                 sticks.SetUlti(fighter.IsAlive ? fighter.UltiCharge : Mathf.Min(fighter.UltiCharge, 0.999f));
             }
         }
 
         /// <summary>Boosts can make shots bigger, and so does the ulti of a straight or boomerang champion: the aim strip shows that width.</summary>
-        float ShotWidthScale() => fighter.Mods.shotSize * (_ultiAiming ? UltiWidthScale() : 1f);
+        float ShotWidthScale()
+        {
+            var shot = LobPrefab();
+            if (_ultiAiming && fighter.SecondUlti) return 1f;
+            switch (fighter.Kind)
+            {
+                case ShotKind.Beam: return _ultiAiming ? 1f : fighter.BeamRadius(false) * 2f / Mathf.Max(0.1f, indicator.width);
+                case ShotKind.Quills: return 0.5f;
+                case ShotKind.Seeker: return shot == null ? 1f : shot.radius * fighter.Mods.shotSize * 2f / Mathf.Max(0.1f, indicator.width);
+                // (a ball that grows has a line that opens the same way, see AimIndicator.SetFan)
+                case ShotKind.Roller: return shot == null ? 1f : shot.radius * fighter.Mods.shotSize * 2f / Mathf.Max(0.1f, indicator.width);
+            }
+            return fighter.Mods.shotSize * (_ultiAiming ? UltiWidthScale() : 1f);
+        }
+
+        float _letGo;
+
+        /// <summary>Volt: aiming charges the beam, the thumb back in the middle cancels it. (Letting go is a throw like every other, see TryThrow.)</summary>
+        void HoldBeam(Vector3? aimDir, bool canAct)
+        {
+            if (!fighter.Charges) return;
+            if (aimDir.HasValue && canAct && !_ultiAiming)
+            {
+                _letGo = 0f;
+                fighter.HoldCharge(aimDir.Value);
+            }
+            else if (fighter.HeldByHand && !fighter.IsStunned)  // stunned: the charge waits, with the thumb still down
+            {
+                // a short moment: the thumb may only slip through the middle, or let go in this very frame
+                _letGo += Time.unscaledDeltaTime;
+                if (_letGo > 0.1f) fighter.CancelCharge();
+            }
+        }
 
         float UltiWidthScale()
         {
@@ -323,7 +358,7 @@ namespace DawnOfPlay.HitMaster
             me.y = 0f;
             bool lob = fighter.Lobs(_forUlti);
             // an ulti of its own is for heroes: boxes don't pull it, and a trap goes exactly where you put it
-            var own = _forUlti && fighter.Champion != null ? fighter.Champion.ultiProjectile : null;
+            var own = _forUlti && fighter.OwnUlti ? fighter.ShotPrefab(true) : null;
             if (own != null && own.leavesTrap != null)
             {
                 ClearLock();
@@ -642,15 +677,41 @@ namespace DawnOfPlay.HitMaster
             if (fighter == null) return;
             if (ulti && !fighter.UltiReady) return;
             LastWasTap = true;
-            Vector3 dir = fighter.opponent != null && fighter.opponent.IsAlive
-                ? fighter.opponent.transform.position - fighter.transform.position
-                : Arena.Forward(fighter.team);
+            bool someone = fighter.opponent != null && fighter.opponent.IsAlive;
+            Vector3 dir = someone ? fighter.opponent.transform.position - fighter.transform.position : Arena.Forward(fighter.team);
             dir.y = 0f;
+            var guard = ulti ? null : NearestGuard(someone ? Mathf.Min(dir.magnitude, 7f) : 7f);
+            if (guard != null)
+            {
+                someone = true;
+                dir = guard.transform.position - fighter.transform.position;
+                dir.y = 0f;
+            }
             bool splitting = !ulti && Projectile.TwoTap(fighter.Kind) && fighter.ActiveBolts.Count > 0;
             // lobbed shots land on the opponent (distance -1 = the fighter works it out)
-            if (Fire(dir, fighter.opponent != null && fighter.opponent.IsAlive ? dir.magnitude : -1f, ulti)
-                && indicator != null && !splitting && !fighter.Lobs(ulti))
-                indicator.Flash(fighter.transform, dir, fighter.range, autoAimFlash);
+            if (Fire(dir, someone ? dir.magnitude : -1f, ulti)
+                && indicator != null && !splitting && !fighter.Lobs(ulti) && !(fighter.Charges && !ulti))
+            {
+                indicator.SetFan(fighter, ulti);
+                indicator.Flash(fighter.transform, dir, ulti && fighter.SecondUlti ? 3.2f : fighter.range, autoAimFlash);
+            }
+        }
+
+        /// <summary>Somebody who was sent after the player and is closer than this: a tap is for her first.</summary>
+        Projectile NearestGuard(float within)
+        {
+            Projectile best = null;
+            for (int i = 0; i < Projectile.Guards.Count; i++)
+            {
+                var g = Projectile.Guards[i];
+                if (g.Owner == null || g.Owner.team == fighter.team) continue;
+                Vector3 to = g.transform.position - fighter.transform.position;
+                to.y = 0f;
+                if (to.magnitude >= within) continue;
+                within = to.magnitude;
+                best = g;
+            }
+            return best;
         }
 
         bool Fire(Vector3 dir, float distance, bool ulti = false)

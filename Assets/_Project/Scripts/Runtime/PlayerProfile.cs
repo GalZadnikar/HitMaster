@@ -30,6 +30,10 @@ namespace DawnOfPlay.HitMaster
         Coins, Gems, Pack, Cards,
         /// <summary>A hero skin of the player's choice (see PlayerProfile.SkinTickets).</summary>
         Skin,
+        /// <summary>One certain hero: the amount is his index.</summary>
+        Hero,
+        /// <summary>One certain skin: the amount is the look (see Skins).</summary>
+        Look,
     }
 
     /// <summary>
@@ -57,11 +61,15 @@ namespace DawnOfPlay.HitMaster
             public QuestSheet daily = new QuestSheet(), weekly = new QuestSheet();
             public int passXp, passClaimed, passFree, passPaid, passSkins, roadTaken;
             public bool premium;
+            /// <summary>The season that the pass numbers above belong to. 0 = from before there were seasons.</summary>
+            public int season;
             public string flag = "";
             /// <summary>Hero whose picture the player shows (-1 = the one they play).</summary>
             public int avatar = -1;
             public int matches, wins, bestStreak;
             public bool dealTaken, starterOwned;
+            /// <summary>Id of the shop's skin of the day.</summary>
+            public string daySkin = "";
             /// <summary>0 = saved before heroes had to be unlocked.</summary>
             public int version;
             public bool[] heroOwned = new bool[0];
@@ -101,7 +109,7 @@ namespace DawnOfPlay.HitMaster
         public const int SavedLevel = 5;
         public const int BundleCards = 5, BundleCoins = 100, BundlesPerDay = 2, GiftCoins = 25;
         public const int PackGems = 30, CoinPileGems = 40, CoinPile = 500;
-        public const int XpPerLevel = 250, PassXpPerTier = 100, PassTiers = 12;
+        public const int XpPerLevel = 250;
 
         const string Key = "hm.profile";
         static Data _d;
@@ -134,13 +142,17 @@ namespace DawnOfPlay.HitMaster
                     _d.tutorialDone = true;
                     _d.version = SaveVersion;
                 }
-                Roll();
+                if (!_silent) Roll();
                 return _d;
             }
         }
 
+        /// <summary>While the debug panel plays hundreds of matches at once: nothing is written, and the days pass only when it says so.</summary>
+        static bool _silent;
+
         static void Save()
         {
+            if (_silent) return;
             PlayerPrefs.SetString(Key, JsonUtility.ToJson(_d));
             PlayerPrefs.Save();
             Changed?.Invoke();
@@ -173,6 +185,7 @@ namespace DawnOfPlay.HitMaster
                 _d.day = Today;
                 _d.dayFinishes = _d.dayHits = _d.bundlesBought = _d.dayWins = 0;
                 _d.dayFinishPaid = _d.dayHitsPaid = _d.giftTaken = _d.dealTaken = false;
+                _d.daySkin = "";
             }
             if (newWeek)
             {
@@ -181,6 +194,7 @@ namespace DawnOfPlay.HitMaster
                 _d.weekPaid = false;
             }
             if (newDay || newWeek || _d.daily.quests.Length == 0 || _d.weekly.quests.Length == 0) RollQuests(newDay, newWeek);
+            RollSeason();
         }
 
         public static TimeSpan UntilTomorrow => DateTime.Now.Date.AddDays(1) - DateTime.Now;
@@ -227,7 +241,7 @@ namespace DawnOfPlay.HitMaster
             get => D.avatar;
             set { D.avatar = value; Save(); }
         }
-        public static int AvatarHero => D.avatar >= 0 && D.avatar < Champions.Count ? D.avatar : Champions.Selected;
+        public static int AvatarHero => D.avatar >= 0 && D.avatar < Champions.Count && Champions.Visible(D.avatar) ? D.avatar : Champions.Selected;
         public static int Matches => D.matches;
         public static int Wins => D.wins;
         public static int BestStreak => D.bestStreak;
@@ -246,26 +260,28 @@ namespace DawnOfPlay.HitMaster
         public static int CoinCost(int level) => level >= 1 && level < MaxLevel ? CoinCosts[level - 1] : 0;
 
         // ---- which heroes the player has
-        public static bool Owned(int hero) => hero >= 0 && hero < D.heroOwned.Length && _d.heroOwned[hero];
+        public static bool Owned(int hero) => D != null && Has(hero);
+        /// <summary>The same without looking at the calendar first. A hero who is not released yet is nobody's.</summary>
+        static bool Has(int hero) => hero >= 0 && hero < _d.heroOwned.Length && _d.heroOwned[hero] && Champions.Visible(hero);
         public static int OwnedCount
         {
             get
             {
                 int n = 0;
-                foreach (bool own in D.heroOwned) if (own) n++;
+                for (int i = 0; i < D.heroOwned.Length; i++) if (Has(i)) n++;
                 return n;
             }
         }
-        public static int FirstOwned => Mathf.Max(0, Array.IndexOf(D.heroOwned, true));
-        public static int UnlockCost(int hero) => Rarities.Of(hero).unlock;
-        public static bool CanUnlock(int hero) => !Owned(hero) && Coins >= UnlockCost(hero);
-
-        /// <summary>There is a locked hero the player can afford.</summary>
-        public static bool AnyUnlock()
+        public static int FirstOwned
         {
-            for (int i = 0; i < Champions.Count; i++) if (CanUnlock(i)) return true;
-            return false;
+            get
+            {
+                for (int i = 0; i < D.heroOwned.Length; i++) if (Has(i)) return i;
+                return 0;
+            }
         }
+        public static int UnlockCost(int hero) => Rarities.Of(hero).unlock;
+        public static bool CanUnlock(int hero) => !Owned(hero) && Champions.Visible(hero) && !Season.IsPrize(hero) && Coins >= UnlockCost(hero);
 
         public static bool Unlock(int hero)
         {
@@ -289,7 +305,7 @@ namespace DawnOfPlay.HitMaster
                 int roll = turn == 0 ? 0 : UnityEngine.Random.Range(0, all);
                 for (int i = 0; i < Champions.Count; i++)
                 {
-                    if (i == except || !_d.heroOwned[i] || (withRoom && Room(i) <= 0)) continue;
+                    if (i == except || !Has(i) || (withRoom && Room(i) <= 0)) continue;
                     if (turn == 0) all += Rarities.Of(i).weight;
                     else if ((roll -= Rarities.Of(i).weight) < 0) return i;
                 }
@@ -309,12 +325,12 @@ namespace DawnOfPlay.HitMaster
         /// <summary>One of the heroes the player doesn't have yet, common ones more often. -1 when none of them needs more cards.</summary>
         static int DrawLocked()
         {
-            int all = 0;
-            for (int i = 0; i < Champions.Count; i++) if (!_d.heroOwned[i] && SavingRoom(i) > 0) all += Rarities.Of(i).weight;
+            int all = 0, prize = Season.Hero; // the hero of the season only comes from the pass, and so do his cards
+            for (int i = 0; i < Champions.Count; i++) if (Champions.Visible(i) && !_d.heroOwned[i] && i != prize && SavingRoom(i) > 0) all += Rarities.Of(i).weight;
             if (all == 0) return -1;
             int roll = UnityEngine.Random.Range(0, all);
             for (int i = 0; i < Champions.Count; i++)
-                if (!_d.heroOwned[i] && SavingRoom(i) > 0 && (roll -= Rarities.Of(i).weight) < 0) return i;
+                if (Champions.Visible(i) && !_d.heroOwned[i] && i != prize && SavingRoom(i) > 0 && (roll -= Rarities.Of(i).weight) < 0) return i;
             return -1;
         }
 
@@ -381,20 +397,20 @@ namespace DawnOfPlay.HitMaster
             for (int step = 0; step < Boosts.Steps; step++) if (StepOpen(hero, step) && Boosts.Chosen(def, with, step) == 0) return step;
             return -1;
         }
-        public static bool AnyPick()
-        {
-            for (int i = 0; i < Champions.Count; i++) if (StepToPick(i) >= 0) return true;
-            return false;
-        }
 
         /// <summary>The next upgrade of this hero opens a boost step, whether the player can pay for it yet or not.</summary>
         public static bool NextIsBoost(int hero) => Owned(hero) && Level(hero) < MaxLevel && Boosts.StepAt(Level(hero) + 1) >= 0;
         /// <summary>A power-up is one tap away: the next upgrade brings one and can be paid, or one is open and nothing is picked yet.</summary>
         public static bool BoostWaits(int hero) => (NextIsBoost(hero) && CanUpgrade(hero)) || StepToPick(hero) >= 0;
-        public static bool AnyBoostWaits()
+        /// <summary>For how many heroes that is so: the number on the HEROES button.</summary>
+        public static int BoostsWaiting
         {
-            for (int i = 0; i < Champions.Count; i++) if (BoostWaits(i)) return true;
-            return false;
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < Champions.Count; i++) if (BoostWaits(i)) n++;
+                return n;
+            }
         }
 
         // ---- the bonus boxes: what may be in them is in BoxBonuses.cs, here is what the player picked
@@ -421,12 +437,6 @@ namespace DawnOfPlay.HitMaster
 
         public static bool EnoughCards(int hero) => Owned(hero) && Level(hero) < MaxLevel && Cards(hero) >= CardCost(hero, Level(hero));
         public static bool CanUpgrade(int hero) => EnoughCards(hero) && Coins >= CoinCost(Level(hero));
-        public static bool AnyUpgrade()
-        {
-            for (int i = 0; i < Champions.Count; i++)
-                if (CanUpgrade(i)) return true;
-            return false;
-        }
 
         public static bool Upgrade(int hero)
         {
@@ -551,6 +561,13 @@ namespace DawnOfPlay.HitMaster
                 case PassRewardKind.Gems: _d.gems += amount; break;
                 case PassRewardKind.Pack: _d.packs += amount; break;
                 case PassRewardKind.Skin: _d.passSkins += amount; break;
+                case PassRewardKind.Hero:
+                    if (amount >= 0 && amount < _d.heroOwned.Length) _d.heroOwned[amount] = true; // no cards with him, like with every unlocked hero
+                    break;
+                case PassRewardKind.Look:
+                    var skin = Skins.Get(amount);
+                    if (skin != null && !SkinOwned(skin)) AddSkin(skin);
+                    break;
                 default:
                     int spare = 0;
                     AddCards(FocusHero, amount, ref spare);
@@ -559,8 +576,19 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
-        public static string RewardName(PassRewardKind kind, int amount) => "+" + amount + " " + (kind == PassRewardKind.Coins ? "coins"
-            : kind == PassRewardKind.Gems ? "gems" : kind == PassRewardKind.Pack ? (amount == 1 ? "pack" : "packs") : kind == PassRewardKind.Skin ? "hero skin" : "cards");
+        public static string RewardName(PassRewardKind kind, int amount)
+        {
+            switch (kind)
+            {
+                case PassRewardKind.Coins: return "+" + amount.ToString("N0") + " coins";
+                case PassRewardKind.Gems: return "+" + amount + " gems";
+                case PassRewardKind.Pack: return "+" + amount + (amount == 1 ? " pack" : " packs");
+                case PassRewardKind.Skin: return "+" + amount + " free hero skin" + (amount == 1 ? "" : "s");
+                case PassRewardKind.Hero: return "New hero: " + Champions.Get(amount).displayName;
+                case PassRewardKind.Look: var skin = Skins.Get(amount); return "New skin: " + (skin != null ? skin.displayName + " " : "") + Champions.Get(amount).displayName;
+                default: return "+" + amount + " cards";
+            }
+        }
 
         // ---- matches
         /// <summary>Books a finished match that counts (win or lose): coins, XP, pack progress, pass XP, the daily win and quests.</summary>
@@ -572,7 +600,7 @@ namespace DawnOfPlay.HitMaster
             r.xp = r.passXp = FinishXp + (won ? WinXp : 0);
             d.coins += r.coins;
             d.xp += r.xp;
-            d.passXp = Mathf.Min(d.passXp + r.passXp, PassTiers * PassXpPerTier);
+            d.passXp = Mathf.Min(d.passXp + r.passXp, PassXpAt(PassTiers));
             if (++d.packProgress >= PackEvery)
             {
                 d.packProgress = 0;
@@ -670,7 +698,7 @@ namespace DawnOfPlay.HitMaster
             for (int i = 0; i < n; i++)
             {
                 int hero = (day + i) % n;
-                if (hero != except && hero < _d.heroOwned.Length && _d.heroOwned[hero]) return hero;
+                if (hero != except && Has(hero)) return hero;
             }
             return except;
         }
@@ -689,7 +717,8 @@ namespace DawnOfPlay.HitMaster
         }
 
         // ---- the starter pack, for real money once there is a store. Everything here is a placeholder to tune.
-        public const int StarterCoins = 500, StarterGems = 50, StarterPacks = 3, StarterCards = 20, StarterHero = 1;
+        // Its hero is Prism: Blaze is the prize of the season pass, so he can't be bought.
+        public const int StarterCoins = 500, StarterGems = 50, StarterPacks = 3, StarterCards = 20, StarterHero = 3;
         public static bool StarterOwned => D.starterOwned;
         /// <summary>Call this once the store has confirmed the purchase.</summary>
         public static void GrantStarter()
@@ -705,91 +734,6 @@ namespace DawnOfPlay.HitMaster
             else AddCards(StarterHero, CardAmount(StarterCards, StarterHero), ref spare);
             _d.coins += spare;
             Save();
-        }
-
-        // ---- rank pass (a season track filled by playing; rewards are claimed by hand)
-        public static int PassXp => D.passXp;
-        /// <summary>Tiers reached so far (0..PassTiers).</summary>
-        public static int PassTier => Mathf.Min(PassTiers, D.passXp / PassXpPerTier);
-        public static float PassProgress01 => PassTier >= PassTiers ? 1f : D.passXp % PassXpPerTier / (float)PassXpPerTier;
-
-        // Two columns: everyone gets the free rewards, the premium ones need the pass. Each tier is claimed on its own.
-        /// <summary>The player owns this season's premium pass.</summary>
-        public static bool PremiumPass => D.premium;
-
-        /// <summary>
-        /// Call this once the store has confirmed the purchase of the premium pass. Rewards of tiers already reached
-        /// can be claimed right away.
-        /// </summary>
-        public static void UnlockPremium(bool owned = true)
-        {
-            D.premium = owned;
-            Save();
-        }
-
-        static int FreeTaken
-        {
-            get
-            {
-                // older saves only counted how many were claimed, in order
-                if (D.passClaimed > 0)
-                {
-                    _d.passFree |= (1 << _d.passClaimed) - 1;
-                    _d.passClaimed = 0;
-                }
-                return _d.passFree;
-            }
-        }
-
-        public static bool PassTaken(int tier, bool premium) => ((premium ? D.passPaid : FreeTaken) >> (tier - 1) & 1) == 1;
-        public static bool PassReady(int tier, bool premium) => tier >= 1 && tier <= PassTier && (!premium || PremiumPass) && !PassTaken(tier, premium);
-
-        /// <summary>Rewards waiting to be claimed.</summary>
-        public static int PassToClaim
-        {
-            get
-            {
-                int n = 0;
-                for (int t = 1; t <= PassTier; t++) n += (PassReady(t, false) ? 1 : 0) + (PassReady(t, true) ? 1 : 0);
-                return n;
-            }
-        }
-
-        /// <summary>The reward of a tier (1..PassTiers) in the free or the premium column. Cards: as many as the hero you play gets.</summary>
-        public static void PassReward(int tier, bool premium, out PassRewardKind kind, out int amount)
-        {
-            BasePassReward(tier, premium, out kind, out amount);
-            if (kind == PassRewardKind.Cards) amount = CardAmount(amount, FocusHero);
-        }
-
-        static void BasePassReward(int tier, bool premium, out PassRewardKind kind, out int amount)
-        {
-            if (premium)
-            {
-                if (tier % 6 == 0) { kind = PassRewardKind.Skin; amount = 1; }
-                else if (tier % 6 == 1) { kind = PassRewardKind.Gems; amount = 20 + tier; }
-                else if (tier % 6 == 2) { kind = PassRewardKind.Coins; amount = 200 + 25 * tier; }
-                else if (tier % 6 == 3) { kind = PassRewardKind.Cards; amount = 15; }
-                else if (tier % 6 == 4) { kind = PassRewardKind.Pack; amount = 2; }
-                else { kind = PassRewardKind.Coins; amount = 300 + 25 * tier; }
-                return;
-            }
-            if (tier % 4 == 0) { kind = PassRewardKind.Pack; amount = 1; }
-            else if (tier % 4 == 2) { kind = PassRewardKind.Gems; amount = 10; }
-            else if (tier % 4 == 3) { kind = PassRewardKind.Cards; amount = 5; }
-            else { kind = PassRewardKind.Coins; amount = 60 + 10 * tier; }
-        }
-
-        /// <summary>Collects one reward. Cards go to the focus hero. False when it is not ready.</summary>
-        public static bool ClaimPass(int tier, bool premium, out PassRewardKind kind, out int amount)
-        {
-            PassReward(tier, premium, out kind, out amount);
-            if (!PassReady(tier, premium)) return false;
-            Give(kind, amount);
-            if (premium) _d.passPaid |= 1 << (tier - 1);
-            else _d.passFree |= 1 << (tier - 1);
-            Save();
-            return true;
         }
 
         // ---- rank rewards: one at every milestone, counted by the most trophies ever, so losing never takes one away

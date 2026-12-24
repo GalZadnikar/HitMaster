@@ -57,6 +57,45 @@ namespace DawnOfPlay.HitMaster
             _widthScale = Mathf.Max(0.1f, widthScale);
         }
 
+        // a fan of quills or bees: one strip for each of them, at exactly the angle it is thrown
+        int _fan = 1;
+        float[] _angles = new float[1];
+        MeshRenderer[] _fanStrips = new MeshRenderer[0];
+
+        // bees: the line bends the way they will fly, towards where the opponent is now
+        bool _bends;
+        float _straight, _bend;
+        Vector3 _bendTo;
+        AimRibbon[] _ribbons = new AimRibbon[0];
+        readonly System.Collections.Generic.List<Vector3> _way = new System.Collections.Generic.List<Vector3>();
+
+        // a ball that grows: the line opens like the ball does, from its size in the hand to its full size
+        bool _swells;
+        float _swellSmall, _swellTo, _swellFrom, _swellOver;
+        readonly System.Collections.Generic.List<float> _widths = new System.Collections.Generic.List<float>();
+
+        /// <summary>What this fighter throws next: how many at once, at which angles, and whether they turn on the way.</summary>
+        public void SetFan(Fighter by, bool ulti)
+        {
+            _fan = by == null ? 1 : Mathf.Max(1, by.Pellets(ulti));
+            if (_angles.Length < _fan) _angles = new float[_fan];
+            for (int i = 0; i < _fan; i++) _angles[i] = by == null ? 0f : by.PelletAngle(i, _fan, ulti);
+            var shot = by == null ? null : by.ShotPrefab(ulti);
+            _swells = shot != null && shot.kind == ShotKind.Roller;
+            if (_swells)
+            {
+                _swellSmall = shot.radius * by.Mods.shotSize * 2f;
+                _swellTo = shot.growSize;
+                _swellFrom = by.HasBonus(BonusType.Special) ? 0.5f : 0f;
+                _swellOver = Mathf.Max(0.5f, shot.growDistance * by.Mods.grow);
+            }
+            _bends = shot != null && shot.kind == ShotKind.Seeker && by.opponent != null && by.opponent.IsAlive;
+            if (!_bends) return;
+            _straight = shot.straightFor;
+            _bend = shot.turnRate * by.Mods.turn / Mathf.Max(0.1f, by.projectileSpeed);
+            _bendTo = by.opponent.transform.position;
+        }
+
         Color ColorFor(bool ready, bool locked) => !ready ? notReadyColor : locked ? lockedColor : _ulti ? ultiColor : readyColor;
 
         public void Show(Vector3 origin, Vector3 direction, float length, bool ready, bool locked = false)
@@ -139,6 +178,96 @@ namespace DawnOfPlay.HitMaster
             _through = false;
             if (strip != null) strip.enabled = false;
             if (_beyond != null) _beyond.enabled = false;
+            HideFan(0);
+        }
+
+        void HideFan(int from)
+        {
+            for (int i = from; i < _fanStrips.Length; i++) if (_fanStrips[i] != null) _fanStrips[i].enabled = false;
+            HideRibbons(0);
+        }
+
+        void HideRibbons(int from)
+        {
+            for (int i = from; i < _ribbons.Length; i++) if (_ribbons[i] != null) _ribbons[i].Hide();
+        }
+
+        /// <summary>The way of every bee, worked out like the bee does it (Projectile.Steer).</summary>
+        void LayBends(Vector3 origin, Vector3 direction, float length, Color color)
+        {
+            if (_ribbons.Length < _fan) System.Array.Resize(ref _ribbons, _fan);
+            const float step = 0.4f;
+            float w = width * (_flashTimer > 0f ? 1f : _widthScale);
+            for (int i = 0; i < _fan; i++)
+            {
+                Vector3 at = origin, way = Quaternion.Euler(0f, _angles[i], 0f) * direction;
+                _way.Clear();
+                _way.Add(at);
+                float gone = 0f, end = length;
+                while (gone < end)
+                {
+                    at += way * step;
+                    gone += step;
+                    _way.Add(at);
+                    Vector3 to = _bendTo - at;
+                    to.y = 0f;
+                    if (Vector3.Angle(way, to) > 95f) { end = Mathf.Min(end, gone + 1.2f); continue; }  // past him: nobody needs to see more
+                    if (gone >= _straight) way = Vector3.RotateTowards(way, to.normalized, _bend * step * Mathf.Deg2Rad, 0f);
+                }
+                if (_ribbons[i] == null) _ribbons[i] = new AimRibbon(strip, strip.name + "_Bend" + i);
+                _ribbons[i].Show(_way, w, color, _scroll);
+            }
+            HideRibbons(_fan);
+        }
+
+        void OnDestroy()
+        {
+            foreach (var ribbon in _ribbons) if (ribbon != null) ribbon.Destroy();
+        }
+
+        /// <summary>The way of a ball that grows, as wide everywhere as the ball will be there (Projectile.Swell). 'gone' = what it has rolled before.</summary>
+        void LaySwell(int part, Vector3 origin, Vector3 direction, float length, float gone, Color color)
+        {
+            if (_ribbons.Length <= part) System.Array.Resize(ref _ribbons, part + 1);
+            if (_ribbons[part] == null) _ribbons[part] = new AimRibbon(strip, strip.name + "_Swell" + part);
+            _way.Clear();
+            _widths.Clear();
+            int steps = Mathf.Max(2, Mathf.CeilToInt(length / 0.6f));
+            for (int i = 0; i <= steps; i++)
+            {
+                float at = length * i / steps;
+                _way.Add(origin + direction * at);
+                _widths.Add(_swellSmall * Mathf.Lerp(1f, _swellTo, Mathf.Clamp01(_swellFrom + (gone + at - 0.6f) / _swellOver)));
+            }
+            _ribbons[part].Show(_way, _widths, 0f, color, _scroll);
+        }
+
+        /// <summary>The strips beside the middle one.</summary>
+        void LayFan(Vector3 origin, Vector3 direction, float length, Color color)
+        {
+            int need = _lobbed ? 0 : _fan - 1;
+            if (need > _fanStrips.Length)
+            {
+                var strips = new MeshRenderer[need];
+                for (int i = 0; i < need; i++)
+                {
+                    if (i < _fanStrips.Length) { strips[i] = _fanStrips[i]; continue; }
+                    strips[i] = Instantiate(strip, strip.transform.parent);
+                    strips[i].name = strip.name + "_Fan" + (i + 1);
+                    if (strips[i].TryGetComponent<AimIndicator>(out var twin)) Destroy(twin);
+                }
+                _fanStrips = strips;
+            }
+            var arena = Arena.Instance;
+            for (int i = 0; i < need; i++)
+            {
+                Vector3 way = Quaternion.Euler(0f, _angles[i + 1], 0f) * direction;
+                float far = length;
+                if (arena != null && arena.Warps)
+                    far = arena.IntoOwnGate(owner, origin, origin + way * length, out Vector3 gate) ? Vector3.Distance(origin, gate) : Mathf.Min(length, arena.ToFarGate(owner, origin, way));
+                Lay(_fanStrips[i], origin, way, far, color, 0f);
+            }
+            HideFan(need);
         }
 
         /// <summary>Show briefly (auto-aim shot, enemy telegraph), following a transform.</summary>
@@ -177,8 +306,20 @@ namespace DawnOfPlay.HitMaster
             direction.Normalize();
 
             origin.y = groundY;
+            float whole = length;
             var arena = Arena.Instance;
             _through = false;
+            if (_bends && !_lobbed && !(arena != null && arena.Warps && arena.IntoOwnGate(owner, origin, origin + direction * length, out _)))
+            {
+                HideFan(0);
+                strip.enabled = false;
+                if (_beyond != null) _beyond.enabled = false;
+                LayBends(origin, direction, length, color);
+                return;
+            }
+            Vector3 aim = direction, beyond = origin;
+            float after = 0f;
+            if (!_lobbed && _angles[0] != 0f) direction = Quaternion.Euler(0f, _angles[0], 0f) * direction;  // an even number: nobody flies down the middle
             if (arena != null && arena.Warps)
             {
                 _through = arena.IntoOwnGate(owner, origin, origin + direction * length, out Vector3 gate);
@@ -192,7 +333,9 @@ namespace DawnOfPlay.HitMaster
                         // the strip is this very object: its copy must not be a second indicator
                         if (_beyond.TryGetComponent<AimIndicator>(out var twin)) Destroy(twin);
                     }
-                    if (rest > 0.05f) Lay(_beyond, gate + arena.Skip(owner), direction, rest, color, first);
+                    beyond = gate + arena.Skip(owner);
+                    after = rest;
+                    if (rest > 0.05f && !(_swells && !_lobbed)) Lay(_beyond, beyond, direction, rest, color, first);
                     else _beyond.enabled = false;
                     length = first;
                     if (WarpCourt.Instance != null) WarpCourt.Instance.Aim(owner, gate, color);
@@ -200,6 +343,16 @@ namespace DawnOfPlay.HitMaster
                 else length = Mathf.Min(length, arena.ToFarGate(owner, origin, direction));
             }
             if (!_through && _beyond != null) _beyond.enabled = false;
+            if (_swells && !_lobbed)
+            {
+                HideFan(0);
+                strip.enabled = false;
+                LaySwell(0, origin, direction, length, 0f, color);
+                if (_through && after > 0.05f) LaySwell(1, beyond, direction, after, length, color);
+                else HideRibbons(1);
+                return;
+            }
+            LayFan(origin, aim, whole, color);
             Lay(strip, origin, direction, length, color, 0f);
         }
 

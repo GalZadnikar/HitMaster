@@ -1324,10 +1324,9 @@ namespace DawnOfPlay.HitMaster.EditorTools
         static DamagePopup BuildPopupPrefab()
         {
             var go = new GameObject("UI_DamagePopup", typeof(RectTransform));
-            var text = AddText(go, "-25", 76, Color.white);
             ((RectTransform)go.transform).sizeDelta = new Vector2(400f, 110f);
             var popup = go.AddComponent<DamagePopup>();
-            popup.label = text;
+            ProLobby.PopupLetters(popup);
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, PrefabDir + "/UI_DamagePopup.prefab");
             Object.DestroyImmediate(go);
             return prefab.GetComponent<DamagePopup>();

@@ -67,6 +67,7 @@ namespace DawnOfPlay.HitMaster
             yield return null;
             for (int i = 0; match != null && i < Champions.Count; i++)
             {
+                if (!Champions.Visible(i)) continue;
                 match.player.SetChampion(i);
                 _goal = 0.7f + 0.3f * (i + 1) / Champions.Count;
                 for (int frame = 0; frame < 3; frame++)

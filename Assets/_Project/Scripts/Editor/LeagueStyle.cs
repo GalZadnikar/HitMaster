@@ -10,8 +10,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
     {
         const string Art = "Assets/_Project/Art/Breakwater/";
         const string Folder = Art + "LeagueUI/";
-        static readonly string[] Icons = { "Cleaver", "Flame", "Return", "Split", "Bomb", "Ice", "Hole" };   // one per ShotKind
-        static readonly string[] Traits = { "CLEAN THROW", "FIRE POOL", "HITS TWICE", "SPLIT SHOT", "AREA BLAST", "ICE TRAIL", "BLACK HOLE" };
+        static readonly string[] Icons = { "Cleaver", "Flame", "Return", "Split", "Bomb", "Ice", "Hole", "Quills", "Mud", "Bee", "Beam" };   // one per ShotKind
+        static readonly string[] Traits = { "CLEAN THROW", "FIRE POOL", "HITS TWICE", "SPLIT SHOT", "AREA BLAST", "ICE TRAIL", "BLACK HOLE", "QUILLS", "BIG BALL", "BEES", "BEAM" };
         static Font bold, display, regular;
         static readonly Color Ink = C("0a1430"), Gold = C("ffcf33"), Mist = C("bfd8f5");
         static Color C(string value) { ColorUtility.TryParseHtmlString("#" + value, out var c); return c; }
@@ -279,7 +279,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var hud=canvas.Find("HUD");
             foreach(string n in new[]{"VsText","YouLabel","EnemyLabel","BannerText","MenuButton/Label"})
             {
-                var text=hud.Find(n).GetComponent<Text>();
+                // the ones of the score bars have the menu's lettering since 23 Dec (ProControls)
+                if(!hud.Find(n) || !hud.Find(n).TryGetComponent<Text>(out var text))continue;
                 Type(text,display,text.fontSize,text.color,n=="BannerText"?5:2);
             }
         }

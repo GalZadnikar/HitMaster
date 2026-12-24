@@ -162,7 +162,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 },
                 new ChampionDef
                 {
-                    displayName = "Prism", tagline = "Fire again to split the bolt", color = boltColor,
+                    displayName = "Prism", scarf = true, tagline = "Fire again to split the bolt", color = boltColor,
                     description = "Throw a bolt, then tap fire again: it bursts into shards flying left and right. Aim past your enemy and catch them from the side.",
                     lookParts = new[] { "MainBody04", "Bodypart08", "Eye10", "Nose10", "Hat19", "Tail05" },
                     kind = ShotKind.Splitter, projectile = projBolt, childProjectile = projShard,
@@ -174,7 +174,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 },
                 new ChampionDef
                 {
-                    displayName = "Bombo", tagline = "Bouncing bomb, area blast", color = new Color(1f, 0.85f, 0.25f),
+                    displayName = "Bombo", scarf = true, tagline = "Bouncing bomb, area blast", color = new Color(1f, 0.85f, 0.25f),
                     description = "Lobs a bomb over boxes and water. If the blast hits nothing, the bomb hops forward twice more, weaker each time. Slow to reload.",
                     lookParts = new[] { "MainBody05", "Bodypart04", "Eye12", "Nose11", "Hat21", "Tail07" },
                     kind = ShotKind.Lob, projectile = projBomb,
@@ -186,7 +186,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 },
                 new ChampionDef
                 {
-                    displayName = "Frost", tagline = "Quick snowballs, 3 in hand", color = frostColor,
+                    displayName = "Frost", scarf = true, tagline = "Quick snowballs, 3 in hand", color = frostColor,
                     description = "Snowballs that leave a line of ice on the enemy island. Whoever walks over it is slowed. Light hits, but three of them.",
                     lookParts = new[] { "MainBody01", "Bodypart05", "Eye01", "Mouth04", "Hair07", "Tail01" },
                     kind = ShotKind.Frost, projectile = projFrost,

@@ -173,7 +173,7 @@ namespace DawnOfPlay.HitMaster
                 Paint(BoostPanel + "L" + i, open ? new Color(0.86f, 0.36f, 1f) : new Color(0.1f, 0.15f, 0.36f), open ? new Color(0.6f, 0.18f, 0.9f) : new Color(0.07f, 0.1f, 0.26f));
             }
             // the tray belongs to the step above it: its arrow points there
-            bool ulti = _boost == Boosts.UltiStep;
+            bool ulti = _boost == Boosts.UltiStep && !def.noUlti;
             Color high = ulti ? new Color(0.36f, 0.15f, 0.58f) : new Color(0.13f, 0.216f, 0.5f), low = ulti ? new Color(0.12f, 0.05f, 0.28f) : new Color(0.078f, 0.133f, 0.353f);
             foreach (string arrow in new[] { BoostPanel + "Arrow", BoostTray + "Arrow" })
             {

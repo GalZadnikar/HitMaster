@@ -14,6 +14,8 @@ namespace DawnOfPlay.HitMaster
         public float life = 1.5f, size = 26f;
         [Tooltip("How far from the edge they may be, inwards and outwards.")]
         public float band = 16f;
+        [Tooltip("Not along the edge but anywhere inside, most of them near the middle (glints on a pile of coins).")]
+        public bool inside;
 
         void Update() => SetVerticesDirty();
 
@@ -35,6 +37,11 @@ namespace DawnOfPlay.HitMaster
                     : along < r.width + r.height ? new Vector2(r.xMax + off, r.yMax - (along - r.width))
                     : along < 2f * r.width + r.height ? new Vector2(r.xMax - (along - r.width - r.height), r.yMin + off)
                     : new Vector2(r.xMin + off, r.yMin + (along - 2f * r.width - r.height));
+                if (inside)
+                {
+                    float a = Random01(turn + 3) * Mathf.PI * 2f, far = Random01(turn + 11);
+                    p = r.center + new Vector2(Mathf.Cos(a) * r.width, Mathf.Sin(a) * r.height) * (far * 0.5f);
+                }
                 float s = size * big * (0.55f + 0.45f * Random01(turn + 23)), thin = s * 0.2f;
                 int first = mesh.currentVertCount;
                 mesh.AddVert(p, color, Vector2.zero);

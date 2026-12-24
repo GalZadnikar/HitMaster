@@ -144,9 +144,13 @@ namespace DawnOfPlay.HitMaster
             var picked = new List<int>();
             var rest = new List<int>();
             bool ulti = false;
-            foreach (int level in _d.heroLevel) ulti |= level >= UltiLevel;
             int heroes = 0;
-            foreach (bool own in _d.heroOwned) if (own) heroes++;
+            for (int i = 0; i < _d.heroOwned.Length; i++)
+            {
+                if (!Has(i)) continue;
+                heroes++;
+                ulti |= _d.heroLevel[i] >= UltiLevel;
+            }
             for (int i = 0; i < pool.Length; i++)
             {
                 if (i < always) picked.Add(i);

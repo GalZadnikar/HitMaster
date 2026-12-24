@@ -124,12 +124,15 @@ namespace DawnOfPlay.HitMaster
             Close();
         }
 
-        /// <summary>The common hero the player plays already, or the first one.</summary>
+        /// <summary>Heroes that are easy to begin with: common ones who throw one thing at a time, straight ahead.</summary>
+        public static bool ForBeginners(int hero) => Champions.Get(hero).rarity == Rarity.Common && Champions.Get(hero).kind < ShotKind.Quills;
+
+        /// <summary>The beginners' hero the player plays already, or the first one.</summary>
         public static int Common()
         {
             var mine = Champions.Get(Champions.Selected);
-            if (mine != null && mine.rarity == Rarity.Common) return Champions.Selected;
-            for (int i = 0; i < Champions.Count; i++) if (Champions.Get(i).rarity == Rarity.Common) return i;
+            if (mine != null && ForBeginners(Champions.Selected)) return Champions.Selected;
+            for (int i = 0; i < Champions.Count; i++) if (ForBeginners(i)) return i;
             return 0;
         }
 
@@ -201,7 +204,7 @@ namespace DawnOfPlay.HitMaster
             At = Step.Pick;
             var commons = new List<int>();
             for (int i = 0; i < Champions.Count; i++)
-                if (Champions.Get(i).rarity == Rarity.Common) commons.Add(i);
+                if (ForBeginners(i)) commons.Add(i);
             if (commons.Count == 0) commons.Add(0);
 
             var page = R("Pick/Safe/Page");
@@ -277,7 +280,7 @@ namespace DawnOfPlay.HitMaster
             // the other common hero is the opponent
             int other = _hero;
             for (int i = 0; i < Champions.Count; i++)
-                if (i != _hero && Champions.Get(i).rarity == Rarity.Common) { other = i; break; }
+                if (i != _hero && ForBeginners(i)) { other = i; break; }
             _match.TutorialHero = _hero;
             _match.StartMatch(MatchMode.Tutorial, other);
             _me = _match.player;

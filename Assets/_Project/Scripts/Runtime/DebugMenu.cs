@@ -7,7 +7,7 @@ using UnityEngine.UI;
 namespace DawnOfPlay.HitMaster
 {
     /// <summary>
-    /// The test panel: a small DEBUG button on the home screen and in a match opens a sheet with tabs (tutorial, money,
+    /// The test panel: a small DEBUG button on the home screen and in a match opens a sheet with tabs (tutorial, player, money,
     /// heroes, friends, progress, match, system). It is there in the editor, in development builds and in the test APK
     /// (HitMaster > Build Android Test APK); other builds only have it when HitMaster > Debug Button In All Builds is ticked.
     /// Its look is built by HitMaster > Build Debug Menu. What is on the tabs is written in DebugMenu.Tabs.cs: one line per button.
@@ -63,9 +63,26 @@ namespace DawnOfPlay.HitMaster
         static bool TestBuild => false;
 #endif
 
+        static int _here = -1;
+        /// <summary>This build has the panel. Everything that is only for testing asks here first.</summary>
+        public static bool Here
+        {
+            get
+            {
+                if (Application.isEditor || Debug.isDebugBuild || TestBuild) return true;
+                if (_here < 0)
+                {
+                    var panel = FindFirstObjectByType<DebugMenu>(FindObjectsInactive.Include);
+                    _here = panel != null && panel.inAllBuilds ? 1 : 0;
+                }
+                return _here == 1;
+            }
+        }
+
         void Awake()
         {
-            if (!Application.isEditor && !Debug.isDebugBuild && !inAllBuilds && !TestBuild) { Destroy(gameObject); return; }
+            if (inAllBuilds) _here = 1;
+            if (!Here) { Destroy(gameObject); return; }
             if (menu == null) menu = FindFirstObjectByType<MetaMenu>(FindObjectsInactive.Include); // the menu was built anew since
             _content = R(Content);
             _open = R("Safe/Open");
@@ -150,7 +167,7 @@ namespace DawnOfPlay.HitMaster
             // home: under the buttons on the left. In a match: across from the chat button
             _open.anchorMin = _open.anchorMax = new Vector2(fight ? 1f : 0f, 0.5f);
             _open.anchoredPosition = fight ? new Vector2(-66f, -150f) : new Vector2(70f, 76f);
-            Txt("Safe/Open/Label", _fps ? _frames + " FPS" : Cheating ? "CHEATS" : "DEBUG");
+            Txt("Safe/Open/Label", _fps ? _frames + " FPS\n<size=70%>worst " + _slowest.ToString("0") + " ms</size>" : Cheating ? "CHEATS" : "DEBUG");
         }
 
         static string Wallet() => PlayerProfile.Coins.ToString("N0") + " coins   ·   " + PlayerProfile.Gems.ToString("N0") + " gems   ·   "

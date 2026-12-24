@@ -27,6 +27,8 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("The clean stage behind the hero while the menu is open.")]
         public MenuStage stage;
         public PartyStage party;
+        [Tooltip("The living heroes on the shop's cards.")]
+        public ShopStage shopStage;
         public InviteSheet invite;
         [Tooltip("Camera height for one hero on the home screen, and how much it rises per metre when it moves back for a party.")]
         public float homeHeight = 1.95f, homeRise = 0.16f;
@@ -41,6 +43,8 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("Locked \"coming soon\" cards at the end of the roster.")]
         public int comingSoon = 2;
         public Sprite coinIcon, gemIcon, packIcon, cardIcon, skinIcon;
+        [Tooltip("In the place of a prize the player has already.")]
+        public Sprite coinPile, gemPile;
         [Tooltip("The pictures of Boosts.Icons, in that order.")]
         public Sprite[] boostIcons = new Sprite[0];
         [Tooltip("The upgrade buttons: green when the hero can be upgraded, grey when cards or coins are missing.")]
@@ -54,8 +58,9 @@ namespace DawnOfPlay.HitMaster
 
         const int Shop = 0, Heroes = 1, Home = 2, Quests = 3, Rank = 4, HeroPage = 5, Pass = 6;
         static readonly string[] Pages = { "Shop", "Heroes", "Home", "Quests", "Rank", "Hero", "Pass" };
-        static readonly string[] Titles = { "SHOP", "HEROES", "", "QUESTS", "RANK", "HERO", "PASS" };
-        static readonly string[] Traits = { "CLEAN THROW", "FIRE POOL", "HITS TWICE", "SPLIT SHOT", "AREA BLAST", "ICE TRAIL", "BLACK HOLE" };
+        static readonly string[] Titles = { "SHOP", "HEROES", "", "QUESTS", "RANK", "", "PASS" };
+        static readonly string[] Traits = { "CLEAN THROW", "FIRE POOL", "HITS TWICE", "SPLIT SHOT", "AREA BLAST", "ICE TRAIL", "BLACK HOLE",
+            "FAN OF QUILLS", "GROWING BALL", "HOMING BEES", "CHARGED BEAM" };
         const string TeamsKey = "hm.menuTeams";
         const string Roster = "Heroes/View/Content/";
         const string Tiers = "Pass/View/Content/", Miles = "Rank/View/Content/";
@@ -112,6 +117,9 @@ namespace DawnOfPlay.HitMaster
             BuildRoster();
             Click("Top/Profile", OpenPlayer);
             Click("Top/Back", GoBack);
+            Click("Top/All", () => ShowTab(Heroes));
+            Click("Hero/Prev", () => Browse(-1));
+            Click("Hero/Next", () => Browse(1));
             Click("Top/Coins", () => ShowTab(Shop));
             Click("Top/Gems", () => ShowTab(Shop));
             Click("Top/Settings", () => { if (lobby.settingsButton) lobby.settingsButton.onClick.Invoke(); });
@@ -150,10 +158,7 @@ namespace DawnOfPlay.HitMaster
             Click("Home/Rank", () => ShowTab(Rank));
             Click("Rank/Claim", ClaimRoadAll);
             BuildRoad();
-            Click("Pass/Claim", ClaimAll);
-            Click("Pass/Premium", BuyPremium);
-            Click("Pass/Heads/Premium", BuyPremium);
-            BuildPass();
+            WirePass();
             WireModes();
             Click("Popup/Dim", () => { _popupOk = null; ClosePopup(); }); // tapping outside only closes
             Click("Popup/Panel/Ok", ClosePopup);
@@ -164,7 +169,7 @@ namespace DawnOfPlay.HitMaster
         {
             var animator = Hero != null ? Hero.animator : null;
             if (animator != null) animator.CrossFadeInFixedTime("Victory", 0.1f, 0, 0f);
-            yield return new WaitForSecondsRealtime(1.5f);
+            yield return new WaitForSecondsRealtime(Hero != null && Hero.Kind >= ShotKind.Quills ? 2.1f : 1.5f); // the newer ones take a little longer to finish their pose
             if (animator != null) animator.CrossFadeInFixedTime("Locomotion", 0.2f, 0);
             _cheer = null;
         }
@@ -177,16 +182,19 @@ namespace DawnOfPlay.HitMaster
             return touch;
         }
 
+        /// <summary>All heroes as they stand in the roster.</summary>
+        readonly List<int> _order = new List<int>();
+
         /// <summary>One card per champion in the roster, common ones first, and a few "coming soon" ones after them.</summary>
         void BuildRoster()
         {
             var template = T(Roster + "Card");
             var soon = T(Roster + "Soon");
             if (!template) return;
-            var order = new List<int>();
-            for (int i = 0; i < Champions.Count; i++) order.Add(i);
-            order.Sort((a, b) => Champions.Get(a).rarity != Champions.Get(b).rarity ? Champions.Get(a).rarity.CompareTo(Champions.Get(b).rarity) : a.CompareTo(b));
-            foreach (int i in order)
+            _order.Clear();
+            for (int i = 0; i < Champions.Count; i++) _order.Add(i);
+            _order.Sort((a, b) => Champions.Get(a).rarity != Champions.Get(b).rarity ? Champions.Get(a).rarity.CompareTo(Champions.Get(b).rarity) : a.CompareTo(b));
+            foreach (int i in _order)
             {
                 int hero = i;
                 var def = Champions.Get(i);
@@ -228,6 +236,7 @@ namespace DawnOfPlay.HitMaster
             Show("Invite", false);
             Show("Player", false);
             Show("Flags", false);
+            Show("Offer", false);
             Show("Popup", false);
             Show("Toast", false);
             if (Hero != null) ShowHero(Selected); // a match may have left other boosts on it
@@ -278,6 +287,7 @@ namespace DawnOfPlay.HitMaster
             {
                 _partyCheck = 0.5f;
                 PartyChanged(); // also notices a room that closed
+                PaintSeasonClock();
             }
             var keys = Keyboard.current;
             if (keys != null && keys.escapeKey.wasPressedThisFrame) GoBack(); // also the phone's back button
@@ -435,17 +445,16 @@ namespace DawnOfPlay.HitMaster
             Show("Top/Profile", _tab == Home);
             Show("Top/Back", _tab != Home);
             Txt("Top/Back/Title", Titles[_tab]);
+            // a hero's page: one tap to the main menu, one to all heroes
+            Show("Top/All", _tab == HeroPage);
+            Show("Top/Back/Button/Icon", _tab != HeroPage);
+            Show("Top/Back/Button/Home", _tab == HeroPage);
             if (_tab == HeroPage) FitPage("Hero", 1580f);
             if (party != null) party.Show(_tab == HeroPage ? NoFriends : _friends);
             if (_tab == Quests) SortQuests();
             Refresh();
             // a list opens where you are, or at the first reward that waits
-            if (_tab == Pass)
-            {
-                int at = PlayerProfile.PassTier - 1;
-                for (int i = PlayerProfile.PassTiers; i >= 1; i--) if (PlayerProfile.PassReady(i, false) || PlayerProfile.PassReady(i, true)) at = i - 1;
-                ScrollTo("Pass/View", at, PlayerProfile.PassTiers);
-            }
+            if (_tab == Pass) ScrollPass();
             if (_tab == Rank)
             {
                 int at = PlayerProfile.RoadStep(PlayerRank.Trophies, out _, out _);
@@ -462,6 +471,7 @@ namespace DawnOfPlay.HitMaster
             bool Open(string path) { var t = T(path); return t && t.gameObject.activeSelf; }
             if (_leveling) { _leave = _choosing; TapLevelUp(); return; }
             if (Open("Popup")) { _popupOk = null; ClosePopup(); }
+            else if (Open("Offer")) CloseOffer();
             else if (Open("Invite")) invite.Close();
             else if (Open("Flags")) Show("Flags", false);
             else if (Open("Player")) Show("Player", false);
@@ -469,8 +479,7 @@ namespace DawnOfPlay.HitMaster
             else if (Open("Boost")) CloseBoost();
             else if (Open("Box")) CloseBox();
             else if (SkinsOpen) CloseSkins(true);
-            else if (_tab == HeroPage) ShowTab(Heroes);
-            else if (_tab != Home) ShowTab(Home);
+            else if (_tab != Home) ShowTab(Home); // from every page in one step
         }
 
         /// <summary>The home screen with nothing on top of it.</summary>
@@ -490,6 +499,19 @@ namespace DawnOfPlay.HitMaster
                 Hero.Punch(0.22f, 0.4f);
             }
             ShowTab(HeroPage);
+        }
+
+        /// <summary>The next hero of the roster, without going back to it.</summary>
+        void Browse(int step)
+        {
+            int at = _order.IndexOf(_viewed);
+            for (int i = 0; i < _order.Count; i++)
+            {
+                at = (at + step + _order.Count) % _order.Count;
+                if (!Champions.Visible(_order[at])) continue;
+                ViewHero(_order[at]);
+                return;
+            }
         }
 
         /// <summary>The hero on the stage, as big or small as its boosts make it.</summary>
@@ -586,6 +608,7 @@ namespace DawnOfPlay.HitMaster
         void AskUnlock(int hero)
         {
             var def = Champions.Get(hero);
+            if (Season.IsPrize(hero)) { LookAtPrize(); return; } // he can only be won
             int cost = PlayerProfile.UnlockCost(hero);
             if (PlayerProfile.Coins < cost)
             {
@@ -619,31 +642,6 @@ namespace DawnOfPlay.HitMaster
             if (_tab == HeroPage && _cheer == null) _cheer = StartCoroutine(Cheer());
             Refresh();
             after?.Invoke();
-        }
-
-        // ---- the season pass: one row per tier, free on the left, premium on the right
-
-        /// <summary>One row per tier from the template, however many tiers a season has.</summary>
-        void BuildPass()
-        {
-            var template = T(Tiers + "Row");
-            if (!template) return;
-            for (int i = 1; i <= PlayerProfile.PassTiers; i++)
-            {
-                int tier = i;
-                var row = Instantiate(template, template.parent);
-                row.name = "Tier" + i;
-                row.gameObject.SetActive(true);
-                Txt(Tiers + "Tier" + i + "/Badge/Number", i.ToString());
-                foreach (bool premium in new[] { false, true })
-                {
-                    bool paid = premium;
-                    string cell = Tiers + "Tier" + i + (paid ? "/Paid" : "/Free");
-                    PlayerProfile.PassReward(tier, paid, out var kind, out _);
-                    Pic(cell + "/Icon", Icon(kind));
-                    Click(cell, () => ClaimTier(tier, paid));
-                }
-            }
         }
 
         /// <summary>Opens a list with this row near the top.</summary>
@@ -776,78 +774,6 @@ namespace DawnOfPlay.HitMaster
             Pic("Rank/Claim", ready > 0 ? upgradeReady : upgradeMissing);
         }
 
-        void ClaimTier(int tier, bool premium)
-        {
-            if (PlayerProfile.PassReady(tier, premium))
-            {
-                PlayerProfile.PassReward(tier, premium, out var kind, out int amount);
-                Claim(Tiers + "Tier" + tier + (premium ? "/Paid" : "/Free"), kind, amount, () => PlayerProfile.ClaimPass(tier, premium, out _, out _));
-            }
-            else if (PlayerProfile.PassTaken(tier, premium)) Toast("Already claimed");
-            else if (premium && !PlayerProfile.PremiumPass) BuyPremium();
-            else Toast("Play duels to reach tier " + tier);
-        }
-
-        void ClaimAll()
-        {
-            var got = new List<Claimed>();
-            for (int i = 1; i <= PlayerProfile.PassTiers; i++)
-                foreach (bool paid in new[] { false, true })
-                {
-                    if (!PlayerProfile.PassReady(i, paid)) continue;
-                    int tier = i;
-                    bool premium = paid;
-                    PlayerProfile.PassReward(tier, premium, out var kind, out int amount);
-                    got.Add(new Claimed { cell = Tiers + "Tier" + tier + (premium ? "/Paid" : "/Free"), kind = kind, amount = amount, take = () => PlayerProfile.ClaimPass(tier, premium, out _, out _) });
-                }
-            ClaimMany(got, "Pass/View", "Play duels to reach the next tier");
-        }
-
-        /// <summary>The store goes here: on a confirmed purchase call PlayerProfile.UnlockPremium().</summary>
-        void BuyPremium()
-        {
-            if (PlayerProfile.PremiumPass) { Toast("You have the premium pass"); return; }
-            Popup("PREMIUM PASS", "Unlocks the whole right column,\nalso for tiers you already reached.\n\n<color=#FFD63A>COMING SOON</color>", "OK");
-        }
-
-        void PaintPass()
-        {
-            int tier = PlayerProfile.PassTier, ready = PlayerProfile.PassToClaim;
-            bool all = tier >= PlayerProfile.PassTiers, premium = PlayerProfile.PremiumPass;
-            Txt("Pass/Banner/Tier/Number", tier.ToString());
-            Bar("Pass/Banner/Bar/Fill", PlayerProfile.PassProgress01);
-            Txt("Pass/Banner/Bar/Count", all ? "COMPLETE" : PlayerProfile.PassXp % PlayerProfile.PassXpPerTier + " / " + PlayerProfile.PassXpPerTier + " XP");
-            Show("Pass/Heads/Premium/Lock", !premium);
-            for (int i = 1; i <= PlayerProfile.PassTiers; i++)
-            {
-                string row = Tiers + "Tier" + i;
-                Show(row + "/Badge/On", i <= tier);
-                PaintCell(row + "/Free", i, false, true);
-                PaintCell(row + "/Paid", i, true, premium);
-            }
-            var fill = T(Tiers + "Track/Fill") as RectTransform;
-            if (fill) fill.anchorMin = new Vector2(0f, 1f - Mathf.Clamp01((tier - 1f + (all ? 0f : PlayerProfile.PassProgress01)) / Mathf.Max(1f, PlayerProfile.PassTiers - 1f)));
-            Txt("Pass/Claim/Label", ready > 0 ? "CLAIM ALL  (" + ready + ")" : "CLAIM ALL");
-            Pic("Pass/Claim", ready > 0 ? upgradeReady : upgradeMissing);
-            Show("Pass/Premium", !premium);
-            var claim = T("Pass/Claim") as RectTransform;
-            if (claim) claim.anchoredPosition = new Vector2(premium ? 0f : -262f, claim.anchoredPosition.y);
-        }
-
-        void PaintCell(string cell, int tier, bool premium, bool open)
-        {
-            bool taken = PlayerProfile.PassTaken(tier, premium), ready = PlayerProfile.PassReady(tier, premium);
-            PlayerProfile.PassReward(tier, premium, out var kind, out int amount); // cards depend on the hero you play
-            Txt(cell + "/Amount", kind == PassRewardKind.Skin ? "SKIN" : kind == PassRewardKind.Pack ? "x" + amount : amount.ToString("N0"));
-            Pic(cell, ready ? goldCell : premium ? paidCell : navyCell);
-            Show(cell + "/Ready", ready);
-            Show(cell + "/Claim", ready);
-            Show(cell + "/Done", taken && !_stampLater.Contains(cell));
-            Show(cell + "/Lock", !open);
-            var group = T(cell);
-            if (group) group.GetComponent<CanvasGroup>().alpha = taken ? 0.55f : ready || (open && tier == PlayerProfile.PassTier + 1) ? 1f : 0.82f;
-        }
-
         void Popup(string title, string body, string ok, Action onOk = null)
         {
             _popupOk = onOk;
@@ -876,6 +802,8 @@ namespace DawnOfPlay.HitMaster
 
         Sprite Icon(PassRewardKind kind) =>
             kind == PassRewardKind.Coins ? coinIcon : kind == PassRewardKind.Gems ? gemIcon : kind == PassRewardKind.Pack ? packIcon : kind == PassRewardKind.Skin ? skinIcon : cardIcon;
+        /// <summary>The same, and for one certain hero or skin his picture.</summary>
+        Sprite Icon(PassRewardKind kind, int amount) => IsStar(kind) ? Skins.Dress(amount).portrait : Icon(kind);
 
         void Refresh()
         {
@@ -912,6 +840,11 @@ namespace DawnOfPlay.HitMaster
                 PlayerProfile.LateRewards = 0;
                 Toast("Your unclaimed quest rewards were added");
             }
+            if (PlayerProfile.LateSeason > 0)
+            {
+                PlayerProfile.LateSeason = 0;
+                Toast("A new season! Your unclaimed rewards were added");
+            }
             PaintRank(trophies);
             PaintPass();
         }
@@ -944,10 +877,14 @@ namespace DawnOfPlay.HitMaster
             Txt("Home/Pack/Label", packs > 0 ? "OPEN!" : duels == 1 ? "NEXT DUEL" : "IN " + duels + " DUELS");
             Tint("Home/Pack/Icon", packs > 0 ? Color.white : new Color(0.64f, 0.65f, 0.8f)); // not yours yet: in the shade, like a locked hero
             Alert("Home/Pack/Alert", packs > 0 ? packs.ToString() : null);
+            Pic("Home/Pack", packs > 0 ? goldCell : navyCell);
+            Show("Home/Pack/Stars", packs > 0);
+            Alive("Home/Pack", packs > 0);
             Show("Home/Shop/Free", PlayerProfile.GiftReady);
-            Alert("Home/Heroes/Alert", PlayerProfile.AnyUpgrade() || PlayerProfile.AnyUnlock() || PlayerProfile.AnyPick() ? "!" : null);
-            // a power-up that waits for one tap is worth more than a red dot
-            bool powerUp = PlayerProfile.AnyBoostWaits();
+            // a power-up that waits for one tap is worth more than a red dot. The number says for how many heroes; without one there is no number
+            int powerUps = PlayerProfile.BoostsWaiting;
+            bool powerUp = powerUps > 0;
+            Alert("Home/Heroes/Alert", powerUp ? powerUps.ToString() : null);
             Pic("Home/Heroes", powerUp ? paidCell : navyCell);
             Txt("Home/Heroes/Label", powerUp ? "POWER-UP!" : "HEROES");
             Alive("Home/Heroes", powerUp);
@@ -959,14 +896,20 @@ namespace DawnOfPlay.HitMaster
                 string slot = "Home/Daily/D" + i;
                 PlayerProfile.DailyWinReward(i, out var kind, out int amount);
                 Pic(slot + "/Icon", Icon(kind));
+                if (T(slot + "/Icon") is RectTransform picture)
+                {
+                    // a pack has no number under it, so it takes the whole box (and its picture has an empty edge)
+                    bool pack = kind == PassRewardKind.Pack;
+                    picture.sizeDelta = Vector2.one * (pack ? 104f : 64f);
+                    picture.anchoredPosition = new Vector2(0f, pack ? 0f : 8f);
+                }
                 Txt(slot + "/Amount", kind == PassRewardKind.Pack ? "" : amount.ToString());
                 Show(slot + "/Done", i < wins);
                 Show(slot + "/Next", i == wins);
                 Show(slot + "/Icon", i >= wins);
                 Show(slot + "/Amount", i >= wins && kind != PassRewardKind.Pack);
                 var box = T(slot);
-                if (box) box.localScale = Vector3.one * (i == wins ? 1.22f : 1f); // the one you play for stands out
-                if (box) ((RectTransform)box).anchoredPosition = new Vector2(((RectTransform)box).anchoredPosition.x, i == wins ? 10f : 0f); // upwards only: the bottom edge stays one line
+                if (box) box.localScale = Vector3.one * (i == wins ? 1.1f : 1f); // the one you play for stands out, but stays inside the bar, clear of its title
                 if (box && i == wins) box.SetAsLastSibling();
             }
 
@@ -987,12 +930,15 @@ namespace DawnOfPlay.HitMaster
             {
                 string card = Roster + "Card" + i;
                 if (!T(card)) continue;
+                Show(card, Champions.Visible(i));
                 int l = PlayerProfile.Level(i), c = PlayerProfile.Cards(i), need = PlayerProfile.CardCost(i, l);
                 bool max = l >= PlayerProfile.MaxLevel, own = PlayerProfile.Owned(i);
                 Show(card + "/Cards", own);
                 Show(card + "/Power", own);
                 Show(card + "/Lock", !own);
-                Show(card + "/Price", !own);
+                bool prize = !own && Season.IsPrize(i); // no price: he waits at the end of the season pass
+                Show(card + "/Price", !own && !prize);
+                Show(card + "/Season", prize);
                 if (!own)
                 {
                     Txt(card + "/Price/Amount", PlayerProfile.UnlockCost(i).ToString("N0"));
@@ -1042,19 +988,23 @@ namespace DawnOfPlay.HitMaster
             }
             float hp = Mathf.Round(baseHp * now), hpNext = Mathf.Round(baseHp * next);
             Stat(0, hp.ToString("0"), top ? null : (hpNext - hp).ToString("0"));
-            Stat(1, (baseHit * now).ToString("0.#"), top ? null : (baseHit * (next - now)).ToString("0.#"));
+            int many = def.kind == ShotKind.Quills ? def.pellets + mods.extraQuills : 1; // 5 x 5.7: that one quill is weak is no surprise then
+            Stat(1, (many > 1 ? many + "<size=70%> x </size>" : "") + (baseHit * now).ToString("0.#"), top ? null : (baseHit * (next - now)).ToString("0.#"));
             Stat(2, def.maxAmmo + mods.ammo + "<size=70%> x </size>" + (def.reloadTime * mods.reload).ToString("0.0#") + "s", null);
 
             bool enough = PlayerProfile.EnoughCards(hero), rich = PlayerProfile.Coins >= PlayerProfile.CoinCost(level);
             bool can = PlayerProfile.CanUpgrade(hero);
+            bool prize = !own && Season.IsPrize(hero); // only from the season pass: the button leads there
             if (!own)
             {
                 // still locked: the same button unlocks it, for coins only
                 rich = can = PlayerProfile.CanUnlock(hero);
             }
-            Txt("Hero/Upgrade/Label", !own ? "UNLOCK" : top ? "MAX LEVEL" : "UPGRADE");
+            Txt("Hero/Upgrade/Label", prize ? "SEASON PASS" : !own ? "UNLOCK" : top ? "MAX LEVEL" : "UPGRADE");
             Show("Hero/Upgrade/Cards", own && !top);
-            Show("Hero/Upgrade/Coins", !own || !top);
+            Show("Hero/Upgrade/Coins", !prize && (!own || !top));
+            Show("Hero/Upgrade/Prize", prize);
+            if (prize) Txt("Hero/Upgrade/Prize", "WIN " + def.displayName.ToUpperInvariant() + " AT TIER " + PlayerProfile.PassTiers + ", FOR FREE");
             var price = T("Hero/Upgrade/Coins") as RectTransform;
             if (price) price.anchoredPosition = new Vector2(own ? 118f : 0f, price.anchoredPosition.y);
             Txt("Hero/Upgrade/Cards/Count", (enough ? "" : "<color=#FFB3A6>") + cards + "/" + cost);
@@ -1062,8 +1012,8 @@ namespace DawnOfPlay.HitMaster
             // an upgrade that brings a power-up looks different from every other one, and says so before it can be paid
             int pick = PlayerProfile.StepToPick(hero);
             bool boost = PlayerProfile.BoostWaits(hero), soon = PlayerProfile.NextIsBoost(hero);
-            Pic("Hero/Upgrade", boost && purpleButton != null ? purpleButton : can ? upgradeReady : upgradeMissing);
-            Show("Hero/Upgrade/Shine", can || boost);
+            Pic("Hero/Upgrade", (boost || prize) && purpleButton != null ? purpleButton : can ? upgradeReady : upgradeMissing);
+            Show("Hero/Upgrade/Shine", can || boost || prize);
             Show("Hero/Upgrade/New", boost || soon);
             Txt("Hero/Upgrade/New/Label", pick >= 0 ? "PICK YOUR POWER-UP!" : boost ? "BRINGS A POWER-UP!" : "NEXT ONE: POWER-UP");
             Paint("Hero/Upgrade/New", boost ? new Color(1f, 0.86f, 0.28f) : new Color(0.18f, 0.2f, 0.46f), boost ? new Color(1f, 0.6f, 0.1f) : new Color(0.1f, 0.12f, 0.32f));

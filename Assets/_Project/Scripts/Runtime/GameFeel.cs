@@ -84,7 +84,6 @@ namespace DawnOfPlay.HitMaster
 
         [Header("Popups")]
         public Fighter localFighter;
-        public Font calloutFont;
         int _streak, _lastVolley;
         float _nextNearMiss;
         DamagePopup _callout;
@@ -138,16 +137,17 @@ namespace DawnOfPlay.HitMaster
         {
             bool lethal = !victim.IsAlive;
             Color color = ColorOf(attacker.team);
-            if (IsLocal(victim)) Haptics.Play(lethal ? HapticKind.Fail : HapticKind.Heavy);
-            else if (IsLocal(attacker)) Haptics.Play(lethal ? HapticKind.Success : HapticKind.Medium);
+            float hard = lethal ? 1f : victim.HitWeight;    // small hits shake less, and a fan of quills only once
+            if (IsLocal(victim)) { if (hard > 0f) Haptics.Play(lethal ? HapticKind.Fail : hard > 0.7f ? HapticKind.Heavy : HapticKind.Light); }
+            else if (IsLocal(attacker) && hard > 0f) Haptics.Play(lethal ? HapticKind.Success : hard > 0.7f ? HapticKind.Medium : HapticKind.Light);
 
             Spawn(lethal ? koVfx : hitVfx, point, Quaternion.LookRotation(direction), color);
-            HitStop(lethal ? koHitStop : hitStop);
+            if (hard > 0f) HitStop(lethal ? koHitStop : hitStop * hard);
             if (lethal) SlowMo(koSlowMoScale, koSlowMoDuration);
-            if (cameraShake != null)
+            if (cameraShake != null && hard > 0f)
             {
-                cameraShake.AddTrauma(lethal ? koShake : hitShake);
-                cameraShake.Kick(direction, lethal ? koKick : hitKick);
+                cameraShake.AddTrauma(lethal ? koShake : hitShake * hard);
+                cameraShake.Kick(direction, lethal ? koKick : hitKick * hard);
             }
 
             if (victim == localFighter) _streak = 0;
@@ -166,6 +166,16 @@ namespace DawnOfPlay.HitMaster
             bool dealtByPlayer = attacker.team == Team.Player;
             Popup("-" + Mathf.RoundToInt(damage), victim.transform.position + Vector3.up * 2.1f,
                 dealtByPlayer ? damageDealtColor : damageTakenColor, lethal ? 1.5f : 1.15f);
+        }
+
+        /// <summary>Somebody who was sent out is hit: she is no hero, so it is a small moment, unless that beats her.</summary>
+        public void PlayGuardHit(Projectile guard, Fighter by, Vector3 point, float damage, bool beaten)
+        {
+            Spawn(hitVfx, point, Quaternion.identity, ColorOf(by.team));
+            if (IsLocal(by)) Haptics.Play(beaten ? HapticKind.Medium : HapticKind.Light);
+            if (cameraShake != null) cameraShake.AddTrauma(beaten ? boxBreakShake : boxHitShake);
+            HitStop(boxHitStop);
+            Popup("-" + Mathf.RoundToInt(damage), guard.transform.position + Vector3.up * 1.1f, by.team == Team.Player ? damageDealtColor : damageTakenColor, 0.95f);
         }
 
         public void PlayThrow(Fighter thrower, Vector3 origin, Vector3 direction)
@@ -216,11 +226,6 @@ namespace DawnOfPlay.HitMaster
             _callout.lifetime = .72f;
             _callout.riseDistance = 84;
             _callout.sideJitter = 0;
-            if (calloutFont)
-            {
-                _callout.label.font = calloutFont;
-                _callout.label.fontStyle = FontStyle.Normal;
-            }
             _callout.Show(word, target.transform.position + Vector3.up * 2.1f, color, scale, cam, true);
         }
 
@@ -387,6 +392,14 @@ namespace DawnOfPlay.HitMaster
                     if (ps.name == "Smoke" || ps.name == "Fire") ps.gameObject.SetActive(false);
             }
             if (cameraShake != null) cameraShake.AddTrauma(explosionShake * (hopping ? .45f : 1f));
+        }
+
+        /// <summary>A lobbed shot with an effect of its own came down.</summary>
+        public void PlayLanding(GameObject vfx, Vector3 position)
+        {
+            position.y = 0.12f;
+            Spawn(vfx, position, Quaternion.identity, Color.white);
+            if (cameraShake != null) cameraShake.AddTrauma(explosionShake * 0.55f);
         }
 
         /// <summary>Clears freeze frames and slow motion (leaving a match).</summary>

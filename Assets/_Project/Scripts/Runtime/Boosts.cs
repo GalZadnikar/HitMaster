@@ -44,12 +44,20 @@ namespace DawnOfPlay.HitMaster
         public bool bouncy;
         /// <summary>Black hole.</summary>
         public float holePull, holeSize;
+        /// <summary>Quills: more of them, and how far the fan opens. Bees: how sharply they turn. Ball: how soon it is at its full size, and seconds its hit slows.</summary>
+        public int extraQuills;
+        /// <summary>That many more quills in the first throw from a full hand.</summary>
+        public int fullHand;
+        public float spread, turn, grow, hitSlow;
+        /// <summary>Beam: seconds to a full charge, walking speed while charging, and a second beam with this share of the damage (0 = none).</summary>
+        public float charge, chargeWalk, echo;
 
         public static BoostMods None => new BoostMods
         {
             reload = 1f, health = 1f, speed = 1f, size = 1f, damage = 1f, shotSize = 1f, shotSpeed = 1f, boxDamage = 1f, stunDamage = 1f, boostTime = 1f,
             patchSize = 1f, patchTime = 1f, burn = 1f, iceSpeed = 1f, returnDamage = 1f, catchAmmo = 1f,
             shardDelay = 1f, shardSize = 1f, shardDamage = 1f, flight = 1f, blast = 1f, holePull = 1f, holeSize = 1f,
+            spread = 1f, turn = 1f, grow = 1f, charge = 1f, chargeWalk = 0.62f,
         };
     }
 
@@ -108,12 +116,12 @@ namespace DawnOfPlay.HitMaster
         public int Option(int step)
         {
             if (!everything && level < Boosts.Levels[step]) return 0;
-            if (step == Boosts.UltiStep) return 1;
             int pick = picks >> (step * 2) & 3;
             return pick == 0 && everything ? 1 : pick;
         }
 
-        public bool HasUlti => Option(Boosts.UltiStep) > 0;
+        /// <summary>The ulti is there with its level. (Heroes with two of them have the first one until the player picks.)</summary>
+        public bool HasUlti => everything || level >= Boosts.Levels[Boosts.UltiStep];
 
         // Level and picks travel between phones in one number: 4 bits each for the level and the boosts, 8 for the boxes.
         public ushort Packed => Pack(level, Seconds, boxes);
@@ -125,7 +133,8 @@ namespace DawnOfPlay.HitMaster
 
     /// <summary>
     /// The boosts on every hero's way up: four steps, each opened by a hero level. On most of them the player picks one of two,
-    /// made for the way that hero plays (a step can also have only one); the third is always the ulti and the last one is the strongest.
+    /// made for the way that hero plays (a step can also have only one); the third is always the ulti (Buzzy has two to pick from) and
+    /// the last one is the strongest.
     /// The two options of a step are worth about the same (measured with thousands of simulated duels, see the project doc).
     /// Used in matches that count and in matches with friends. All numbers are playtest values.
     /// </summary>
@@ -153,7 +162,9 @@ namespace DawnOfPlay.HitMaster
         public static readonly string[] Icons = { Bag, Watch, Meat, Boots, Star, Dice, Hammer, Oil, Shield, Glass, Energy, Bolt, Target, Sword, Shard, Shards,
             Bomb, Dynamite, Magnet, Heart, Ice, Cold, Hole, Booster,
             "PU_Cleaver2", "PU_BoxBreaker", "PU_LuckyBox", "PU_Rang2", "PU_StunHunter", "PU_RangReturn", "PU_Bomb3", "PU_BombFast", "PU_Pierce",
-            "PU_UltiCleaver", "PU_UltiFire", "PU_UltiTrap", "PU_UltiSplit", "PU_UltiBomb", "PU_UltiSnow", "PU_UltiHole", "PU_RangFast", "PU_SplitFast", "PU_SnowFast" };
+            "PU_UltiCleaver", "PU_UltiFire", "PU_UltiTrap", "PU_UltiSplit", "PU_UltiBomb", "PU_UltiSnow", "PU_UltiHole", "PU_RangFast", "PU_SplitFast", "PU_SnowFast",
+            "PU_Quills7", "PU_QuillFan", "PU_UltiQuill", "PU_BallGrow", "PU_BallSlow", "PU_UltiBall", "PU_BeeTurn", "PU_BeeThird", "PU_UltiBees",
+            "PU_BeamCharge", "PU_BeamWide", "PU_BeamEcho", "PU_UltiBeam", "PU_UltiSister" };
 
         // drawn for the heroes' own weapons (Tools/draw_powerup_icons.py, in Art/Breakwater/PowerUps)
         const string Cleavers = "PU_Cleaver2", Breaker = "PU_BoxBreaker", Lucky = "PU_LuckyBox", Rangs = "PU_Rang2", Dizzy = "PU_StunHunter", RangBack = "PU_RangReturn",
@@ -163,7 +174,8 @@ namespace DawnOfPlay.HitMaster
         static BoostOption[] Pick(BoostOption a, BoostOption b) => new[] { a, b };
         /// <summary>A step without a choice.</summary>
         static BoostOption[] Only(BoostOption one) => new[] { one };
-        static BoostOption[] Ulti(string name, string icon, string text) => new[] { new BoostOption(name, icon, "Land hits to charge it, then " + text, null) };
+        static BoostOption[] Ulti(string name, string icon, string text) => new[] { Strong(name, icon, text) };
+        static BoostOption Strong(string name, string icon, string text) => new BoostOption(name, icon, "Land hits to charge it, then " + text, null);
 
         // One list per kind of shot, in the order of ShotKind.
         static readonly BoostOption[][][] All =
@@ -236,6 +248,47 @@ namespace DawnOfPlay.HitMaster
                 Ulti("FEAST", UltiHole, "open a hole that swallows shots and spits them back."),
                 Pick(new BoostOption("WIDE HOLE", Hole, "Black holes are 25% wider.", (ref BoostMods m) => m.holeSize = 1.25f),
                      new BoostOption("LEFTOVERS", Heart, "Every hit heals 10 health.", (ref BoostMods m) => m.healOnHit = 10f)),
+            },
+            new[] // Quill: two quills at a time, and a handful for whoever waits
+            {
+                Pick(new BoostOption("QUICK QUILLS", Watch, "Reload 5% faster.", (ref BoostMods m) => m.reload = 0.95f),
+                     new BoostOption("THICK QUILLS", "PU_QuillFan", "Quills are 35% thicker.", (ref BoostMods m) => m.shotSize = 1.35f)),
+                Pick(new BoostOption("FAT HEDGE", Meat, "15% more health, but 10% bigger.", (ref BoostMods m) => { m.health = 1.15f; m.size = 1.1f; }),
+                     new BoostOption("SNEAKERS", Boots, "Run 8% faster.", (ref BoostMods m) => m.speed = 1.08f)),
+                Only(new BoostOption("HANDFUL", "PU_UltiQuill", "The first throw from a full hand has five quills instead of two.", (ref BoostMods m) => m.fullHand = 3)),
+                Pick(new BoostOption("THIRD QUILL", "PU_Quills7", "One more quill in every throw. Each one hits 35% weaker.", (ref BoostMods m) => { m.extraQuills = 1; m.damage = 0.65f; }),
+                     new BoostOption("SHARPENED", Sword, "Quills hit 15% harder.", (ref BoostMods m) => m.damage = 1.15f)),
+            },
+            new[] // Rollo: the longer it rolls, the worse it gets
+            {
+                Pick(new BoostOption("DOWNHILL", Booster, "Balls roll 15% faster and hit 6% harder.", (ref BoostMods m) => { m.shotSpeed = 1.15f; m.damage = 1.06f; }),
+                     new BoostOption("BUSY LEGS", Watch, "Reload 20% faster.", (ref BoostMods m) => m.reload = 0.8f)),
+                Pick(new BoostOption("DOUBLE LUNCH", Meat, "10% more health.", (ref BoostMods m) => m.health = 1.1f),
+                     new BoostOption("BIG STEPS", Boots, "Run 10% faster.", (ref BoostMods m) => m.speed = 1.1f)),
+                Only(new BoostOption("MUD BOMB", "PU_UltiBall", "Throw some mud right where you want it. Ready again every 5 seconds.", null)),
+                Pick(new BoostOption("STICKY MUD", "PU_BallGrow", "Balls grow twice as fast and are 15% bigger.", (ref BoostMods m) => { m.grow = 0.5f; m.shotSize = 1.15f; }),
+                     new BoostOption("STUCK IN MUD", "PU_BallSlow", "Whoever is hit is slowed for 1.5 s.", (ref BoostMods m) => m.hitSlow = 1.5f)),
+            },
+            new[] // Buzzy: the bees do the aiming
+            {
+                Pick(new BoostOption("BUSY BEES", Watch, "Reload 10% faster.", (ref BoostMods m) => m.reload = 0.9f),
+                     new BoostOption("SHARP TURNS", "PU_BeeTurn", "Bees turn 8% sharper.", (ref BoostMods m) => m.turn = 1.08f)),
+                Pick(new BoostOption("HONEY", Heart, "Every hit heals 2 health.", (ref BoostMods m) => m.healOnHit = 2f),
+                     new BoostOption("FAST WINGS", Boots, "Fly 10% faster.", (ref BoostMods m) => m.speed = 1.1f)),
+                Pick(Strong("SWARM", "PU_UltiBees", "send five bees, one after the other, from left to right."),
+                     Strong("BIG SISTER", "PU_UltiSister", "call her big sister. She hunts the enemy until she is beaten.")),
+                Pick(new BoostOption("LITTLE SISTER", "PU_BeeThird", "A free bee follows every 6th throw.", (ref BoostMods m) => m.freeThrowEvery = 6),
+                     new BoostOption("BIG STING", Sword, "Bees sting 12% harder.", (ref BoostMods m) => m.damage = 1.12f)),
+            },
+            new[] // Volt: one shot, so it has to count
+            {
+                Pick(new BoostOption("FAST CHARGE", "PU_BeamCharge", "Charge 25% faster.", (ref BoostMods m) => m.charge = 0.75f),
+                     new BoostOption("BIG BATTERY", Watch, "Reload 30% faster.", (ref BoostMods m) => m.reload = 0.7f)),
+                Pick(new BoostOption("THICK COAT", Shield, "7% more health.", (ref BoostMods m) => m.health = 1.07f),
+                     new BoostOption("LIGHT STEPS", Boots, "Run 5% faster, also while you charge.", (ref BoostMods m) => { m.chargeWalk = 1f; m.speed = 1.05f; })),
+                Ulti("THUNDERSTORM", "PU_UltiBeam", "three bolts strike where they stand. Every hit makes the next one stronger."),
+                Pick(new BoostOption("WIDE BEAM", "PU_BeamWide", "The beam is 45% wider.", (ref BoostMods m) => m.shotSize = 1.45f),
+                     new BoostOption("AFTERSHOCK", "PU_BeamEcho", "A second beam follows in the same place, with 18% of the damage.", (ref BoostMods m) => m.echo = 0.18f)),
             },
         };
 

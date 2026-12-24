@@ -12,7 +12,11 @@ A fast copy of the duel rules (throws, ammo, boxes, bots, boosts), used for bala
 - `duelsim opt 3000 2 1 0.5`: one step of one hero (Boomer's second step), both options against having neither
 - `duelsim ult 3000 4 0.5`: what a hero's ulti is worth
 - `duelsim one 3000 3 0.6`: the win rate of one hero
+- `duelsim new 700 7 11`: heroes 7 to 10 against the first seven, at three bot skills
+- `./try.sh 7 1050 "-DQD=13" "-DQD=12 -DQR=1.6f"`: the same for one hero with other numbers, one line for each set (the names are the `#define`s at the top of `cfg.h`)
 
-It knows the thrown trap, the mega bomb, giant / tiny / double damage, pierce and lucky boxes. Heroes are counted 0 Chopper, 1 Blaze, 2 Boomer, 3 Prism, 4 Bombo, 5 Frost, 6 Gulp; the last number is the skill of the bots (0 to 1).
+It knows Quill's handful, Rollo's mud bomb on a clock, Buzzy's five bees in a row and her big sister, Volt's three bolts, the thrown trap, the mega bomb, giant / tiny / double damage, pierce and lucky boxes. Heroes are counted 0 Chopper, 1 Blaze, 2 Boomer, 3 Prism, 4 Bombo, 5 Frost, 6 Gulp, 7 Quill, 8 Rollo, 9 Buzzy, 10 Volt; the last number is the skill of the bots (0 to 1).
+
+Buzzy's second ulti (the big sister, a guard with health that hunts the opponent): `Bk=5 Bg=0 Bu=1.3 ./duelsim new 700 9 10`; the last line says how often she stings and how often she is beaten.
 
 The numbers are in `cfg.h`. They are typed in by hand: when the roster, `Boosts.cs`, `BoxBonuses.cs` or `EnemyAI.cs` change, change them here too.

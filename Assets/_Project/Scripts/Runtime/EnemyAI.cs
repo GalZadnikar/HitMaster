@@ -141,6 +141,7 @@ namespace DawnOfPlay.HitMaster
             Vector3 move = Vector3.zero;
 
             LookForIncoming(pos);
+            LookForBeams(pos);
 
             if (_dodging != null)
             {
@@ -192,6 +193,9 @@ namespace DawnOfPlay.HitMaster
                 to.y = 0f;
                 if (to.sqrMagnitude > 0.04f) move = to.normalized;
             }
+
+            if (_dodging == null && Time.time >= _beamFrom && Time.time < _beamUntil) move = _beamAway;
+            else if (_dodging == null && falling == null) KeepAwayFromGuard(pos, ref move);
 
             // the same way out of a black hole and out of lava
             var hole = HoleToLeave(pos);
@@ -273,6 +277,57 @@ namespace DawnOfPlay.HitMaster
                 _holeReactAt = Time.time + Of(reaction) * 1.8f;
             }
             return _holeMissed || Time.time < _holeReactAt ? null : hole;
+        }
+
+        Projectile _guardSeen;
+        bool _guardStruck, _guardMissed;
+        float _guardReactAt;
+
+        /// <summary>The nearest of those who were sent after this bot (see Projectile.Guard.cs).</summary>
+        Projectile GuardNear(Vector3 pos, float within)
+        {
+            Projectile best = null;
+            for (int i = 0; i < Projectile.Guards.Count; i++)
+            {
+                var g = Projectile.Guards[i];
+                if (g.Owner == null || g.Owner.team == fighter.team) continue;
+                float far = Flat(g.transform.position - pos).magnitude;
+                if (far > within) continue;
+                within = far;
+                best = g;
+            }
+            return best;
+        }
+
+        static Vector3 Flat(Vector3 v) { v.y = 0f; return v; }
+
+        /// <summary>It gives way while she comes close, and steps aside when she lifts her sting (if it notices in time).</summary>
+        void KeepAwayFromGuard(Vector3 pos, ref Vector3 move)
+        {
+            var guard = GuardNear(pos, 3.2f);
+            if (guard == null) { _guardSeen = null; return; }
+            if (guard != _guardSeen || guard.GuardStrikes != _guardStruck)
+            {
+                // one look at every attack
+                _guardSeen = guard;
+                _guardStruck = guard.GuardStrikes;
+                _guardMissed = Random.value > (_guardStruck ? DodgeChance : 0.45f + 0.5f * Now);
+                _guardReactAt = Time.time + Of(reaction);
+            }
+            if (_guardMissed || Time.time < _guardReactAt) return;
+            Vector3 away = Flat(pos - guard.transform.position), way;
+            if (guard.GuardStrikes)
+            {
+                Vector3 d = guard.Direction;
+                float side = away.x * d.z - away.z * d.x;
+                way = new Vector3(d.z, 0f, -d.x) * (side >= 0f ? 1f : -1f);
+            }
+            else way = away.sqrMagnitude > 0.04f ? away.normalized : Vector3.right;
+            // the shore is in the way: slide along it
+            Vector3 probe = pos + way * 1.1f, back = Flat(Arena.Instance.Clamp(fighter.team, probe) - probe);
+            if (back.sqrMagnitude > 0.1f) way = guard.GuardStrikes ? -way : (way + back.normalized * 0.9f + new Vector3(way.z, 0f, -way.x) * 0.9f).normalized;
+            move = way;
+            _nextWander = 0f;
         }
 
         BonusBox _boxSeen;
@@ -369,7 +424,7 @@ namespace DawnOfPlay.HitMaster
             for (int i = 0; i < Projectile.Active.Count; i++)
             {
                 var p = Projectile.Active[i];
-                if (p.Owner == null || p.Owner.team == fighter.team || _evaluated.Contains(p)) continue;
+                if (p.Owner == null || p.kind == ShotKind.Guard || p.Owner.team == fighter.team || _evaluated.Contains(p)) continue;
 
                 float lateral;
                 if (p.kind == ShotKind.Lob)
@@ -394,6 +449,36 @@ namespace DawnOfPlay.HitMaster
                 _dodging = p;
                 _dodgeSide = Mathf.Abs(lateral) < 0.05f ? (Random.value < 0.5f ? -1f : 1f) : Mathf.Sign(lateral);
                 _dodgeReactAt = Time.time + Of(reaction);
+            }
+        }
+
+        readonly Dictionary<Fighter, int> _beamsSeen = new Dictionary<Fighter, int>();
+        float _beamFrom, _beamUntil;
+        Vector3 _beamAway;
+
+        /// <summary>
+        /// A beam is announced by its line, not by something that flies. While it charges this bot changes its way more often;
+        /// once it is let go there is only a moment to step off the line.
+        /// </summary>
+        void LookForBeams(Vector3 pos)
+        {
+            for (int i = 0; i < Fighter.All.Count; i++)
+            {
+                var f = Fighter.All[i];
+                if (f.team == fighter.team || !f.Charges || !f.IsAlive) continue;
+                if (f.IsCharging) _nextWander = Mathf.Min(_nextWander, Time.time + Mathf.Lerp(0.9f, 0.4f, Now));
+                if (!f.IsBeamLocked || (_beamsSeen.TryGetValue(f, out int seen) && seen == f.LockCount)) continue;
+                _beamsSeen[f] = f.LockCount;
+                Vector3 rel = pos - f.transform.position, d = f.BeamDirection;
+                float along = Vector3.Dot(rel, d), lateral = rel.x * d.z - rel.z * d.x;
+                if (along < 0f || along > f.BeamLength + 1f || Mathf.Abs(lateral) > f.BeamRadius(f.BeamIsUlti) + fighter.hitRadius + 0.3f) continue;
+                if (Random.value > DodgeChance) continue;
+                float side = Mathf.Abs(lateral) < 0.05f ? (Random.value < 0.5f ? -1f : 1f) : Mathf.Sign(lateral);
+                Vector3 perp = new Vector3(d.z, 0f, -d.x) * side, probe = pos + perp * 1.2f;
+                if ((Arena.Instance.Clamp(fighter.team, probe) - probe).sqrMagnitude > 0.25f) perp = -perp;
+                _beamAway = perp;
+                _beamFrom = Time.time + Of(reaction) * 0.5f;    // the charge was seen long before
+                _beamUntil = Time.time + 0.6f;
             }
         }
 
@@ -440,7 +525,7 @@ namespace DawnOfPlay.HitMaster
             bool gate = TakeGate(pos, targetPos);
             // through the gate the player seems to stand behind this bot
             Vector3 Seen(Vector3 p) => gate ? Arena.Instance.Image(fighter.team, p) : p;
-            float flight = fighter.Kind == ShotKind.Lob ? 0.9f : Vector3.Distance(pos, Seen(targetPos)) / Mathf.Max(0.1f, fighter.projectileSpeed);
+            float flight = fighter.Kind == ShotKind.Lob ? 0.9f : fighter.Charges ? 0f : Vector3.Distance(pos, Seen(targetPos)) / Mathf.Max(0.1f, fighter.projectileSpeed);
             if (gate) flight += Arena.WarpTime;
             float travel = flight + fighter.windup + fighter.extraWindup;
             float lead = Random.Range(Mathf.Lerp(0f, 0.5f, Now), Mathf.Lerp(0.5f, 1f, Now));
@@ -467,7 +552,7 @@ namespace DawnOfPlay.HitMaster
             if (fighter.CanUlti && Time.time >= _nextUlti)
             {
                 _nextUlti = Time.time + 0.15f;
-                if (fighter.Champion != null && fighter.Champion.ultiProjectile != null)
+                if (fighter.OwnUlti && !fighter.SecondUlti)
                 {
                     // it lands on a spot: a trap a step ahead of them, a slow bomb where they are
                     moment |= Random.value < 0.5f;
@@ -479,13 +564,24 @@ namespace DawnOfPlay.HitMaster
                 if (moment && fighter.TryUlti(dir, distance))
                 {
                     if (!_reloading) _nextThrow = Time.time + fighter.windup + fighter.extraWindup + Random.Range(0.25f, 0.6f);
-                    if (!fighter.Lobs(true)) Warn(dir);
+                    if (!fighter.Lobs(true) && !fighter.SecondUlti) Warn(dir);
                     return;
                 }
             }
             if (!MayThrow || !fighter.CanThrow) return;
             dir = throwAt;
             distance = throwFar;
+
+            // somebody hunts this bot: often the next throw is for her, more often the closer she is
+            var guard = GuardNear(pos, 6.5f);
+            if (guard != null && Random.value < Mathf.Lerp(0.75f, 0.35f, Flat(guard.transform.position - pos).magnitude / 6.5f))
+            {
+                dir = Quaternion.Euler(0f, Random.Range(-error, error), 0f) * Flat(guard.transform.position - pos);
+                if (!fighter.TryThrow(dir, dir.magnitude)) return;
+                Reload();
+                Warn(dir);
+                return;
+            }
 
             // sometimes the nearest bonus box is the better target
             var box = Random.value < boxInterest * My.box ? PickBox(pos) : null;
@@ -508,8 +604,9 @@ namespace DawnOfPlay.HitMaster
 
         void Warn(Vector3 dir)
         {
-            if (telegraph != null && fighter.Kind != ShotKind.Lob)
-                telegraph.Flash(fighter.transform, dir, fighter.range, fighter.windup + fighter.extraWindup + 0.08f);
+            if (telegraph == null || fighter.Kind == ShotKind.Lob || fighter.Charges) return;   // a beam shows its own line
+            telegraph.SetFan(fighter, false);
+            telegraph.Flash(fighter.transform, dir, fighter.range, fighter.windup + fighter.extraWindup + 0.08f);
         }
 
         Projectile _splitting;

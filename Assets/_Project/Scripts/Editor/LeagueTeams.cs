@@ -10,7 +10,6 @@ namespace DawnOfPlay.HitMaster.EditorTools
         {
             var feel=Object.FindFirstObjectByType<GameFeel>();
             feel.localFighter=match.player;
-            feel.calloutFont=display;
             EditorUtility.SetDirty(feel);
             var menu=lobby.menuPanel.transform;
             var old=menu.Find("PlayTeams");
@@ -56,8 +55,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var arena=team.stages.transform;
             team.scenery=new[]{arena.Find("Palm Keys"),arena.Find("Frost Outcrops"),arena.Find("Forge Outcrops"),arena.Find("Wild Grove")};
             var hud=match.hudRoot.transform;
-            team.blue=hud.Find("YouLabel").GetComponent<Text>();
-            team.red=hud.Find("EnemyLabel").GetComponent<Text>();
+            team.blue=hud.Find("YouLabel").GetComponent<TMPro.TMP_Text>();
+            team.red=hud.Find("EnemyLabel").GetComponent<TMPro.TMP_Text>();
             team.home=hud.Find("TopBar_Player").GetComponent<FighterHud>();
             team.away=hud.Find("TopBar_Enemy").GetComponent<FighterHud>();
             if(!team.extras)

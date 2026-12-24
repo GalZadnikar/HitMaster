@@ -9,7 +9,7 @@ namespace DawnOfPlay.HitMaster
     /// Multiplayer rule: a phone only applies hits to the fighter it controls; for the other phone's fighter
     /// it waits to be told.
     /// </summary>
-    public class Projectile : MonoBehaviour
+    public partial class Projectile : MonoBehaviour
     {
         public static readonly List<Projectile> Active = new List<Projectile>();
 
@@ -23,6 +23,8 @@ namespace DawnOfPlay.HitMaster
         public Renderer[] tintRenderers;
         [Tooltip("Effect in this shot's own colours, shown where it hits, breaks or splits (on top of the common hit effect).")]
         public GameObject impactVfx;
+        [Tooltip("Lobbed shots, optional: shown where it lands instead of the usual explosion (mud, lightning).")]
+        public GameObject landVfx;
         [Tooltip("Optional: sticks to the face of whoever it hits (a pie).")]
         public FaceSplat faceSplat;
         [Tooltip("The trail takes the thrower's team colour.")]
@@ -89,6 +91,29 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("It doesn't explode: this trap stays where it lands.")]
         public Trap leavesTrap;
 
+        [Header("Rolling ball")]
+        [Tooltip("At its full size: how much bigger than at the start, how much harder it hits, and after how many metres that is.")]
+        public float growSize = 2.6f;
+        public float growDamage = 2.2f, growDistance = 10f;
+
+        [Header("Bee")]
+        [Tooltip("Degrees per second it can turn towards its target.")]
+        public float turnRate = 38f;
+        [Tooltip("Metres it flies straight on, the way it was thrown, before it turns towards anybody.")]
+        public float straightFor = 4f;
+        public Transform[] wings = new Transform[0];
+
+        [Header("One of a row (an ulti that comes in several shots)")]
+        [Tooltip("Every shot of the row that has hit already makes the next one this much stronger (0.4 = +40%, then +80%).")]
+        public float strongerEach;
+
+        [Header("Beam")]
+        [Tooltip("One for each half of a beam that goes through a warp gate (the second one is switched off otherwise).")]
+        public LineRenderer[] beams = new LineRenderer[0];
+        public float beamTime = 0.42f;
+        [Tooltip("How much wider the light is than what it hits.")]
+        public float beamLook = 1.5f;
+
         /// <summary>Id shared by both phones in a multiplayer match (unique per thrower).</summary>
         [System.NonSerialized] public int NetId;
 
@@ -102,8 +127,12 @@ namespace DawnOfPlay.HitMaster
         public bool Ulti { get; private set; }
         /// <summary>What a hit does to this fighter right now (a boomerang may be sharper on the way back, and some boosts punish the stunned).</summary>
         float HitDamage(Fighter victim) => victim.Hurt(Damage * (_returning ? _mods.returnDamage : 1f) * (victim.IsStunned ? _mods.stunDamage : 1f));
-        /// <summary>Flies on after a hit: boomerangs, and snowballs with the right power-up.</summary>
-        bool FliesOn => kind == ShotKind.Boomerang || (kind == ShotKind.Frost && _mods.pierce);
+        /// <summary>Flies on after a hit: boomerangs, snowballs with the right power-up, and somebody who was sent out.</summary>
+        bool FliesOn => kind == ShotKind.Boomerang || kind == ShotKind.Beam || kind == ShotKind.Guard || (kind == ShotKind.Frost && _mods.pierce);
+        /// <summary>Breaks its way through boxes: what flies on, and a boulder.</summary>
+        bool ThroughBoxes => FliesOn || (kind == ShotKind.Roller && Ulti);
+        /// <summary>One of several quills that left the hand together, and not the one in the middle: it keeps quiet when it misses.</summary>
+        bool _oneOfMany;
         /// <summary>Lobbed shots: the landing point.</summary>
         public Vector3 Target { get; private set; }
         public bool IsReturning => _returning;
@@ -135,7 +164,11 @@ namespace DawnOfPlay.HitMaster
         Transform _closing;
 
         void OnEnable() => Active.Add(this);
-        void OnDisable() => Active.Remove(this);
+        void OnDisable()
+        {
+            Active.Remove(this);
+            Guards.Remove(this);
+        }
 
         public void Launch(Fighter owner, ShotSpec spec)
         {
@@ -154,6 +187,7 @@ namespace DawnOfPlay.HitMaster
             Target = spec.target;
             _origin = spec.origin;
             _baseDamage = Damage;
+            _oneOfMany = kind == ShotKind.Quills && !spec.volleyStart;
             transform.rotation = Quaternion.LookRotation(Direction);
 
             _mods = owner.Mods;
@@ -163,7 +197,7 @@ namespace DawnOfPlay.HitMaster
             if (Power)
             {
                 if (kind == ShotKind.Lob) blastRadius *= powerBlastScale;
-                else if (kind == ShotKind.Straight || kind == ShotKind.Boomerang)
+                else if (kind == ShotKind.Straight || kind == ShotKind.Boomerang || kind == ShotKind.Beam)
                 {
                     Grow(powerScale);
                 }
@@ -174,6 +208,15 @@ namespace DawnOfPlay.HitMaster
                     if (trail != null) trail.widthMultiplier *= 1.4f;
                 }
             }
+
+            if (kind == ShotKind.Roller)
+            {
+                _smallRadius = radius;
+                _smallLook = spinVisual != null ? spinVisual.localScale : Vector3.one;
+                _grownAt = Ulti ? 1f : Power ? 0.5f : 0f;
+                Swell();
+            }
+            foreach (var beam in beams) if (beam != null) beam.enabled = false;
 
             Color teamColor = GameFeel.Instance != null ? GameFeel.Instance.ColorOf(owner.team) : Color.white;
             if (tintRenderers != null)
@@ -207,6 +250,8 @@ namespace DawnOfPlay.HitMaster
                     if (trail != null) trail.widthMultiplier *= 1.35f;
                 }
             }
+
+            if (kind == ShotKind.Guard) StartGuard();
 
             _baseBlast = blastRadius;
             if (kind == ShotKind.Lob)
@@ -281,7 +326,7 @@ namespace DawnOfPlay.HitMaster
         public void Advance(float seconds)
         {
             // Never skip the warning or advance a shard past a nearby defender.
-            if (seconds <= 0f || _splitDelay > 0f) return;
+            if (seconds <= 0f || _splitDelay > 0f || kind == ShotKind.Beam || kind == ShotKind.Guard) return;
             if (kind == ShotKind.Lob)
             {
                 _lobT = Mathf.Min(_lobT + seconds / _lobFlight, 0.6f);
@@ -309,7 +354,7 @@ namespace DawnOfPlay.HitMaster
 
         public void StartAtHand(Vector3 point)
         {
-            if (!spinVisual || spinVisual == transform || !spinVisual.parent) return;
+            if (!spinVisual || spinVisual == transform || !spinVisual.parent || kind == ShotKind.Beam) return;
             _spinRest = spinVisual.localPosition;
             _releaseOffset = spinVisual.parent.InverseTransformPoint(point) - _spinRest;
             _releaseTime = ReleaseDuration;
@@ -362,6 +407,17 @@ namespace DawnOfPlay.HitMaster
                 UpdateLob(dt);
                 return;
             }
+            if (kind == ShotKind.Beam)
+            {
+                UpdateBeam(dt);
+                return;
+            }
+            if (kind == ShotKind.Guard)
+            {
+                UpdateGuard(dt);
+                return;
+            }
+            if (kind == ShotKind.Seeker) Steer(dt);
 
             if (_returning)
             {
@@ -397,7 +453,7 @@ namespace DawnOfPlay.HitMaster
                     if ((c - closest).sqrMagnitude > (radius + box.radius) * (radius + box.radius)) continue;
 
                     var point = new Vector3(closest.x, from.y, closest.y);
-                    if (FliesOn && kind != ShotKind.Boomerang)
+                    if (ThroughBoxes && kind != ShotKind.Boomerang)
                     {
                         _pierced.Add(box);
                         DamageBox(box, point); // may take it out of the list
@@ -412,6 +468,8 @@ namespace DawnOfPlay.HitMaster
                     return;
                 }
             }
+
+            if (Guards.Count > 0 && MeetsGuard(a, b, from.y)) return;
 
             for (int i = 0; i < Fighter.All.Count; i++)
             {
@@ -446,7 +504,7 @@ namespace DawnOfPlay.HitMaster
                 {
                     _passed.Add(f);
                     float lateral = Mathf.Abs(dir2.x * (c.y - a.y) - dir2.y * (c.x - a.x));
-                    if (lateral < radius + f.hitRadius + nearMissDistance && GameFeel.Instance != null)
+                    if (!_oneOfMany && lateral < radius + f.hitRadius + nearMissDistance && GameFeel.Instance != null)
                         GameFeel.Instance.PlayNearMiss(f, Owner);
                 }
             }
@@ -458,7 +516,8 @@ namespace DawnOfPlay.HitMaster
             }
             transform.position = to;
             _travelled += step;
-            if (spinVisual != null) spinVisual.Rotate(0f, spinSpeed * dt, 0f, Space.Self);
+            if (kind == ShotKind.Roller) Roll(step);
+            else if (spinVisual != null) spinVisual.Rotate(0f, spinSpeed * dt, 0f, Space.Self);
             if (_iceTrail) DropPatches(step);
             if (_returning) return;
 
@@ -467,6 +526,191 @@ namespace DawnOfPlay.HitMaster
             if (kind == ShotKind.Boomerang) StartReturn();
             else if (TwoTap(kind)) SplitOrWait(to);
             else Expire();
+        }
+
+        // ------------------------------------------------------------------ rolling ball
+
+        float _smallRadius, _grownAt;
+        Vector3 _smallLook;
+
+        /// <summary>As big, and as hard, as the way it has rolled makes it.</summary>
+        void Swell()
+        {
+            float k = Mathf.Clamp01(_grownAt + _travelled / Mathf.Max(0.5f, growDistance * _mods.grow));
+            float size = Mathf.Lerp(1f, growSize, k);
+            radius = _smallRadius * size;
+            Damage = Mathf.Round(_baseDamage * Mathf.Lerp(1f, growDamage, k) * 10f) * 0.1f;
+            if (spinVisual == null) return;
+            spinVisual.localScale = _smallLook * size;
+            _spinRest = new Vector3(0f, radius - transform.position.y + 0.02f, 0f);     // it stays on the ground
+            if (_releaseTime <= 0f) spinVisual.localPosition = _spinRest;
+        }
+
+        void Roll(float step)
+        {
+            Swell();
+            if (spinVisual != null) spinVisual.Rotate(step / Mathf.Max(0.05f, radius) * Mathf.Rad2Deg, 0f, 0f, Space.Self);
+            if (trail != null) trail.widthMultiplier = radius * 1.7f;
+        }
+
+        // ------------------------------------------------------------------ bee
+
+        /// <summary>Turns towards the nearest opponent in front of it. Once it is past them it flies on straight.</summary>
+        void Steer(float dt)
+        {
+            if (spinVisual != null)
+            {
+                float beat = Mathf.Sin(_life * 75f);
+                for (int i = 0; i < wings.Length; i++)
+                    if (wings[i] != null) wings[i].localRotation = Quaternion.Euler(0f, 0f, (i % 2 == 0 ? 1f : -1f) * (18f + 34f * beat));
+                if (_releaseTime <= 0f) spinVisual.localPosition = new Vector3(Mathf.Sin(_life * 9f) * 0.09f, Mathf.Sin(_life * 13f) * 0.1f, 0f);
+            }
+            if (_travelled < straightFor && !_warped) return;
+            Fighter target = null;
+            float nearest = 95f;
+            for (int i = 0; i < Fighter.All.Count; i++)
+            {
+                var f = Fighter.All[i];
+                if (f.team == Owner.team || !f.IsAlive || f.IsInvulnerable) continue;
+                Vector3 to = f.transform.position - transform.position;
+                to.y = 0f;
+                float angle = Vector3.Angle(Direction, to);
+                if (angle >= nearest) continue;
+                nearest = angle;
+                target = f;
+            }
+            if (target == null) return;
+            Vector3 way = target.transform.position - transform.position;
+            way.y = 0f;
+            if (way.sqrMagnitude < 0.01f) return;
+            Direction = Vector3.RotateTowards(Direction, way.normalized, turnRate * _mods.turn * Mathf.Deg2Rad * dt, 0f).normalized;
+            transform.rotation = Quaternion.LookRotation(Direction);
+        }
+
+        // ------------------------------------------------------------------ beam
+
+        bool _struck;
+        float _beamWait;
+        Vector3 _beamFrom;
+        float _beamLength;
+        readonly float[] _beamLit = { -1f, -1f };
+        bool _fromHand;
+
+        /// <summary>It is there at once, from the hand to its end, and everything on the way is hit. What stays is only light.</summary>
+        void UpdateBeam(float dt)
+        {
+            if (!_struck)
+            {
+                _struck = true;
+                Vector3 from = _origin;
+                float length = Range;
+                var arena = Arena.Instance;
+                if (arena != null && arena.Warps)
+                {
+                    if (arena.IntoOwnGate(Owner.team, from, from + Direction * length, out Vector3 gate))
+                    {
+                        // through the thrower's gate: the other half comes out of the other gate a moment later
+                        gate.y = from.y;
+                        _warped = true;
+                        _beamFrom = gate + arena.Skip(Owner.team);
+                        _beamLength = arena.WayAfterGate(Direction);
+                        _beamWait = Arena.WarpTime;
+                        if (WarpCourt.Instance != null) WarpCourt.Instance.Pass(Owner.team, gate, _beamFrom, Direction, _beamLength, radius);
+                        length = Vector3.Distance(from, gate);
+                    }
+                    else length = Mathf.Min(length, arena.ToFarGate(Owner.team, from, Direction));
+                }
+                Strike(from, length, 0);
+            }
+            if (_beamWait > 0f)
+            {
+                _beamWait -= dt;
+                if (_beamWait <= 0f)
+                {
+                    if (WarpCourt.Instance != null) WarpCourt.Instance.Out(Owner.team, _beamFrom, Direction);
+                    Strike(_beamFrom, _beamLength, 1);
+                }
+            }
+            bool any = _beamWait > 0f;
+            for (int i = 0; i < beams.Length && i < _beamLit.Length; i++)
+            {
+                if (_beamLit[i] < 0f || beams[i] == null) continue;
+                _beamLit[i] += dt / Mathf.Max(0.05f, beamTime);
+                float t = _beamLit[i];
+                if (t >= 1f) { beams[i].enabled = false; continue; }
+                any = true;
+                // bursts open, stands for a moment, and closes to a thread
+                float open = t < 0.16f ? Mathf.Lerp(0.35f, 1.18f, t / 0.16f) : t < 0.3f ? Mathf.Lerp(1.18f, 1f, (t - 0.16f) / 0.14f) : Mathf.Pow(1f - (t - 0.3f) / 0.7f, 1.6f);
+                beams[i].widthMultiplier = radius * 2f * beamLook * open;
+                if (i == 0 && _fromHand) beams[0].SetPosition(0, Hand());
+                beams[i].startColor = beams[i].endColor = new Color(1f, 1f, 1f, 1f - t);
+            }
+            // it waits a little for the other phone to say whether it hit
+            if (!any && _life > 1.1f) Despawn();
+        }
+
+        void Strike(Vector3 from, float length, int half)
+        {
+            Vector3 to = from + Direction * length;
+            if (half < beams.Length && beams[half] != null)
+            {
+                beams[half].enabled = true;
+                beams[half].positionCount = 2;
+                // the light comes out of what he holds, not out of his chest (unless he has moved on, like for an aftershock)
+                Vector3 hand = half == 0 ? Hand() : from;
+                _fromHand = half == 0 && (hand - from).sqrMagnitude < 2.6f;
+                beams[half].SetPosition(0, _fromHand ? hand : from - Direction * (half == 0 ? 0.1f : 0f));
+                beams[half].SetPosition(1, to);
+                beams[half].widthMultiplier = 0f;
+                _beamLit[half] = 0f;
+            }
+            if (sparkles != null) Shower(from, length);
+            var a = new Vector2(from.x, from.z);
+            var b = new Vector2(to.x, to.z);
+            for (int i = 0; i < Fighter.All.Count; i++)
+            {
+                var f = Fighter.All[i];
+                if (f.team == Owner.team || !f.IsAlive || f.IsInvulnerable || f.isRemote || _touched.Contains(f)) continue;
+                var c = new Vector2(f.transform.position.x, f.transform.position.z);
+                Vector2 closest = Closest(a, b, c);
+                float off = (c - closest).magnitude;
+                if (off <= radius + f.hitRadius)
+                {
+                    _touched.Add(f);
+                    HitFighter(f, new Vector3(closest.x, from.y, closest.y), Direction);
+                }
+                else if (off < radius + f.hitRadius + nearMissDistance && GameFeel.Instance != null) GameFeel.Instance.PlayNearMiss(f, Owner);
+            }
+            if (Guards.Count > 0) MeetsGuard(a, b, from.y);
+            for (int i = BonusBox.All.Count - 1; i >= 0; i--)
+            {
+                if (i >= BonusBox.All.Count) continue;
+                var box = BonusBox.All[i];
+                if (_pierced.Contains(box)) continue;
+                var c = new Vector2(box.transform.position.x, box.transform.position.z);
+                Vector2 closest = Closest(a, b, c);
+                if ((c - closest).magnitude > radius + box.radius) continue;
+                _pierced.Add(box);
+                DamageBox(box, new Vector3(closest.x, from.y, closest.y));
+            }
+            transform.position = to;
+            Impact(to);
+        }
+
+        Vector3 Hand() => Owner != null ? Owner.ReleasePoint(_origin) : _origin;
+
+        /// <summary>Sparks all along the beam.</summary>
+        void Shower(Vector3 from, float length)
+        {
+            int n = Mathf.Clamp(Mathf.RoundToInt(length * 3.2f), 8, 60);
+            var at = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 off = Random.insideUnitSphere * radius;
+                at.position = from + Direction * (length * (i + Random.value) / n) + off;
+                at.velocity = off * 5f + Vector3.up * Random.Range(0.2f, 1.6f) + Direction * Random.Range(0f, 3f);
+                sparkles.Emit(at, 1);
+            }
         }
 
         static Vector2 Closest(Vector2 a, Vector2 b, Vector2 c)
@@ -547,6 +791,8 @@ namespace DawnOfPlay.HitMaster
             if (NetGame.Online)
                 NetGame.Session.OnLocalHit(Owner, NetId, victim, damage, direction, victim.HealthAfter(damage), false);
             victim.TakeHit(damage, direction, Owner);
+            if (_mods.hitSlow > 0f && Owner.Kind == ShotKind.Roller && victim.IsAlive && victim.Chill(0.55f, _mods.hitSlow) && GameFeel.Instance != null)
+                GameFeel.Instance.PlayChill(victim);
             if (GameFeel.Instance != null) GameFeel.Instance.PlayHit(victim, Owner, point, direction, damage, Volley);
         }
 
@@ -631,6 +877,7 @@ namespace DawnOfPlay.HitMaster
         {
             _returning = true;
             _touched.Clear();
+            _metGuards.Clear();
         }
 
         // ------------------------------------------------------------------ splitter
@@ -769,9 +1016,11 @@ namespace DawnOfPlay.HitMaster
                 if (o.magnitude > blastRadius + f.hitRadius * 0.5f) continue;
                 Vector3 push = o.sqrMagnitude > 0.01f ? o.normalized : Direction;
                 float share = edgeFrom < 1f && o.magnitude > blastRadius * edgeFrom ? edgeDamage : 1f;
+                if (strongerEach > 0f) share *= 1f + strongerEach * Owner.CountRowHit();
                 HitFighter(f, f.transform.position + Vector3.up, push, HitDamage(f) * share);
                 hitSomething = true;
             }
+            if (Guards.Count > 0 && BlastGuards(centre)) hitSomething = true;
             for (int i = BonusBox.All.Count - 1; i >= 0; i--)
             {
                 if (i >= BonusBox.All.Count) continue;
@@ -787,7 +1036,11 @@ namespace DawnOfPlay.HitMaster
             bool hopping = !hitSomething && _bounced < Hops && bounceDistance.Length > 0 && bounceDamage.Length > 0;
             _lobThrough = false; // the hops stay on this side, and none of them jumps over a gate
             if (hopping && Arena.Instance != null && Arena.Instance.PastFarGate(Owner.team, centre + Direction * HopDistance(_bounced))) hopping = false;
-            if (GameFeel.Instance != null) GameFeel.Instance.PlayExplosion(centre, blastRadius, Owner.team, hopping);
+            if (GameFeel.Instance != null)
+            {
+                if (landVfx != null) GameFeel.Instance.PlayLanding(landVfx, centre);
+                else GameFeel.Instance.PlayExplosion(centre, blastRadius, Owner.team, hopping);
+            }
             if (hopping)
             {
                 _origin = centre + Vector3.up * 0.25f;
@@ -854,7 +1107,7 @@ namespace DawnOfPlay.HitMaster
                 Despawn();
                 return;
             }
-            if (GameFeel.Instance != null)
+            if (GameFeel.Instance != null && !_oneOfMany)
             {
                 bool water = Arena.Instance != null && Arena.Instance.IsOverWater(transform.position);
                 GameFeel.Instance.PlayMiss(transform.position, water);

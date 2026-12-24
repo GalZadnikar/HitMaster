@@ -120,7 +120,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         static void Shoot(int hero)
         {
-            if (Busy(9f)) return;
+            if (Busy(15f)) return;
             var match = Object.FindFirstObjectByType<MatchManager>();
             if (!Application.isPlaying || match == null || match.InMatch)
             {
@@ -136,8 +136,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 if (ready == 0f) { match.player.SetChampion(hero); ready = Time.time + 1f; return; }
                 if (Time.time < ready) return;
                 File.WriteAllBytes(Folder + Champions.Get(hero).displayName + ".png", Take(match.player, hero == 5));
-                if (hero == HitMasterBuilder.LegendIndex)
-                    File.WriteAllBytes("Assets/_Project/Art/Breakwater/LeagueUI/" + Champions.Get(hero).displayName + ".png", Portrait(match.player));
+                File.WriteAllBytes("Assets/_Project/Art/Breakwater/LeagueUI/" + Champions.Get(hero).displayName + ".png", Portrait(match.player, hero < HitMasterBuilder.LegendIndex));     // the first six wear nothing tall
                 ready = 0f;
                 if (++hero < Champions.Count) return;
                 EditorApplication.update -= Tick;
@@ -152,6 +151,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                     importer.alphaIsTransparency = true;
                     importer.SaveAndReimport();
                 }
+                for (int i = 0; i < Champions.Count; i++) AsPicture("Assets/_Project/Art/Breakwater/LeagueUI/" + Champions.Get(i).displayName + ".png");
                 Debug.Log("Hero card pictures saved in " + Folder);
             }
             EditorApplication.update += Tick;
@@ -161,7 +161,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
         [MenuItem("HitMaster/Skins/Photograph skins (Play mode)")]
         public static void ShootSkins()
         {
-            if (Busy(14f)) return;
+            if (Busy(22f)) return;
             var match = Object.FindFirstObjectByType<MatchManager>();
             if (!Application.isPlaying || match == null || match.InMatch)
             {
@@ -223,24 +223,42 @@ namespace DawnOfPlay.HitMaster.EditorTools
             {
                 // the legendary floats and has horns: the whole of him, more from the front so the orb leaves his face free
                 var parts = new System.Collections.Generic.List<Renderer>(fighter.GetComponentsInChildren<Renderer>(false));
-                parts.RemoveAll(p => p.name == "Vortex" || p.GetComponentInParent<HeroOrbit>());
+                parts.RemoveAll(p => p.name == "Vortex" || p.name == "Bubbles" || p.GetComponentInParent<HeroOrbit>());
                 Vector3 middle = fighter.transform.position + new Vector3(-0.16f, 1.36f, 0f);
                 return Snap(parts.ToArray(), middle + new Vector3(0.25f, 0.2f, -4.9f), middle, 22.5f, Size, Ink);
             }
             // chest up, from the side of the weapon and slightly below the eyes
             float side = leftHanded ? 1f : -1f;
-            Vector3 look = fighter.transform.position + new Vector3(side * 0.2f, 1.08f, 0f);
-            return Snap(fighter.GetComponentsInChildren<Renderer>(false), look + new Vector3(side * 1.5f, 0.35f, -4.7f), look, 20f, Size, Ink);
+            var all = fighter.GetComponentsInChildren<Renderer>(false);
+            byte[] picture = null;
+            // tall hair, horns and feelers must not be cut off: then the camera looks a little higher
+            for (int step = 0; step < 5; step++)
+            {
+                Vector3 look = fighter.transform.position + new Vector3(side * 0.2f, 1.08f + 0.07f * step, 0f);
+                picture = Snap(all, look + new Vector3(side * 1.5f, 0.35f, -4.7f), look, 20f + 0.5f * step, Size, Ink);
+                if (!TouchesTop(picture)) break;
+            }
+            return picture;
+        }
+
+        static bool TouchesTop(byte[] png)
+        {
+            var t = new Texture2D(2, 2);
+            t.LoadImage(png);
+            var row = t.GetPixels(0, t.height - 3, t.width, 1);
+            Object.Destroy(t);
+            foreach (var c in row) if (c.a > 0.5f) return true;
+            return false;
         }
 
         /// <summary>Head and shoulders from the front, empty hands: the small round picture beside names and in lists.</summary>
-        static byte[] Portrait(Fighter fighter)
+        static byte[] Portrait(Fighter fighter, bool closer = false)
         {
             var parts = new System.Collections.Generic.List<Renderer>();
             foreach (var part in fighter.visual.GetComponentsInChildren<Renderer>(false))
                 if (!(part is ParticleSystemRenderer) && part.name != "Vortex" && !part.GetComponentInParent<HeroOrbit>()) parts.Add(part);
-            Vector3 look = fighter.transform.position + new Vector3(0f, 1.5f, 0f);
-            return Snap(parts.ToArray(), look + new Vector3(0f, 0.15f, -6f), look, 14f, 320, Ink);
+            Vector3 look = fighter.transform.position + new Vector3(0f, closer ? 1.35f : 1.5f, 0f);
+            return Snap(parts.ToArray(), look + new Vector3(0f, 0.15f, -6f), look, closer ? 12.3f : 14f, 320, Ink);
         }
 
         /// <summary>A picture of these renderers alone, on a transparent background. 'ink' = outline thickness.</summary>

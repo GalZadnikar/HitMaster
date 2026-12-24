@@ -95,8 +95,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         // ---------------------------------------------------------------- hands that hold things
 
-        /// <summary>Blend shapes on every hero body: the claws close around a handle, or cup a ball.</summary>
-        public const string HandleShape = "GripHandle", CupShape = "GripCup";
+        /// <summary>Blend shapes on every hero body: the claws close around a handle, cup a ball, or hold a box that stands on the palm.</summary>
+        public const string HandleShape = "GripHandle", CupShape = "GripCup", CrateShape = "GripCrate";
 
         /// <summary>
         /// Adds the two grip shapes to the hero bodies and gives the matte props (bomb, boomerang) the same cel
@@ -130,6 +130,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 mesh.ClearBlendShapes();
                 AddGrip(mesh, r.bones, HandleShape);
                 AddGrip(mesh, r.bones, CupShape);
+                AddGrip(mesh, r.bones, CrateShape);
                 EditorUtility.SetDirty(mesh);
                 AssetDatabase.SaveAssetIfDirty(mesh);
             }
@@ -233,7 +234,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 {
                     bool thumb = k == 3;
                     var claw = thumb ? claws[0] : fingers[k];
-                    HeldWeapon.Claw(shape == CupShape, thumb ? -1 : k, palm, out var center, out var stretch, out var turn);
+                    HeldWeapon.Claw(shape == CupShape ? HoldStyle.Cup : shape == CrateShape ? HoldStyle.Crate : HoldStyle.Handle, thumb ? -1 : k, palm, out var center, out var stretch, out var turn);
                     for (int i = 0; i < claw.index.Length; i++)
                     {
                         var p = center + turn * Vector3.Scale(claw.local[i] - claw.box.center, stretch);

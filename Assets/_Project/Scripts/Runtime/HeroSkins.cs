@@ -23,6 +23,8 @@ namespace DawnOfPlay.HitMaster
         /// <summary>The way that fits the shot (see HeldWeapon).</summary>
         Default,
         Blade, Handle, Cup, Hover,
+        /// <summary>A box or a keg that stands on the palm and turns with it.</summary>
+        Crate,
     }
 
     public static class SkinTiers
@@ -85,7 +87,7 @@ namespace DawnOfPlay.HitMaster
         public GameObject held;
         public HoldStyle hold;
         [Tooltip("Variants of the hero's own projectiles: same numbers, other looks.")]
-        public Projectile shot, shotEnemy, shards;
+        public Projectile shot, shotEnemy, shards, ulti;
 
         public int Price => gems > 0 ? gems : SkinTiers.Of(tier).gems;
     }
@@ -138,6 +140,17 @@ namespace DawnOfPlay.HitMaster
             if (skin == 0) return null;
             var list = Of(look);
             return skin <= list.Length ? list[skin - 1] : null;
+        }
+
+        /// <summary>The look with the skin of this id, 0 when this build doesn't know it.</summary>
+        public static int Find(string id)
+        {
+            for (int hero = 0; hero < Champions.Count && !string.IsNullOrEmpty(id); hero++)
+            {
+                var list = Of(hero);
+                for (int i = 0; i < list.Length; i++) if (list[i].id == id) return Look(hero, i + 1);
+            }
+            return 0;
         }
 
         /// <summary>The hero of a look, with the skin's looks and the hero's own numbers.</summary>

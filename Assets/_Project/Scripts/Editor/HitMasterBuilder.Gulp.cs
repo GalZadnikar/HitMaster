@@ -33,8 +33,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
         {
             foreach (var def in roster.list)
                 def.rarity = def.displayName == LegendName ? Rarity.Legendary
-                    : def.displayName == "Blaze" || def.displayName == "Prism" ? Rarity.Epic
-                    : def.displayName == "Bombo" || def.displayName == "Frost" ? Rarity.Rare : Rarity.Common;
+                    : def.displayName == "Blaze" || def.displayName == "Prism" || def.displayName == "Volt" ? Rarity.Epic
+                    : def.displayName == "Bombo" || def.displayName == "Frost" || def.displayName == "Buzzy" ? Rarity.Rare : Rarity.Common;
         }
 
         internal static void AddLegend(Champions roster)

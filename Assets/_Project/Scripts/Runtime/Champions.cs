@@ -20,6 +20,16 @@ namespace DawnOfPlay.HitMaster
         Frost,
         /// <summary>Slow orb; pressing fire again (or a hit) opens a black hole that drags the other team in and snaps shut (see BlackHole).</summary>
         Void,
+        /// <summary>A handful of quills in a fan: the closer, the more of them hit.</summary>
+        Quills,
+        /// <summary>A ball that rolls along the ground and gets bigger, slower to dodge and harder with every metre.</summary>
+        Roller,
+        /// <summary>Flies at the opponent by itself, but turns slowly: a sharp step to the side shakes it off.</summary>
+        Seeker,
+        /// <summary>Hold to charge, let go to fire: a beam that is there at once and goes through everything. Longer charge = further and harder.</summary>
+        Beam,
+        /// <summary>Not a hero's throw but a second ulti: somebody who hunts the opponent on her own and can be beaten (Projectile.Guard.cs).</summary>
+        Guard,
     }
 
     /// <summary>How special a hero is: what it costs to unlock and how rare its cards are. It never makes a hero stronger.</summary>
@@ -66,6 +76,8 @@ namespace DawnOfPlay.HitMaster
     {
         public string displayName = "Champion";
         public Rarity rarity;
+        [Tooltip("Not released yet: nobody sees, wins or meets this hero until the DEBUG panel (HEROES tab) switches the new heroes on.")]
+        public bool secret;
         public Sprite portrait;
         [Tooltip("Bigger picture with the weapon in hand, for the roster and the screens around a match.")]
         public Sprite cardArt;
@@ -80,12 +92,17 @@ namespace DawnOfPlay.HitMaster
         public Color color = Color.white;
         [Tooltip("Party Monster parts switched on for this champion (bodies, eyes, mouths, tails, head pieces). Gloves and added pieces are left alone.")]
         public string[] lookParts = new string[0];
-        [Tooltip("Optional: a look of its own instead of the team materials (body and tail / face and belt / horns and ears). The collar and the ring keep the team's colour.")]
+        [Tooltip("Optional: a look of its own instead of the team materials (body and tail / face and belt / horns and ears). The scarf and the ring keep the team's colour.")]
         public Material ownBody, ownDetail, ownHorns;
         [Tooltip("Optional: the body's own mesh, for a skin that is painted in the pose it was modelled in (HitMaster/Cosmic).")]
         public Mesh ownBodyMesh;
+        [Tooltip("That mesh is made for what this hero wears (a rounder belly, nothing under the coat): a skin with a body of its own takes the plain one.")]
+        public bool ownBodyFits;
         [Tooltip("Optional: extra pieces worn on the body, e.g. the black hole in Gulp's belly (see HeroExtras).")]
         public HeroExtras extras;
+
+        [Tooltip("Wears the scarf in the team's colour. Only where it looks good: on most heroes it hides the mouth. A skin never has it.")]
+        public bool scarf;
 
         // ---- only set by a skin (see Wearing)
         [NonSerialized] public HeroSkin skin;
@@ -102,9 +119,14 @@ namespace DawnOfPlay.HitMaster
             var d = (ChampionDef)MemberwiseClone();
             d.look = code;
             d.skin = s;
+            d.scarf = false;
             if (s.portrait != null) d.portrait = s.portrait;
             if (s.cardArt != null) { d.cardArt = s.cardArt; d.cardHead = s.cardHead; }
-            if (s.lookParts != null && s.lookParts.Length > 0) d.lookParts = s.lookParts;
+            if (s.lookParts != null && s.lookParts.Length > 0) 
+            {
+                d.lookParts = s.lookParts;
+                if (ownBodyFits) d.ownBodyMesh = null;
+            }
             if (s.body != null) d.ownBody = s.body;
             if (s.detail != null) d.ownDetail = s.detail;
             if (s.horns != null) d.ownHorns = s.horns;
@@ -112,6 +134,7 @@ namespace DawnOfPlay.HitMaster
             if (s.animations != null) d.animations = s.animations;
             if (s.shot != null) { d.projectile = s.shot; d.projectileEnemy = s.shotEnemy; }
             if (s.shards != null) d.childProjectile = s.shards;
+            if (s.ulti != null) d.ultiProjectile = s.ulti;
             d.ownMeshes = s.meshes;
             d.held = s.held;
             d.hold = s.hold;
@@ -127,6 +150,9 @@ namespace DawnOfPlay.HitMaster
         public Projectile childProjectile;
         [Tooltip("Optional: the ulti is a shot of its own (a trap, a giant bomb) instead of the power shot.")]
         public Projectile ultiProjectile;
+        [Tooltip("Optional: a second ulti to pick from (the second option of the third power-up), and its damage as a factor of a normal throw.")]
+        public Projectile ultiSecond;
+        public float ultiSecondDamage = 1f;
         public float damage = 25f;
         public float projectileSpeed = 15.5f;
         public float range = 14.5f;
@@ -144,6 +170,38 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("Health at level 1.")]
         public float health = 100f;
         public float moveSpeed = 4.1f;
+
+        [Header("In the hand (empty = what fits the shot, see HeldWeapon)")]
+        public GameObject heldProp;
+        public HoldStyle heldStyle;
+
+        [Header("Several at once (quills, bees)")]
+        [Tooltip("In a normal throw, with the special bonus, and as the ulti.")]
+        public int pellets = 1;
+        public int powerPellets = 1, ultiPellets = 1;
+        [Tooltip("Degrees between two of them, normally and as the ulti.")]
+        public float pelletAngle = 6f, ultiAngle = 6f;
+        [Tooltip("Damage of the ulti, as a factor of a normal throw (0 = the same as for most heroes, see Fighter).")]
+        public float ultiDamage;
+        [Tooltip("Wind-up of the ulti (0 = like a normal throw).")]
+        public float ultiWindup;
+
+        [Header("Another kind of ulti")]
+        [Tooltip("No ulti: the button is not there, and the third power-up works by itself.")]
+        public bool noUlti;
+        [Tooltip("The ulti is ready again after this many seconds, whether hits land or not (0 = hits fill it).")]
+        public float ultiCooldown;
+        [Tooltip("The ulti is a row of shots, this many seconds apart ('ulti pellets' of them), and the hero stands still for it (0 = all at once).")]
+        public float ultiInterval;
+
+        [Header("Charged beam (range and damage above are a full charge)")]
+        [Tooltip("Seconds to a full charge.")]
+        public float chargeTime = 1.1f;
+        [Tooltip("Reach and share of the damage without any charge.")]
+        public float tapRange = 7.5f;
+        [Range(0f, 1f)] public float tapDamage = 0.62f;
+        [Tooltip("A full charge can be held this long before it goes off by itself.")]
+        public float holdTime = 1.6f;
 
         [Header("Boomerang")]
         [Tooltip("How much of a throw comes back when the boomerang is caught (1 = it can be thrown again at once).")]
@@ -194,7 +252,39 @@ namespace DawnOfPlay.HitMaster
         public static bool AnyHero;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void Fresh() => AnyHero = false;
+        static void Fresh()
+        {
+            AnyHero = false;
+            _secrets = -1;
+        }
+
+        // ---- heroes that are not released yet. They stay in the list, because a hero's number travels between phones
+
+        const string SecretKey = "hm.test.newHeroes";
+        static int _secrets = -1;
+
+        /// <summary>The switch in the DEBUG panel. A build without that panel never shows them, whatever was saved.</summary>
+        public static bool ShowSecret
+        {
+            get
+            {
+                if (_secrets < 0) _secrets = DebugMenu.Here ? PlayerPrefs.GetInt(SecretKey, 0) : 0;
+                return _secrets == 1;
+            }
+            set
+            {
+                _secrets = value && DebugMenu.Here ? 1 : 0;
+                PlayerPrefs.SetInt(SecretKey, _secrets);
+                PlayerPrefs.Save();
+            }
+        }
+
+        /// <summary>This hero is part of the game right now.</summary>
+        public static bool Visible(int hero)
+        {
+            var def = Get(hero);
+            return def == null || !def.secret || ShowSecret;
+        }
 
         public static int Count => Instance != null && Instance.list != null ? Instance.list.Length : 0;
 
@@ -235,6 +325,7 @@ namespace DawnOfPlay.HitMaster
 
         static int BotWeight(int hero, bool beginner)
         {
+            if (!Visible(hero)) return 0;
             var rarity = Get(hero).rarity;
             return beginner && rarity >= Rarity.Epic ? 0 : Rarities.Of(rarity).weight;
         }

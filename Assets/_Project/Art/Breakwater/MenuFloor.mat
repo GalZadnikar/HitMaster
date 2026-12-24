@@ -36,6 +36,7 @@ Material:
     m_Floats:
     - _Calm: 0.12
     - _Cosmic: 0
+    - _Event: 0
     - _Floor: 1
     - _Hall: 0
     - _Pattern: 0.06

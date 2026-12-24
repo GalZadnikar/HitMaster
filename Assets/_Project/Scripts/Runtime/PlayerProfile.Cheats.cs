@@ -13,10 +13,11 @@ namespace DawnOfPlay.HitMaster
         {
             _d = null;
             Changed = null;
-            LateRewards = 0;
+            LateRewards = LateSeason = 0;
+            _silent = false;
         }
 
-        public static class Cheat
+        public static partial class Cheat
         {
             // ---- money
             public static void Give(int coins = 0, int gems = 0, int packs = 0, int xp = 0)
@@ -114,7 +115,7 @@ namespace DawnOfPlay.HitMaster
 
             public static void PassTiers(int tiers)
             {
-                D.passXp = Mathf.Clamp(_d.passXp + tiers * PassXpPerTier, 0, PlayerProfile.PassTiers * PassXpPerTier);
+                D.passXp = PassXpAt(Mathf.Min(PassTier + tiers, PlayerProfile.PassTiers));
                 Save();
             }
 

@@ -49,14 +49,30 @@ namespace DawnOfPlay.HitMaster
             LateUpdate();
         }
 
-        /// <summary>Nothing but the bar: for things without a name.</summary>
-        public void OnlyBar()
+        /// <summary>Nothing but the bar: for things without a name. With 'like' it looks like that health bar, only shorter (somebody who can be beaten).</summary>
+        public void OnlyBar(FighterHud like = null)
         {
             foreach (string part in new[] { "Badge", "Label", "Power" })
             {
                 var t = transform.Find(part);
                 if (t != null) t.gameObject.SetActive(false);
             }
+            if (like == null || fill == null) return;
+            var inner = (RectTransform)fill.parent;
+            var bar = (RectTransform)inner.parent;
+            bar.sizeDelta = new Vector2(122f, 28f);
+            inner.sizeDelta = Vector2.one * -8f;
+            Copy(like.GetComponent<Image>(), bar.GetComponent<Image>());
+            Copy(like.fill.GetComponent<Image>(), fillImage);
+        }
+
+        static void Copy(Image from, Image to)
+        {
+            if (from == null || to == null) return;
+            to.sprite = from.sprite;
+            to.type = from.type;
+            to.color = from.color;
+            to.pixelsPerUnitMultiplier = from.pixelsPerUnitMultiplier;
         }
 
         public void SetFill(float value01)

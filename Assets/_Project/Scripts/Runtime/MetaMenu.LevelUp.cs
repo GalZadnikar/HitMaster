@@ -340,7 +340,7 @@ namespace DawnOfPlay.HitMaster
         IEnumerator Unwrap(int hero, ChampionDef def, int step, int bonus)
         {
             var options = step >= 0 ? Boosts.Of(def, step) : null;
-            bool pick = options != null && options.Length > 1, ulti = step == Boosts.UltiStep;
+            bool pick = options != null && options.Length > 1, ulti = step == Boosts.UltiStep && !def.noUlti;
             Color bright = step >= 0 ? Violet : new Color(0.3f, 0.75f, 1f);
             const string badge = Gift + "/Badge";
             _tapped = _leave = false;
@@ -348,7 +348,7 @@ namespace DawnOfPlay.HitMaster
             Show(Gift, true);
             Fade(Gift, 1f);
             Txt(Gift + "/Title", ulti ? "ULTI UNLOCKED!" : step >= 0 ? "NEW POWER-UP!" : "NEW BOX BOOST!");
-            Txt(Gift + "/Sub", ulti ? "YOUR STRONGEST THROW" : pick ? "PICK ONE" : step >= 0 ? "IT WORKS IN EVERY MATCH NOW" : "PUT IT INTO ONE OF YOUR BOXES");
+            Txt(Gift + "/Sub", ulti ? (pick ? "PICK YOUR STRONGEST THROW" : "YOUR STRONGEST THROW") : pick ? "PICK ONE" : step >= 0 ? "IT WORKS IN EVERY MATCH NOW" : "PUT IT INTO ONE OF YOUR BOXES");
             Txt(Gift + "/Note", pick ? "You can switch later, for free." : "");
             Size(Gift + "/Title", 0f);
             Size(Gift + "/Sub", 0f);

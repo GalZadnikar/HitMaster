@@ -44,6 +44,7 @@ namespace DawnOfPlay.HitMaster
         Team _team;
         ShotKind _kind;
         HoldStyle _hold;
+        HeldTool _tool;
         float _show, _hideUntil, _windStart, _windEnd;
         SkinnedMeshRenderer _skin;
         int _gripShape = -1;
@@ -102,13 +103,15 @@ namespace DawnOfPlay.HitMaster
         public Vector3 ReleasePoint(Vector3 fallback)
         {
             if (!_model || !_model.activeInHierarchy || _def != fighter.Champion) return fallback;
+            if (_tool != null) return _holder.TransformPoint(_tool.muzzle);
             return _hold == HoldStyle.Handle ? _holder.TransformPoint(Vector3.up * .32f) : _model.transform.position;
         }
 
         void OnRelease(Fighter f)
         {
-            // it is the projectile now
             _windEnd = 0f;
+            if (_tool != null) return;  // it stays in the hand
+            // it is the projectile now
             _show = 0f;
             _hideUntil = Time.time + regrabDelay;
         }
@@ -124,7 +127,8 @@ namespace DawnOfPlay.HitMaster
 
             float now = Time.time;
             bool winding = now < _windEnd;
-            bool want = fighter.IsAlive && !fighter.IsStunned && fighter.RenderersVisible && now >= _hideUntil && (winding || fighter.Ammo >= 1f);
+            if (_tool != null) _tool.Set(winding || fighter.Ammo >= 1f, fighter.IsCharging ? fighter.Charge01 : fighter.IsBeamLocked ? 1f : 0f);
+            bool want = _tool != null ? fighter.IsAlive && fighter.RenderersVisible : fighter.IsAlive && !fighter.IsStunned && fighter.RenderersVisible && now >= _hideUntil && (winding || fighter.Ammo >= 1f);
             _show = Mathf.MoveTowards(_show, want ? 1f : 0f, Time.deltaTime / (want ? Mathf.Max(0.01f, popTime) : 0.05f));
 
             // the claws open when there is nothing to hold
@@ -145,6 +149,7 @@ namespace DawnOfPlay.HitMaster
             if (_def != def || _team != team || !_model) Build(def, team, null);
             if (_model == null) return;
             _holder.gameObject.SetActive(true);
+            if (_tool != null) _tool.Set(true, 0f);
             _showcase = showcase;
             SetGrip(1f);
             Place(wind01, 1f, false, time);
@@ -163,13 +168,26 @@ namespace DawnOfPlay.HitMaster
         public const float BallRadius = 0.242f;
         const float BallScale = 1.08f;
 
+        /// <summary>Half the width of a box (or the radius of a keg) on the hand, and how far its bottom is below the middle of the grip.</summary>
+        public const float CrateHalf = 0.2f, CrateBottom = 0.195f;
+
         /// <summary>
         /// Where a claw goes when the hand holds something (used to bake the blend shapes). finger 0..2 = top to bottom, -1 = thumb.
         /// </summary>
-        public static void Claw(bool ball, int finger, float palm, out Vector3 center, out Vector3 stretch, out Quaternion turn)
+        public static void Claw(HoldStyle hold, int finger, float palm, out Vector3 center, out Vector3 stretch, out Quaternion turn)
         {
             turn = Quaternion.identity;
-            if (ball)
+            if (hold == HoldStyle.Crate)
+            {
+                // it stands on the palm: three fingers around the lower edge in front, the thumb against its inner side
+                float low = BallAt.z - CrateBottom;
+                center = finger < 0
+                    ? new Vector3(BallAt.x + 0.055f, BallAt.y - CrateHalf - 0.008f, low + 0.075f)
+                    : new Vector3(BallAt.x + CrateHalf + (finger == 1 ? 0.02f : 0.006f), BallAt.y + (1 - finger) * 0.118f, low + 0.045f);
+                stretch = finger < 0 ? new Vector3(1.05f, 1f, 1.2f) : new Vector3(1f, 1f, 1.25f);
+                return;
+            }
+            if (hold == HoldStyle.Cup)
             {
                 // fingers spread along the lower front of the ball, thumb on its inner side
                 Vector3 dir = finger == 0 ? new Vector3(0.52f, 0.74f, -0.5f)
@@ -207,7 +225,7 @@ namespace DawnOfPlay.HitMaster
             SetGrip(0f);
             _skin = null;
             _gripShape = -1;
-            string shape = _hold == HoldStyle.Blade || _hold == HoldStyle.Handle ? "GripHandle" : _hold == HoldStyle.Cup ? "GripCup" : null;
+            string shape = _hold == HoldStyle.Blade || _hold == HoldStyle.Handle ? "GripHandle" : _hold == HoldStyle.Cup ? "GripCup" : _hold == HoldStyle.Crate ? "GripCrate" : null;
             if (shape == null || _body == null) return;
             foreach (var skin in _body.GetComponentsInChildren<SkinnedMeshRenderer>(false))
             {
@@ -232,6 +250,7 @@ namespace DawnOfPlay.HitMaster
                 DestroyNow(_model);
             }
             _model = null;
+            _tool = null;
 
             if (_holder == null)
             {
@@ -243,9 +262,11 @@ namespace DawnOfPlay.HitMaster
             if (def == null && fallback == null) return;
             _kind = def != null ? def.kind : fallback.kind;
             _hold = def != null && def.hold != HoldStyle.Default ? def.hold
+                : def != null && def.heldStyle != HoldStyle.Default ? def.heldStyle
                 : _kind == ShotKind.Straight ? HoldStyle.Blade : _kind == ShotKind.Boomerang ? HoldStyle.Handle : _kind == ShotKind.Lob ? HoldStyle.Cup : HoldStyle.Hover;
             FindGrip();
             if (def != null && def.held != null) _model = Instantiate(def.held, _holder, false);    // a skin throws something else
+            else if (def != null && def.heldProp != null) _model = Instantiate(def.heldProp, _holder, false);
             else if (_kind == ShotKind.Straight)
             {
                 var shot = def?.GetProjectile(team, 0) ?? fallback;
@@ -283,6 +304,7 @@ namespace DawnOfPlay.HitMaster
             }
             foreach (var t in _model.GetComponentsInChildren<Transform>(true))
                 t.gameObject.layer = gameObject.layer;
+            _tool = _model.GetComponent<HeldTool>();
         }
 
         GameObject Part(string key, Transform parent, Material material)
@@ -340,6 +362,9 @@ namespace DawnOfPlay.HitMaster
                 {
                     rotation = Quaternion.LookRotation(face, axis) * Quaternion.Euler(0, 180, 0);
                     position -= axis * (.02f * size);
+                    // fully charged it trembles in the hand
+                    if (_tool != null && fighter != null && fighter.IsCharging && fighter.Charge01 >= 1f)
+                        position += axis * (.012f * Mathf.Sin(time * 61f)) + face * (.012f * Mathf.Sin(time * 47f));
                 }
             }
             else if (_hold == HoldStyle.Cup)
@@ -349,12 +374,26 @@ namespace DawnOfPlay.HitMaster
                 position = InHand(hand, BallAt + Vector3.forward * (0.224f * size - BallRadius));
                 rotation *= Quaternion.Euler(0, 0, -14);
             }
+            else if (_hold == HoldStyle.Crate)
+            {
+                // Something with sides and a bottom turns with the hand, so the fingers stay outside of it.
+                size *= BallScale / 0.93f;
+                position = InHand(hand, BallAt + Vector3.forward * (CrateBottom * (size / BallScale - 1f)));
+                rotation = Quaternion.LookRotation(HandAxis(hand, Vector3.right), HandAxis(hand, Vector3.forward));
+            }
             else
             {
                 // Keep the spell directly over the palm, including during a cast.
                 float hover = _kind == ShotKind.Fire ? .36f : .31f;
                 position = grip + up * (hover + .024f * Mathf.Sin(time * 4)) * size;
                 size *= 1f + .24f * wind01;
+                // a beam gathers in the hand: the more, the bigger, and it trembles when it is full
+                if (_kind == ShotKind.Beam && fighter != null && (fighter.IsCharging || fighter.IsBeamLocked))
+                {
+                    float full = fighter.IsCharging ? fighter.Charge01 : 1f;
+                    size *= 1f + .85f * full + (full >= 1f ? .07f * Mathf.Sin(time * 55f) : 0f);
+                    position += up * (.16f * full);
+                }
             }
             _holder.SetPositionAndRotation(position, rotation);
             _holder.localScale = Vector3.one * (size * (1f - Mathf.Pow(1f - show, 3f)) /

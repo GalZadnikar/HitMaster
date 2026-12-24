@@ -54,10 +54,12 @@ namespace DawnOfPlay.HitMaster
             }
 
             /// <summary>A hero that is the player's from now on.</summary>
-            public static Drop NewHero(int hero)
+            /// <summary>A new hero, or with the number of a look (see Skins) a new skin.</summary>
+            public static Drop NewHero(int look)
             {
-                var def = Champions.Get(hero);
-                return new Drop(def.cardArt != null ? def.cardArt : def.portrait, def.displayName, 0, hero);
+                var def = Skins.Dress(look);
+                var dress = Skins.Get(look);
+                return new Drop(def.cardArt != null ? def.cardArt : def.portrait, dress != null ? dress.displayName : def.displayName, 0, look);
             }
         }
 

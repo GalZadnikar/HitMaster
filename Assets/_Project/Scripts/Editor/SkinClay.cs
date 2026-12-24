@@ -22,7 +22,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         public static void NewPalette() => Colors.Clear();
 
-        static Vector2 Uv(string hex)
+        /// <summary>The place of a colour in the palette that is in use.</summary>
+        internal static Vector2 Uv(string hex)
         {
             hex = hex.ToLowerInvariant();
             int i = Colors.IndexOf(hex);

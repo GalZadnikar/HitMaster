@@ -1,5 +1,5 @@
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace DawnOfPlay.HitMaster
 {
@@ -9,7 +9,7 @@ namespace DawnOfPlay.HitMaster
         public Fighter ally, rival;
         public GameObject extras;
         public FighterHud allyHud, rivalHud, home, away;
-        public Text blue, red;
+        public TMP_Text blue, red;
         public Transform[] scenery;
         public Renderer[] courts;
         public StageSelector stages;

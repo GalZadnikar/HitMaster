@@ -10,7 +10,9 @@ namespace DawnOfPlay.HitMaster
         static readonly Color32[] Palette = {
             new(255,132,34,255), new(17,183,211,255), new(175,77,244,255),
             new(33,201,138,255), new(254,70,119,255), new(64,106,244,255),
-            new(255,186,38,255)
+            new(255,186,38,255),
+            // Quill, Rollo, Buzzy, Volt
+            new(126,200,52,255), new(255,118,74,255), new(196,84,240,255), new(104,74,255,255)
         };
         static Material _cosmic;
 

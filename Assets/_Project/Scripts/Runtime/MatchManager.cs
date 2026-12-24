@@ -217,6 +217,7 @@ namespace DawnOfPlay.HitMaster
             }
             MatchId++;
             _playerScore = _enemyScore = 0;
+            _gaveUp = false;
             ForgetFallen();
 
             bool online = mode == MatchMode.Host || mode == MatchMode.Client;
@@ -563,6 +564,27 @@ namespace DawnOfPlay.HitMaster
             EndMatch(playerWon);
         }
 
+        bool _gaveUp;
+
+        /// <summary>The player of this phone gives up: a loss, at once. It books the trophies but pays nothing. (A joined phone asks the host.)</summary>
+        public void Surrender()
+        {
+            if (!MatchLive || Mode == MatchMode.Client || Mode == MatchMode.Tutorial) return;
+            _gaveUp = true;
+            _enemyScore = Goal;
+            UpdateScore();
+            EndMatch(false);
+        }
+
+        /// <summary>Host: the friend on the other phone gave up.</summary>
+        public void FriendGaveUp()
+        {
+            if (!MatchLive || Mode != MatchMode.Host || Teams) return;
+            _playerScore = Goal;
+            UpdateScore();
+            EndMatch(true, "THEY GAVE UP");
+        }
+
         /// <summary>Debug panel: another hero (or the same one in another skin) right where the fighter stands.</summary>
         public void ChangeHero(Fighter f, int hero)
         {
@@ -581,19 +603,20 @@ namespace DawnOfPlay.HitMaster
             ShowBanner(Hazards.Title(kind), Hazards.Tint(kind), 2f, Hazards.Line(kind));
         }
 
-        void EndMatch(bool playerWon)
+        void EndMatch(bool playerWon, string under = null)
         {
             // a finished match that counts also pays coins, XP and pack progress, win or lose (leaving early pays nothing)
-            if (BookRank(playerWon)) LastReward = PlayerProfile.GrantMatch(playerWon, stats, Teams, player.ChampionIndex);
+            if (BookRank(playerWon) && !_gaveUp) LastReward = PlayerProfile.GrantMatch(playerWon, stats, Teams, player.ChampionIndex);
             MatchLive = false;
             _resultPlayerWon = playerWon;
             if (director != null) director.StopRound();
             if (respawnPicker != null) respawnPicker.Hide();
             if (Teams) court.Finish(this,playerWon);
             else (playerWon ? player : enemy).Celebrate();
-            ShowBanner(playerWon ? "VICTORY!" : "DEFEAT", playerWon ? new Color(1f, 0.85f, 0.2f) : new Color(1f, 0.35f, 0.3f), victoryDelay);
+            float show = _gaveUp ? victoryDelay * 0.55f : victoryDelay;
+            ShowBanner(playerWon ? "VICTORY!" : _gaveUp ? "SURRENDER" : "DEFEAT", playerWon ? new Color(1f, 0.85f, 0.2f) : new Color(1f, 0.35f, 0.3f), show, under);
             if (Mode != MatchMode.Client) MatchEnded?.Invoke(playerWon, _playerScore, _enemyScore);
-            StartCoroutine(VictoryRoutine());
+            StartCoroutine(VictoryRoutine(show));
         }
 
         /// <summary>Joined phone: the host's verdict (scores from this phone's point of view). The host has the final word.</summary>
@@ -607,9 +630,9 @@ namespace DawnOfPlay.HitMaster
             else _resultPlayerWon = iWon;
         }
 
-        IEnumerator VictoryRoutine()
+        IEnumerator VictoryRoutine(float delay)
         {
-            float until = Time.unscaledTime + victoryDelay;
+            float until = Time.unscaledTime + delay;
             while (Time.unscaledTime < until) yield return null;
 
             if (controlsRoot != null) controlsRoot.SetActive(false);

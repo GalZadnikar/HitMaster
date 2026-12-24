@@ -44,8 +44,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
             // ---- the quests
             var content = PlainList(page, 446, 236, 14);
-            ShopHead(content, "Today", "TODAY", true);
-            ShopHead(content, "Week", "THIS WEEK", true);
+            ShopHead(content, "Today", "TODAY", null, true);
+            ShopHead(content, "Week", "THIS WEEK", null, true);
             var row = ClaimCell(content, "Row", 0, 0, 1032, 152);
             var tile = Frame(row, "Tile", Middle, -430, 4, 122, 118, Hex("0a1440"));
             Img(tile.transform, "Picture", "Icon_ItemIcons/128/Icon_Battle", Middle, 0, 0, 106, 106).preserveAspect = true;

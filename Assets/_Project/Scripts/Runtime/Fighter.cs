@@ -93,6 +93,8 @@ namespace DawnOfPlay.HitMaster
         [Range(0f, 1f)] public float hitSlowMultiplier = 0.35f;
         public float flashTime = 0.09f;
         public float squashAmount = 0.28f;
+        [Tooltip("From this much damage on a hit shakes the hero with full force; weaker ones much less. Several from one throw count as one.")]
+        public float heavyHit = 10f;
         [Tooltip("Blinks per second while invulnerable after a respawn.")]
         public float blinkRate = 9f;
 
@@ -145,11 +147,19 @@ namespace DawnOfPlay.HitMaster
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Fresh() => HoldFire = false;
 
-        public bool CanThrow => !HoldFire && !IsDropping && IsAlive && !controlLocked && !IsWindingUp && !IsStunned && _fireTimer <= 0f && Ammo >= 1f;
+        public bool CanThrow => !HoldFire && !IsDropping && IsAlive && !controlLocked && !IsWindingUp && !IsCharging && !IsRooted && !IsStunned && _fireTimer <= 0f && Ammo >= 1f;
+        /// <summary>Stands still while one shot of the ulti follows the other.</summary>
+        public bool IsRooted { get; private set; }
+        /// <summary>Nothing was thrown lately: some heroes throw more with a full hand.</summary>
+        public bool HandFull => Ammo >= maxAmmo - 0.001f;
         /// <summary>0..1; at 1 the ulti can be thrown. Kept through a K.O., emptied when a match starts.</summary>
         public float UltiCharge { get; private set; }
-        public bool UltiReady => ultiUnlocked && UltiCharge >= 1f;
-        public bool CanUlti => !HoldFire && !IsDropping && IsAlive && !controlLocked && !IsWindingUp && !IsStunned && UltiReady;
+        public bool UltiReady => HasUlti && UltiCharge >= 1f;
+        public bool CanUlti => !HoldFire && !IsDropping && IsAlive && !controlLocked && !IsWindingUp && !IsRooted && !IsStunned && UltiReady;
+        /// <summary>This hero has an ulti, and is far enough to use it.</summary>
+        public bool HasUlti => ultiUnlocked && (Champion == null || !Champion.noUlti);
+        /// <summary>The ulti comes back by itself every few seconds.</summary>
+        public bool UltiByTime => Champion != null && Champion.ultiCooldown > 0f;
         /// <summary>Hero level and boosts for this match. Set before the champion is applied (see SetChampion).</summary>
         [NonSerialized] public Loadout loadout = Loadout.Basic;
         public int powerLevel => loadout.level;
@@ -237,7 +247,8 @@ namespace DawnOfPlay.HitMaster
         readonly float[] _bonusTotal = new float[Bonus.Count];
 
         HeldWeapon _heldWeapon;
-        Vector3 ReleasePoint(Vector3 origin) => _heldWeapon != null ? _heldWeapon.ReleasePoint(origin) : origin;
+        /// <summary>Where the thing in the hand is right now ('origin' when there is nothing in it).</summary>
+        public Vector3 ReleasePoint(Vector3 origin) => _heldWeapon != null ? _heldWeapon.ReleasePoint(origin) : origin;
 
         void Awake()
         {
@@ -251,6 +262,7 @@ namespace DawnOfPlay.HitMaster
             }
             CacheRenderers();
             if (!TryGetComponent(out _heldWeapon)) _heldWeapon = gameObject.AddComponent<HeldWeapon>();
+            if (!GetComponent<ChargeSight>()) gameObject.AddComponent<ChargeSight>().fighter = this;
         }
 
         bool _modelKnown;
@@ -304,7 +316,9 @@ namespace DawnOfPlay.HitMaster
             if (animator != null && def.animations != null && animator.runtimeAnimatorController != def.animations)
                 animator.runtimeAnimatorController = def.animations;
 
+            StopCharge();
             Mods = Boosts.Mods(def, loadout);
+            SecondUlti = def.ultiSecond != null && Boosts.Chosen(def, loadout, Boosts.UltiStep) == 2;
             damage = def.damage * PowerScale * Mods.damage;
             maxHealth = def.health * PowerScale * Mods.health;
             projectileSpeed = def.projectileSpeed * Mods.shotSpeed;
@@ -346,6 +360,11 @@ namespace DawnOfPlay.HitMaster
             {
                 if (r == null || r.GetComponentInParent<HeroExtra>(true) != null) continue;
                 Transform parent = r.transform.parent;
+                if (parent != null && r.name.EndsWith(" Scarf"))
+                {
+                    r.gameObject.SetActive(own != null && own.scarf);
+                    continue;
+                }
                 if (parent == null || !LookGroups.Contains(parent.name)) continue;
                 bool on = wanted.Contains(r.name);
                 if (on)
@@ -424,6 +443,12 @@ namespace DawnOfPlay.HitMaster
 
             Grow(dt);
             if (_dropTimer > 0f) TickDrop(dt);
+            if (IsCharging) TickCharge(dt);
+            if (!isRemote && UltiByTime && HasUlti && IsAlive && !HoldFire && UltiCharge < 1f)
+            {
+                UltiCharge = Mathf.Min(1f, UltiCharge + dt / Champion.ultiCooldown);
+                if (UltiReady) UltiCharged?.Invoke(this);
+            }
 
             if (isRemote)
             {
@@ -433,7 +458,7 @@ namespace DawnOfPlay.HitMaster
 
             // --- movement
             Vector3 desired = Vector3.zero;
-            if (IsAlive && !controlLocked && !IsStunned && !IsDropping)
+            if (IsAlive && !controlLocked && !IsStunned && !IsDropping && !IsRooted)
             {
                 var input = Vector2.ClampMagnitude(MoveInput, 1f);
                 float speed = moveSpeed;
@@ -441,6 +466,7 @@ namespace DawnOfPlay.HitMaster
                 if (HasBonus(BonusType.Tiny)) speed *= tinySpeed;
                 if (_slowTimer > 0f) speed *= hitSlowMultiplier;
                 else if (IsWindingUp) speed *= windupMoveMultiplier;
+                else if (IsCharging) speed *= Mods.chargeWalk;
                 if (_chillTimer > 0f) speed *= _chillMultiplier;
                 desired = new Vector3(input.x, 0f, input.y) * speed;
             }
@@ -483,6 +509,7 @@ namespace DawnOfPlay.HitMaster
             // --- animation (strafe blend tree in local space)
             if (animator != null)
             {
+                if (_animDue > 0f && Time.time >= _animDue) { _animDue = 0f; animator.SetFloat(ThrowSpeedId, 1f); }   // the beam is out: the arm swings through
                 Vector3 local = transform.InverseTransformDirection(_moveVelocity) / Mathf.Max(0.01f, moveSpeed);
                 animator.SetFloat(MoveXId, Mathf.Clamp(local.x, -1f, 1f), 0.08f, dt);
                 animator.SetFloat(MoveZId, Mathf.Clamp(local.z, -1f, 1f), 0.08f, dt);
@@ -509,6 +536,7 @@ namespace DawnOfPlay.HitMaster
 
             if (animator != null)
             {
+                if (_animDue > 0f && Time.time >= _animDue) { _animDue = 0f; animator.SetFloat(ThrowSpeedId, 1f); }
                 Vector3 local = transform.InverseTransformDirection(Velocity) / Mathf.Max(0.01f, moveSpeed);
                 animator.SetFloat(MoveXId, Mathf.Clamp(local.x, -1f, 1f), 0.1f, dt);
                 animator.SetFloat(MoveZId, Mathf.Clamp(local.z, -1f, 1f), 0.1f, dt);
@@ -556,10 +584,12 @@ namespace DawnOfPlay.HitMaster
                 TriggerSplit();
                 return true;
             }
+            if (Charges && IsCharging) return ReleaseCharge(direction, distance);
             if (!CanThrow) return false;
             direction.y = 0f;
             if (direction.sqrMagnitude < 0.0001f) direction = Arena.Forward(team);
-            _throwRoutine = StartCoroutine(ThrowRoutine(direction.normalized, distance));
+            if (Charges) BeginCharge(direction.normalized, true, distance);
+            else _throwRoutine = StartCoroutine(ThrowRoutine(direction.normalized, distance));
             return true;
         }
 
@@ -570,6 +600,7 @@ namespace DawnOfPlay.HitMaster
         public bool TryUlti(Vector3 direction, float distance = -1f)
         {
             if (!CanUlti) return false;
+            StopCharge();   // the ammo that was being charged stays in the hand
             direction.y = 0f;
             if (direction.sqrMagnitude < 0.0001f) direction = Arena.Forward(team);
             _throwRoutine = StartCoroutine(ThrowRoutine(direction.normalized, distance, true));
@@ -589,7 +620,8 @@ namespace DawnOfPlay.HitMaster
 
         public void AddUltiCharge(float damageDealt)
         {
-            if (!ultiUnlocked || ultiChargeDamage <= 0f || damageDealt <= 0f || UltiReady) return;
+            if (!HasUlti || ultiChargeDamage <= 0f || damageDealt <= 0f || UltiReady) return;
+            if (UltiByTime && damageDealt < 1000f) return;  // only its clock counts (and the debug panel)
             float need = ultiChargeDamage * PowerScale; // stronger heroes hit harder, but don't fill it with fewer hits
             UltiCharge = Mathf.Clamp01(UltiCharge + damageDealt / need);
             if (!UltiReady) return;
@@ -617,18 +649,44 @@ namespace DawnOfPlay.HitMaster
         {
             int id = ++_throwId;
             bool ice = IceReady || (ulti && Kind == ShotKind.Frost);
-            float wait = windup + extraWindup;
+            bool row = ulti && InARow, beam = Charges && !(ulti && OwnUlti);
+            float wait = (ulti && Champion != null && Champion.ultiWindup > 0f ? Champion.ultiWindup : windup) + extraWindup;
+            float reach = beam ? BeamReach(ulti) : 0f, power = beam && !ulti ? BeamPower : 1f;
             IsWindingUp = true;
+            IsRooted = row;
             _throwDir = dir;
             _throwFaceTimer = wait + 0.2f;
-            ThrowStarted?.Invoke(dir);
-            PlayThrowAnimation(wait);
+            if (beam) LockBeam(wait, reach, ulti);
+            ThrowStarted?.Invoke(Charges && ulti ? dir * 2f : dir);     // twice as long = the ulti of a beam (see PlayRemoteThrowStart)
+            PlayThrowAnimation(wait, beam);
 
             yield return new WaitForSeconds(wait);
 
             IsWindingUp = false;
             if (IsAlive)
             {
+                _beamReach = reach;
+                _beamPower = power;
+                if (row)
+                {
+                    // one after the other. (Not a routine of its own: a stun has to stop all of it.)
+                    UltiCharge = 0f;
+                    UltiFired?.Invoke(this);
+                    int n = Mathf.Max(1, Champion.ultiPellets);
+                    float gap = Champion.ultiInterval;
+                    for (int i = 0; i < n && IsAlive; i++)
+                    {
+                        FireOfRow(dir, distance, i, n);
+                        if (i == n - 1) break;
+                        _throwFaceTimer = gap + 0.2f;
+                        PlayThrowAnimation(gap);
+                        yield return new WaitForSeconds(gap);
+                    }
+                    IsRooted = false;
+                    _fireTimer = fireInterval;
+                    if (_throwId == id) _throwRoutine = null;
+                    yield break;
+                }
                 FireVolley(dir, distance, ice, ulti);
                 if (ulti)
                 {
@@ -644,27 +702,242 @@ namespace DawnOfPlay.HitMaster
                     yield return new WaitForSeconds(doubleThrowDelay);
                     if (IsAlive && !IsStunned) FireVolley(dir, distance);
                 }
+                if (beam && !ulti && Mods.echo > 0f)
+                {
+                    // the same beam once more, from where it was fired
+                    var again = _lastBeam;
+                    again.damage = Tenth(again.damage * Mods.echo);
+                    again.volleyStart = false;
+                    again.localVolley = ++_throwId;
+                    id = _throwId;
+                    yield return new WaitForSeconds(EchoDelay);
+                    if (IsAlive && !IsStunned) SpawnLocal(again);
+                }
             }
+            IsRooted = false;
             if (_throwId == id) _throwRoutine = null;
         }
 
-        void PlayThrowAnimation(float wait)
+        /// <summary>The player picked the hero's other ulti (the second option of the third power-up).</summary>
+        public bool SecondUlti { get; private set; }
+        /// <summary>The ulti is a row of shots.</summary>
+        public bool InARow => Champion != null && Champion.ultiInterval > 0f && !SecondUlti;
+        /// <summary>The ulti is not simply a stronger normal shot.</summary>
+        public bool OwnUlti => Champion != null && (SecondUlti || Champion.ultiProjectile != null);
+
+        /// <summary>
+        /// One shot of a row. In a fan they go from left to right around the aim; shots that land on a spot go where the
+        /// opponent is now (only the first one goes exactly where it was aimed).
+        /// </summary>
+        void FireOfRow(Vector3 dir, float distance, int i, int count)
+        {
+            if (!Lobs(true)) dir = Quaternion.Euler(0f, RowAngle(i, count), 0f) * dir;
+            else if (i > 0 && opponent != null && opponent.IsAlive)
+            {
+                Vector3 to = opponent.transform.position - transform.position;
+                to.y = 0f;
+                if (to.sqrMagnitude > 0.01f) { dir = to.normalized; distance = to.magnitude; }
+            }
+            _throwDir = dir;
+            _throwFaceTimer = 0.25f;
+            var spec = MakeSpec(dir, distance, true, true, true);
+            SpawnLocal(spec);
+            Punch(-0.08f, 0.16f);
+            if (GameFeel.Instance != null) GameFeel.Instance.PlayThrow(this, ReleasePoint(spec.origin), dir);
+            VolleyFired?.Invoke(this);
+        }
+
+        /// <summary>Degrees to the side of each shot in a row: the first one far left, the last one far right.</summary>
+        public float RowAngle(int i, int count) => Champion == null ? 0f : (i - (count - 1) * 0.5f) * Champion.ultiAngle;
+
+        /// <summary>The shot leaves the hand 0.25 s into the clip. 'drawn' = the arm is back already (a charged beam).</summary>
+        void PlayThrowAnimation(float wait, bool drawn = false)
         {
             ThrowAnimStarted?.Invoke(wait);
             if (animator == null) return;
-            animator.SetFloat(ThrowSpeedId, Mathf.Clamp(0.25f / Mathf.Max(0.05f, wait), 0.8f, 2.5f));
-            animator.CrossFadeInFixedTime("Throw", 0.04f, 1, 0f);
+            float from = drawn ? 0.12f : 0f;
+            animator.SetFloat(ThrowSpeedId, Mathf.Clamp((0.25f - from) / Mathf.Max(0.05f, wait), drawn ? 0.25f : 0.8f, 2.5f));
+            animator.CrossFadeInFixedTime("Throw", 0.04f, 1, from);
+            _animDue = drawn ? Time.time + wait : 0f;
+        }
+
+        // ---------------------------------------------------------------- charging a beam
+
+        const float EchoDelay = 0.42f, QuickRelease = 0.2f;
+
+        /// <summary>This hero holds to charge and lets go to fire.</summary>
+        public bool Charges => Kind == ShotKind.Beam;
+        public bool IsCharging { get; private set; }
+        /// <summary>Let go: the beam goes off in a moment, and its line doesn't move any more.</summary>
+        public bool IsBeamLocked => Charges && Time.time < _lockUntil;
+        /// <summary>0..1: how far the beam is charged.</summary>
+        public float Charge01 { get; private set; }
+        /// <summary>1 just after it was let go, 0 when it goes off.</summary>
+        public float Lock01 => _lockTime <= 0f ? 0f : Mathf.Clamp01((_lockUntil - Time.time) / _lockTime);
+        /// <summary>Counts every beam that was let go (a bot looks at each one once).</summary>
+        public int LockCount { get; private set; }
+        public bool BeamIsUlti { get; private set; }
+        /// <summary>The line of the beam that is being charged or about to go off.</summary>
+        public Vector3 BeamDirection => _throwDir;
+        public float BeamLength => IsBeamLocked ? _lockReach : BeamReach(false);
+        /// <summary>Half as wide as the beam.</summary>
+        public float BeamRadius(bool ulti)
+        {
+            var shot = ShotPrefab(ulti);
+            return shot == null ? 0.5f : shot.radius * Mods.shotSize * (ulti || HasBonus(BonusType.Special) ? shot.powerScale : 1f);
+        }
+
+        bool _autoCharge, _tracks, _goWhenFree;
+        float _autoAngle, _autoReach, _chargeHeld, _lockUntil, _lockTime, _lockReach, _beamReach, _beamPower = 1f, _animDue;
+        ShotSpec _lastBeam;
+
+        float BeamReach(bool ulti) => ulti || Champion == null ? range : Mathf.Lerp(Champion.tapRange, range, Charge01);
+        float BeamPower => Champion == null ? 1f : Mathf.Lerp(Champion.tapDamage, 1f, Charge01);
+
+        /// <summary>The thumb aims a beam: starts the charge as soon as it can, and turns the line along.</summary>
+        public void HoldCharge(Vector3 direction)
+        {
+            if (!Charges) return;
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.0001f) return;
+            if (!IsCharging)
+            {
+                if (CanThrow) BeginCharge(direction.normalized, false, -1f);
+                return;
+            }
+            _autoCharge = false;
+            _throwDir = direction.normalized;
+        }
+
+        /// <summary>Charged by a thumb that is still down (not by a tap, which fires on its own).</summary>
+        public bool HeldByHand => IsCharging && !_autoCharge;
+
+        /// <param name="auto">It fires by itself as soon as it reaches: a tap, or a bot.</param>
+        void BeginCharge(Vector3 direction, bool auto, float distance)
+        {
+            IsCharging = true;
+            Charge01 = _chargeHeld = 0f;
+            _goWhenFree = false;
+            _throwDir = direction;
+            _autoCharge = auto;
+            if (auto) AimCharge(direction, distance);
+            ThrowStarted?.Invoke(direction);
+            PlayThrowAnimation(0.25f);
+        }
+
+        /// <summary>Aimed about at the opponent it follows them while it charges; aimed at something else (a box) it stays.</summary>
+        void AimCharge(Vector3 direction, float distance)
+        {
+            _autoReach = distance > 0f ? distance + 0.6f : range;
+            _tracks = false;
+            if (opponent == null || !opponent.IsAlive) return;
+            Vector3 to = opponent.transform.position - transform.position;
+            to.y = 0f;
+            if (to.sqrMagnitude < 0.01f) return;
+            _autoAngle = Vector3.SignedAngle(to, direction, Vector3.up);
+            _tracks = Mathf.Abs(_autoAngle) < 14f;
+            if (distance <= 0f) _autoReach = to.magnitude + 0.9f;
+        }
+
+        /// <summary>Let go. After a very short hold it goes on by itself until it reaches the opponent, so a quick flick is not wasted.</summary>
+        bool ReleaseCharge(Vector3 direction, float distance)
+        {
+            if (IsStunned) { _goWhenFree = true; return true; }     // it stays charged, and goes off as soon as he can move again
+            direction.y = 0f;
+            if (!_autoCharge && direction.sqrMagnitude > 0.0001f) _throwDir = direction.normalized;
+            if (!_autoCharge && _chargeHeld < QuickRelease)
+            {
+                _autoCharge = true;
+                AimCharge(_throwDir, -1f);
+                return true;
+            }
+            GoOff();
+            return true;
+        }
+
+        void GoOff()
+        {
+            IsCharging = false;
+            _throwRoutine = StartCoroutine(ThrowRoutine(_throwDir, -1f));
+        }
+
+        /// <summary>The thumb went back to the middle: nothing happens, and the ammo is still there. (Not while stunned: then nobody can do anything.)</summary>
+        public void CancelCharge()
+        {
+            if (!IsCharging || (IsStunned && IsAlive && !controlLocked)) return;
+            StopCharge();
+            if (animator != null) animator.CrossFadeInFixedTime("Empty", 0.12f, 1, 0f);
+            if (!isRemote) ThrowStarted?.Invoke(Vector3.zero);
+        }
+
+        void StopCharge()
+        {
+            IsCharging = false;
+            Charge01 = _chargeHeld = 0f;
+            _lockUntil = _animDue = 0f;
+            BeamIsUlti = false;
+        }
+
+        void LockBeam(float wait, float reach, bool ulti)
+        {
+            _lockTime = wait;
+            _lockUntil = Time.time + wait;
+            _lockReach = reach;
+            BeamIsUlti = ulti;
+            LockCount++;
+        }
+
+        void TickCharge(float dt)
+        {
+            if (!IsAlive || controlLocked)
+            {
+                CancelCharge();
+                return;
+            }
+            if (IsStunned) return;      // what is charged stays charged; it only doesn't get more
+            if (_goWhenFree)
+            {
+                _goWhenFree = false;
+                if (!isRemote) { GoOff(); return; }
+            }
+            _chargeHeld += dt;
+            float full = Mathf.Max(0.1f, (Champion != null ? Champion.chargeTime : 1f) * Mods.charge * (HasBonus(BonusType.RapidFire) ? 0.6f : 1f));
+            Charge01 = Mathf.MoveTowards(Charge01, 1f, dt / full);
+            if (animator != null && _chargeHeld > 0.13f) animator.SetFloat(ThrowSpeedId, 0f);    // the arm stays back
+            if (isRemote)
+            {
+                _throwDir = transform.forward;
+                if (_chargeHeld > 8f) StopCharge();     // its phone is gone
+                return;
+            }
+            _throwFaceTimer = 0.1f;
+            if (_autoCharge)
+            {
+                bool there = BeamReach(false) >= _autoReach;
+                if (_tracks && opponent != null && opponent.IsAlive)
+                {
+                    Vector3 to = opponent.transform.position - transform.position;
+                    to.y = 0f;
+                    if (to.sqrMagnitude > 0.01f) _throwDir = Quaternion.Euler(0f, _autoAngle, 0f) * to.normalized;
+                    there = BeamReach(false) >= to.magnitude + 0.9f;
+                }
+                if (there || Charge01 >= 1f) GoOff();
+            }
+            else if (Charge01 >= 1f && _chargeHeld > full + (Champion != null ? Champion.holdTime : 1.5f)) GoOff();
         }
 
         /// <summary>One throw: a single projectile, or a three-way spread with the triple shot bonus.</summary>
         void FireVolley(Vector3 dir, float distance, bool ice = false, bool ulti = false)
         {
             bool power = ulti || HasBonus(BonusType.Special);
-            var first = MakeSpec(dir, distance, power, true, ulti);
+            int more = Pellets(ulti);
+            var first = MakeSpec(Quaternion.Euler(0f, PelletAngle(0, more, ulti), 0f) * dir, distance, power, true, ulti);
             first.iceTrail = ice;
+            if (Charges) _lastBeam = first;
             SpawnLocal(first);
+            for (int i = 1; i < more; i++) SpawnLocal(MakeSpec(Quaternion.Euler(0f, PelletAngle(i, more, ulti), 0f) * dir, distance, power, false, ulti));
             // an ulti that is a shot of its own never comes three times
-            if (HasBonus(BonusType.TripleShot) && !(ulti && Champion != null && Champion.ultiProjectile != null))
+            if (HasBonus(BonusType.TripleShot) && !(ulti && OwnUlti))
             {
                 SpawnLocal(MakeSpec(Quaternion.Euler(0f, -tripleShotAngle, 0f) * dir, distance, power, false, ulti));
                 SpawnLocal(MakeSpec(Quaternion.Euler(0f, tripleShotAngle, 0f) * dir, distance, power, false, ulti));
@@ -672,6 +945,24 @@ namespace DawnOfPlay.HitMaster
             Punch(-0.1f, 0.2f);
             if (GameFeel.Instance != null) GameFeel.Instance.PlayThrow(this, ReleasePoint(first.origin), dir);
             VolleyFired?.Invoke(this);
+        }
+
+        /// <summary>How many fly in one throw.</summary>
+        public int Pellets(bool ulti)
+        {
+            if (Champion == null || (ulti && SecondUlti)) return 1;
+            int n = ulti ? Champion.ultiPellets : HasBonus(BonusType.Special) ? Champion.powerPellets : Champion.pellets;
+            return Mathf.Max(1, n) + (Kind == ShotKind.Quills ? Mods.extraQuills + (HandFull ? Mods.fullHand : 0) : 0);
+        }
+
+        /// <summary>Degrees to the side for each of them. Number 0 is the one in the middle (or next to it), then left and right in turn.</summary>
+        public float PelletAngle(int i, int count, bool ulti)
+        {
+            if (Champion == null || count < 2) return 0f;
+            if (ulti && InARow) return RowAngle(i, count);
+            float step = (ulti ? Champion.ultiAngle : Champion.pelletAngle) * Mods.spread;
+            int side = (i + 1) / 2 * (i % 2 == 0 ? -1 : 1);
+            return (side + (count % 2 == 0 ? -0.5f : 0f)) * step;
         }
 
         ShotSpec MakeSpec(Vector3 dir, float distance, bool power, bool volleyStart, bool ulti = false)
@@ -682,8 +973,8 @@ namespace DawnOfPlay.HitMaster
                 direction = dir,
                 origin = transform.position + dir * 0.6f + Vector3.up * throwHeight,
                 speed = projectileSpeed,
-                range = range,
-                damage = Tenth(damage * DamageScale * (ulti ? ultiDamageMultiplier : 1f)),
+                range = Charges ? _beamReach : range,
+                damage = Tenth(damage * DamageScale * (ulti ? UltiFactor : 1f) * (Charges ? _beamPower : 1f)),
                 power = power,
                 ulti = ulti,
                 volleyStart = volleyStart,
@@ -693,12 +984,15 @@ namespace DawnOfPlay.HitMaster
             return spec;
         }
 
+        float UltiFactor => SecondUlti ? Champion.ultiSecondDamage : Champion != null && Champion.ultiDamage > 0f ? Champion.ultiDamage : ultiDamageMultiplier;
+
         // ---- shots that land on a chosen spot
 
         /// <summary>What flies when this fighter throws. The ulti may be a shot of its own.</summary>
         public Projectile ShotPrefab(bool ulti)
         {
             if (Champion == null) return projectilePrefab;
+            if (ulti && SecondUlti) return Champion.ultiSecond;
             return ulti && Champion.ultiProjectile != null ? Champion.ultiProjectile : Champion.GetProjectile(team, 0);
         }
 
@@ -788,7 +1082,7 @@ namespace DawnOfPlay.HitMaster
 
         /// <summary>The champion's second number, grown like the first one: a shard of a splitter, a black hole that closes.</summary>
         public float SecondDamage(bool ulti = false) =>
-            Tenth((Champion != null ? Champion.childDamage * Mods.shardDamage : damage) * PowerScale * DamageScale * (ulti ? ultiDamageMultiplier : 1f));
+            Tenth((Champion != null ? Champion.childDamage * Mods.shardDamage : damage) * PowerScale * DamageScale * (ulti ? UltiFactor : 1f));
 
         /// <summary>One decimal is enough. (Whole numbers would swallow a level: 5% of a small hit is less than 1.)</summary>
         static float Tenth(float value) => Mathf.Round(value * 10f) * 0.1f;
@@ -838,7 +1132,8 @@ namespace DawnOfPlay.HitMaster
         {
             if (_throwRoutine != null) StopCoroutine(_throwRoutine);
             _throwRoutine = null;
-            IsWindingUp = false;
+            IsWindingUp = IsRooted = false;
+            StopCharge();
         }
 
         // ---------------------------------------------------------------- remote fighter (multiplayer)
@@ -846,8 +1141,35 @@ namespace DawnOfPlay.HitMaster
         /// <summary>The other player started a throw: play the wind-up.</summary>
         public void PlayRemoteThrowStart(Vector3 dir)
         {
-            if (IsAlive) PlayThrowAnimation(windup);
+            if (!IsAlive) return;
+            if (!Charges) { PlayThrowAnimation(windup); return; }
+            // a beam: the first word is that it charges, the second that it was let go. No direction = it was cancelled.
+            float length = dir.magnitude;
+            if (length < 0.1f) { CancelCharge(); return; }
+            bool ulti = length > 1.5f;
+            if (ulti && OwnUlti)
+            {
+                StopCharge();
+                _throwDir = dir.normalized;
+                PlayThrowAnimation(Champion.ultiWindup > 0f ? Champion.ultiWindup : windup);
+                return;
+            }
+            if (!ulti && !IsCharging)
+            {
+                IsCharging = true;
+                Charge01 = _chargeHeld = 0f;
+                _throwDir = dir;
+                PlayThrowAnimation(0.25f);
+                return;
+            }
+            _throwDir = dir.normalized;
+            float wait = ulti && Champion.ultiWindup > 0f ? Champion.ultiWindup : windup;
+            LockBeam(wait, BeamReach(ulti), ulti);
+            IsCharging = false;
+            PlayThrowAnimation(wait, true);
         }
+
+        float _rowSeen = -10f;
 
         /// <summary>A copy of a projectile the other player created.</summary>
         public Projectile SpawnRemoteShot(ShotSpec spec, int netId, float advance)
@@ -858,7 +1180,9 @@ namespace DawnOfPlay.HitMaster
                 if (spec.ulti)
                 {
                     UltiCharge = 0f;
-                    UltiFired?.Invoke(this);
+                    if (!InARow || Time.time - _rowSeen > 1.5f) UltiFired?.Invoke(this);    // a row of shots is one ulti
+                    _rowSeen = Time.time;
+                    if (InARow) PlayThrowAnimation(Champion.ultiInterval);
                 }
                 Punch(-0.1f, 0.2f);
                 if (GameFeel.Instance != null) GameFeel.Instance.PlayThrow(this, ReleasePoint(spec.origin), spec.direction);
@@ -875,10 +1199,10 @@ namespace DawnOfPlay.HitMaster
             if (healthAfter <= 0f) amount = Mathf.Min(amount, Health);
             Health = Mathf.Clamp(healthAfter, 0f, maxHealth);
             Flash();
-            if (!light) Punch(squashAmount, 0.35f);
+            if (!light) Shaken(amount);
             Damaged?.Invoke(this, amount, !light);
             if (Health <= 0f) Die();
-            else if (!light && animator != null && !IsStunned) animator.CrossFadeInFixedTime("GetHit", 0.04f, 0, 0f);
+            else if (!light) Stagger();
         }
 
         /// <summary>Ammo reported by the other phone (it keeps reloading here between reports).</summary>
@@ -898,6 +1222,31 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Health left after this much damage. Less than half a point is a knock-out: nobody stands there with 0 health.</summary>
         public float HealthAfter(float amount) => Health - amount < 0.5f ? 0f : Health - amount;
 
+        /// <summary>
+        /// 0..1: how hard the last hit shook this fighter. Small hits do it much less, and the second quill of the same throw not at
+        /// all (0): five of them are one blow, not five. The camera and the vibration go by it too (GameFeel.PlayHit).
+        /// </summary>
+        public float HitWeight { get; private set; } = 1f;
+        float _shakenAt = -1f, _shakenBy;
+
+        float Shaken(float amount)
+        {
+            float hard = amount >= heavyHit ? 1f : Mathf.Lerp(0.12f, 0.6f, amount / Mathf.Max(0.1f, heavyHit));
+            bool same = Time.time - _shakenAt < 0.18f;
+            HitWeight = same && hard <= _shakenBy + 0.01f ? 0f : hard;
+            if (HitWeight <= 0f) return 0f;
+            _shakenAt = Time.time;
+            _shakenBy = hard;
+            Punch(squashAmount * hard, 0.35f);
+            return hard;
+        }
+
+        void Stagger()
+        {
+            // (not while a beam is charged: the arm has to stay back, or it looks as if the charge was lost)
+            if (HitWeight > 0.7f && animator != null && !IsStunned && !IsCharging && !IsBeamLocked) animator.CrossFadeInFixedTime("GetHit", 0.04f, 0, 0f);
+        }
+
         public void TakeHit(float amount, Vector3 direction, Fighter attacker)
         {
             if (!IsAlive || IsInvulnerable) return;
@@ -907,15 +1256,29 @@ namespace DawnOfPlay.HitMaster
             HurtByGround = false;
 
             direction.y = 0f;
-            _knockVelocity = direction.normalized * knockback;
-            _slowTimer = hitSlowTime;
             Flash();
-            Punch(squashAmount, 0.35f);
+            float hard = Shaken(amount);
+            if (hard > 0f)
+            {
+                _knockVelocity = direction.normalized * (knockback * hard);
+                _slowTimer = Mathf.Max(_slowTimer, hitSlowTime * hard);
+            }
             if (attacker != null && attacker != this) attacker.LandedHit(amount);
             Damaged?.Invoke(this, amount, true);
 
             if (Health <= 0f) Die();
-            else if (animator != null && !IsStunned) animator.CrossFadeInFixedTime("GetHit", 0.04f, 0, 0f);
+            else Stagger();
+        }
+
+        int _boltsLanded;
+        float _boltAt = -10f;
+
+        /// <summary>How many shots of this fighter's row have hit already. Called for every one that does (on the phone that decides it).</summary>
+        public int CountRowHit()
+        {
+            if (Time.time - _boltAt > 2.2f) _boltsLanded = 0;
+            _boltAt = Time.time;
+            return _boltsLanded++;
         }
 
         /// <summary>A small tick of damage with no knockback (burning ground). False while on cooldown / invulnerable.</summary>
@@ -968,7 +1331,19 @@ namespace DawnOfPlay.HitMaster
             if (!IsAlive || controlLocked || IsInvulnerable) return;
             StunnedByTrap = trap;
             _stunTimer = Mathf.Max(_stunTimer, seconds);
-            CancelThrow();
+            if (!IsCharging)
+            {
+                // a beam that is being charged waits until he can move again, also one that was just let go
+                bool back = Charges && IsBeamLocked && !BeamIsUlti;
+                float charge = Charge01, held = _chargeHeld;
+                CancelThrow();
+                if (back)
+                {
+                    IsCharging = _goWhenFree = true;
+                    Charge01 = charge;
+                    _chargeHeld = held;
+                }
+            }
             _moveVelocity = Vector3.zero;
             if (stunEffect != null) stunEffect.SetActive(true);
             if (animator != null)
@@ -985,6 +1360,7 @@ namespace DawnOfPlay.HitMaster
             _stunTimer = 0f;
             if (stunEffect != null) stunEffect.SetActive(false);
             if (IsAlive && animator != null) animator.CrossFadeInFixedTime("Locomotion", 0.15f, 0);
+            if (IsAlive && animator != null && IsCharging) animator.CrossFadeInFixedTime("Throw", 0.08f, 1, 0.12f);    // the arm goes back again: he is still charging
         }
 
         void Die()
@@ -1036,7 +1412,8 @@ namespace DawnOfPlay.HitMaster
 
             Health = maxHealth;
             Ammo = maxAmmo;
-            IsWindingUp = false;
+            IsWindingUp = IsRooted = false;
+            StopCharge();
             controlLocked = false;
             MoveInput = Vector2.zero;
             AimOverride = null;

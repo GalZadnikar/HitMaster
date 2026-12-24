@@ -9,6 +9,8 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Gems for money. The store's own prices replace the texts later.</summary>
         public static readonly int[] GemPiles = { 80, 500, 1200 };
         static readonly string[] GemPrices = { "$0.99", "$4.99", "$9.99" };
+        /// <summary>The same prices as numbers, to work out how much more a bigger pile gives.</summary>
+        public static readonly float[] GemCents = { 99, 499, 999 };
         const string StarterPrice = "$1.99";
         const string Shelf = "Shop/View/Content/";
 
@@ -18,6 +20,7 @@ namespace DawnOfPlay.HitMaster
             Click(Shelf + "Daily/Gift", TakeGift);
             Click(Shelf + "Daily/Deal", BuyDeal);
             Click(Shelf + "Daily/Bundle", BuyBundle);
+            Click(Shelf + "SkinDay", BuyDaySkin);
             Click(Shelf + "PackRow/Pack0", () => BuyPacks(0, 1, PlayerProfile.PackGems));
             Click(Shelf + "PackRow/Pack1", () => BuyPacks(1, PlayerProfile.PackTrio, PlayerProfile.PackTrioGems));
             for (int i = 0; i < 3; i++)
@@ -42,6 +45,14 @@ namespace DawnOfPlay.HitMaster
 
             bool gift = PlayerProfile.GiftReady;
             Offer("Daily/Gift", gift, gift ? "FREE" : "TOMORROW", true);
+            if (T(Shelf + "Daily/Gift/Price") is Transform wants && wants.TryGetComponent<UiAlive>(out var eager)) eager.on = gift;
+            Show(Shelf + "Daily/Gift/Glints", gift);
+            PaintDaySkin();
+            if (shopStage != null)
+            {
+                shopStage.Show(0, PlayerProfile.StarterOwned ? -1 : PlayerProfile.StarterHero, Hero);
+                shopStage.Show(1, PlayerProfile.DaySkin > 0 ? PlayerProfile.DaySkin : -1, Hero);
+            }
 
             var star = Champions.Get(PlayerProfile.DealHero);
             HeroPop.On(T(Shelf + "Daily/Deal"), star);
@@ -61,6 +72,50 @@ namespace DawnOfPlay.HitMaster
             Price("PackRow/Pack0", PlayerProfile.Gems >= PlayerProfile.PackGems);
             Price("PackRow/Pack1", PlayerProfile.Gems >= PlayerProfile.PackTrioGems);
             for (int i = 0; i < 3; i++) Price("CoinRow/Coins" + i, PlayerProfile.Gems >= PlayerProfile.CoinPilePrices[i]);
+        }
+
+        void PaintDaySkin()
+        {
+            const string card = Shelf + "SkinDay";
+            int look = PlayerProfile.DaySkin;
+            var skin = Skins.Get(look);
+            Show(card, skin != null);
+            if (skin == null) return;
+            var tier = SkinTiers.Of(skin.tier);
+            bool mine = PlayerProfile.SkinOwned(skin), rich = PlayerProfile.Gems >= PlayerProfile.DaySkinPrice(skin);
+            HeroBackdrop.On(T(card + "/Window/Rays"), look);
+            Txt(card + "/Title", skin.displayName.ToUpperInvariant());
+            Txt(card + "/Kind", "<color=#" + ColorUtility.ToHtmlStringRGB(tier.color) + ">" + tier.name + " SKIN</color> FOR " + Champions.Get(look).displayName.ToUpperInvariant());
+            Txt(card + "/Note", skin.note);
+            Show(card + "/Off", !mine);
+            Show(card + "/Was", !mine);
+            Txt(card + "/Was/Amount", skin.Price.ToString());
+            Txt(card + "/Price/Amount", mine ? "YOURS" : PlayerProfile.DaySkinPrice(skin).ToString());
+            Show(card + "/Price/Icon", !mine);
+            Tint(card + "/Price/Amount", mine || rich ? Color.white : new Color(1f, 0.7f, 0.64f));
+            Pic(card + "/Price", mine ? arrowMissing : rich ? arrowReady : arrowMissing);
+        }
+
+        void BuyDaySkin()
+        {
+            const string card = Shelf + "SkinDay";
+            int look = PlayerProfile.DaySkin, hero = Skins.HeroIn(look);
+            var skin = Skins.Get(look);
+            if (skin == null) return;
+            int price = PlayerProfile.DaySkinPrice(skin);
+            if (PlayerProfile.SkinOwned(skin)) { OpenSkins(hero); return; }
+            if (PlayerProfile.Gems < price) { Refuse(card, (price - PlayerProfile.Gems).ToString("N0") + " more gems for " + skin.displayName); return; }
+            var tier = SkinTiers.Of(skin.tier);
+            Popup("GET " + skin.displayName.ToUpperInvariant() + "?", "<color=#" + ColorUtility.ToHtmlStringRGB(tier.color) + ">" + tier.name + " SKIN</color> for " + Champions.Get(hero).displayName + "\n\n"
+                + "It costs <color=#D98BFF>" + price.ToString("N0") + " gems</color> today.", "GET IT", () =>
+                {
+                    if (!PlayerProfile.BuyDaySkin()) return;
+                    PlayerProfile.WearSkin(hero, Skins.SkinIn(look));
+                    if (Net != null && hero == Selected) Net.SendMyHero();
+                    Haptics.Play(HapticKind.Success);
+                    Toast(skin.displayName.ToUpperInvariant() + " is yours!");
+                    OpenSkins(hero);
+                });
         }
 
         /// <summary>An offer that can run out for today.</summary>

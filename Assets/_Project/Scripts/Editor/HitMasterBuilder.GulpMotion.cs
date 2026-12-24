@@ -20,8 +20,12 @@ namespace DawnOfPlay.HitMaster.EditorTools
             public float y = .24f, pitch = -3, roll, yaw;                  // pitch + = forward, roll + = to his left
             public float curl, side, twist;                               // spine: curl - = hunched, + = belly out
             public float nod, tilt, turn;                                 // head
+            /// <summary>Heroes that stand: 1 = the feet are not on the ground (a jump, a fall), 'y' alone says how high he is.</summary>
+            public float free;
             public float[] la = { -.16f, .26f, .2f, .3f }, ra = { -.3f, .14f, .55f, -.3f };
             public float[] ll = { .02f, .14f, -.2f }, rl = { .3f, .1f, -.5f };
+            /// <summary>Right wrist, on top of how it is at rest: forearm twist, hand down-up, hand in-out.</summary>
+            public float[] rw = { 0, 0, 0 };
 
             public static Hover Mix(Hover a, Hover b, float t)
             {
@@ -31,13 +35,21 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 {
                     y = M(a.y, b.y), pitch = M(a.pitch, b.pitch), roll = M(a.roll, b.roll), yaw = M(a.yaw, b.yaw),
                     curl = M(a.curl, b.curl), side = M(a.side, b.side), twist = M(a.twist, b.twist),
-                    nod = M(a.nod, b.nod), tilt = M(a.tilt, b.tilt), turn = M(a.turn, b.turn),
-                    la = L(a.la, b.la), ra = L(a.ra, b.ra), ll = L(a.ll, b.ll), rl = L(a.rl, b.rl),
+                    free = M(a.free, b.free), nod = M(a.nod, b.nod), tilt = M(a.tilt, b.tilt), turn = M(a.turn, b.turn),
+                    la = L(a.la, b.la), ra = L(a.ra, b.ra), ll = L(a.ll, b.ll), rl = L(a.rl, b.rl), rw = L(a.rw, b.rw),
                 };
             }
         }
 
         static float[] F(params float[] v) => v;
+
+        static readonly string[] WristMuscles = { "Right Forearm Twist In-Out", "Right Hand Down-Up", "Right Hand In-Out" };
+        /// <summary>What the pose adds to this muscle (only the right wrist has something to add).</summary>
+        static float Wrist(string muscle, Hover p)
+        {
+            int i = Array.IndexOf(WristMuscles, muscle);
+            return i < 0 ? 0 : p.rw[i];
+        }
 
         /// <summary>The pose at this moment between keys, eased in and out.</summary>
         static Hover At(float time, params (float at, Hover pose)[] keys)
@@ -150,7 +162,13 @@ namespace DawnOfPlay.HitMaster.EditorTools
             AssetDatabase.SaveAssets();
         }
 
-        static void GulpClip(string slot, float length, bool loop, Func<float, Hover> pose)
+        static void GulpClip(string slot, float length, bool loop, Func<float, Hover> pose) => PoseClip(LegendName, slot, length, loop, pose);
+
+        /// <summary>
+        /// Writes a whole clip from poses. 'stands': the hero is on his feet. Then the leg values are added to the pack's upright stance,
+        /// and the lowest foot is put on the ground in every frame (see Hover.free).
+        /// </summary>
+        static void PoseClip(string hero, string slot, float length, bool loop, Func<float, Hover> pose, bool stands = false)
         {
             const float fps = 30;
             var rest = Clip("Idle01");
@@ -182,10 +200,11 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 muscles["Left " + arm[i]] = p => p.la[k];
                 muscles["Right " + arm[i]] = p => p.ra[k];
                 if (i > 2) continue;
-                muscles["Left " + leg[i]] = p => p.ll[k];
-                muscles["Right " + leg[i]] = p => p.rl[k];
+                float restL = stands ? Still("Left " + leg[i]) : 0, restR = stands ? Still("Right " + leg[i]) : 0;
+                muscles["Left " + leg[i]] = p => restL + p.ll[k];
+                muscles["Right " + leg[i]] = p => restR + p.rl[k];
             }
-            muscles["Left Foot Up-Down"] = muscles["Right Foot Up-Down"] = p => -.55f;    // toes hang
+            if (!stands) muscles["Left Foot Up-Down"] = muscles["Right Foot Up-Down"] = p => -.55f;    // toes hang
 
             // ---- the body: height over the ground, lean and turn on top of the pack's upright stance
             Vector3 rootT = new Vector3(Still("RootT.x"), Still("RootT.y"), Still("RootT.z"));
@@ -209,15 +228,16 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 else if (name.StartsWith("RootT.")) value = f => 0;
                 else if (name.StartsWith("RootQ.")) { int k = "xyzw".IndexOf(name[6]); value = f => turns[f][k]; }
                 else if (muscles.TryGetValue(name, out var muscle)) value = f => muscle(frames[f]);
-                else { float still = AnimationUtility.GetEditorCurve(rest, binding).Evaluate(0); value = f => still; }
+                else { float still = AnimationUtility.GetEditorCurve(rest, binding).Evaluate(0); value = f => still + Wrist(name, frames[f]); }
                 var curve = new AnimationCurve();
                 for (int f = 0; f <= n; f++) curve.AddKey(f / fps, value(f));
                 bindings.Add(binding);
                 curves.Add(Smoothed(curve));
             }
 
-            var clip = new AnimationClip { name = LegendName + "_" + slot, frameRate = fps };
+            var clip = new AnimationClip { name = hero + "_" + slot, frameRate = fps };
             AnimationUtility.SetEditorCurves(clip, bindings.ToArray(), curves.ToArray());
+            if (stands) OnTheGround(clip, model, rest, scale, frames);
             var settings = AnimationUtility.GetAnimationClipSettings(clip);
             settings.loopTime = loop;
             settings.stopTime = n / fps;

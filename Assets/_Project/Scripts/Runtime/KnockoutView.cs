@@ -5,8 +5,8 @@ using UnityEngine.UI;
 namespace DawnOfPlay.HitMaster
 {
     /// <summary>
-    /// After a K.O.: a countdown and the heroes in two rows. A tap on one brings the player back at once, as that hero.
-    /// Up to eight heroes always fit (the cards get smaller); with more the rows scroll sideways. RespawnPicker shows it and keeps the choice.
+    /// After a K.O.: a countdown and the heroes in two or three rows. A tap on one brings the player back at once, as that hero.
+    /// Up to twelve heroes always fit (the cards get smaller); with more the rows scroll sideways. RespawnPicker shows it and keeps the choice.
     /// </summary>
     public class KnockoutView : UiView
     {
@@ -74,16 +74,22 @@ namespace DawnOfPlay.HitMaster
             sheet.anchoredPosition = new Vector2(sheet.anchoredPosition.x, _rest - sheet.sizeDelta.y * (1f - Ease(_since / SlideIn)));
         }
 
-        /// <summary>A fourth column would be off the screen, and nobody looks for it in five seconds.</summary>
+        /// <summary>Two rows, or three from the ninth hero on. All of them must be on the screen: nobody looks for one beside it in five seconds.</summary>
         void Fit(int shown)
         {
             var content = R(Cards.TrimEnd('/'));
             if (!content || !content.TryGetComponent<GridLayoutGroup>(out var grid)) return;
-            int columns = Mathf.Clamp((shown + 1) / 2, 3, 4);
-            float needed = grid.padding.horizontal + columns * grid.cellSize.x + (columns - 1) * grid.spacing.x;
-            float k = Mathf.Min(1f, ((RectTransform)content.parent).sizeDelta.x / needed);
+            int rows = shown > 8 ? 3 : 2, columns = Mathf.Clamp((shown + rows - 1) / rows, 3, 4);
+            grid.constraintCount = rows;
+            var window = ((RectTransform)content.parent).sizeDelta;
+            float wide = grid.padding.horizontal + columns * grid.cellSize.x + (columns - 1) * grid.spacing.x;
+            float tall = grid.padding.vertical + rows * grid.cellSize.y + (rows - 1) * grid.spacing.y;
+            float k = Mathf.Min(1f, Mathf.Min(window.x / wide, window.y / tall));
+            content.sizeDelta = new Vector2(content.sizeDelta.x, tall);
             content.localScale = new Vector3(k, k, 1f);
-            content.anchoredPosition = Vector2.zero;
+            // when all of them fit nothing scrolls (a ScrollRect would push them to the left edge)
+            if (content.parent.TryGetComponent<ScrollRect>(out var scroll)) scroll.enabled = (shown + rows - 1) / rows > columns;
+            content.anchoredPosition = new Vector2(Mathf.Max(0f, (window.x - wide * k) * 0.5f), 0f);
         }
 
         void Choose(int hero)

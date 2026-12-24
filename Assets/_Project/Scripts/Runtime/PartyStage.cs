@@ -55,7 +55,7 @@ namespace DawnOfPlay.HitMaster
             Count = n + 1;
             for (int i = 0; i < Mathf.Max(n, _friends.Count); i++)
             {
-                if (i >= _friends.Count) _friends.Add(Copy());
+                if (i >= _friends.Count) _friends.Add(Copy(_hero, transform, "Party hero " + (_friends.Count + 1)));
                 var f = _friends[i];
                 if (f == null) continue;
                 bool on = i < n;
@@ -73,23 +73,24 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
-        Fighter Copy()
+        /// <summary>A hero without controls, made from the player's fighter. It is switched off until somebody needs it.</summary>
+        public static Fighter Copy(Fighter original, Transform parent, string name)
         {
             // made under an inactive parent, so nothing on it runs before the player's controls are gone
             var shelf = new GameObject("shelf");
             shelf.SetActive(false);
-            var copy = Instantiate(_hero.gameObject, shelf.transform);
-            copy.name = "Party hero " + (_friends.Count + 1);
+            var copy = Instantiate(original.gameObject, shelf.transform);
+            copy.name = name;
             foreach (var part in copy.GetComponents<MonoBehaviour>())
                 if (!(part is Fighter)) DestroyImmediate(part);
             for (int i = copy.transform.childCount - 1; i >= 0; i--)
                 if (copy.transform.GetChild(i).name == "HeldWeapon") DestroyImmediate(copy.transform.GetChild(i).gameObject);
             var f = copy.GetComponent<Fighter>();
-            f.KnowModelFrom(_hero);
+            f.KnowModelFrom(original);
             f.opponent = null;
             f.controlLocked = true;
             copy.SetActive(false);
-            copy.transform.SetParent(transform, false);
+            copy.transform.SetParent(parent, false);
             Destroy(shelf);
             return f;
         }

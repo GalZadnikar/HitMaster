@@ -458,8 +458,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 lookParts = new[] { "MainBody05", "Eye12" },
                 body = Tinted("Santa_Body", "Azure Body", "e4331f", .93f, "ffc9b8"),
                 extras = new Outfit("Santa").Cloth("Coat", coat).On("head", "Beard", beard).On("head", "Hat", hat).On("spine_02", "Cane", stick).Done(),
-                held = SkinPrefab("Santa_Held", root => { Solid(root, "Present", present, Props(), default, V(0, 24, 0)); Spark(root, V(0, .3f, 0)); }),
-                hold = HoldStyle.Cup,
+                held = SkinPrefab("Santa_Held", root => { Solid(root, "Present", present, Props()); Spark(root, V(0, .3f, 0)); }),
+                hold = HoldStyle.Crate,
                 shot = SkinShot(ChampDir + "/Projectile_Bomb.prefab", "Santa_Shot", (p, spin) =>
                 {
                     Solid(spin, "Present", present, Props(), default, default, 1.4f);
@@ -508,6 +508,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var scarf = SkinClay.Cloth(body)
                 .Patch(2, 7, .06f, (u, v) => new Vector2(Mix(.07f, .2f, u) + .03f * (1 - v), Mix(.6f, 1.12f, v)), Stripe, front: true)
                 .Patch(2, 8, .06f, (u, v) => new Vector2(Mix(158, 184, u) - 8 * (1 - v), Mix(.52f, 1.12f, v)), Stripe);
+            // once around the neck; the two ends hang from it
+            var wrap = Clay.Rope(At(0, 1.13f, -.005f, 3), Rim(.27f, 16), new[] { .06f }, 6, new[] { red, white }, 1, true);
             foreach (float h in new[] { .96f, .78f, .6f }) scarf.Sew(-.02f, h, .022f, (c, at) => c.Ball(at, V(.046f, .046f, .032f), coal, 8, 4));
 
             var ball = Clay.Ball(0, 0, 0, .27f, white, 10, 7).Ball(.13f, .12f, .1f, .14f, white, 8, 5).Ball(-.14f, .05f, .13f, .13f, "e3f0ff", 8, 5)
@@ -522,7 +524,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 note = "Rolled this morning. Melts never.",
                 lookParts = new[] { "MainBody01", "Eye01" },
                 body = Tinted("Snowman_Body", "Azure Body", "f2f7ff", .96f, "a8dcff"),
-                extras = new Outfit("Snowman").On("head", "Face", face).On("head", "Hat", hat).Cloth("Scarf", scarf)
+                extras = new Outfit("Snowman").On("head", "Face", face).On("head", "Hat", hat).Cloth("Scarf Ends", scarf).On("neck_01", "Wrap", wrap)
                     .Add(Rising("Flakes", ToonSprite("snowflake"), "ffffff", "bfe6ff", .16f, 5, .5f, .7f, 1)).Done(),
                 held = SkinPrefab("Snowman_Held", root => Solid(root, "Ball", ball, Props(), V(0, -.08f, 0), default, .8f)),
                 hold = HoldStyle.Hover,

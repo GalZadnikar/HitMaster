@@ -88,7 +88,9 @@ namespace DawnOfPlay.HitMaster
         }
 
         /// <summary>The card's frame shows the rarity, the light around it the hero.</summary>
-        static Color FrameOf(Drop drop) => Color.Lerp(drop.hero >= 0 ? Rarities.Of(drop.hero).color : Gold, Color.white, .1f);
+        static Color FrameOf(Drop drop) => Color.Lerp(DressOf(drop) != null ? SkinTiers.Of(DressOf(drop).tier).color : drop.hero >= 0 ? Rarities.Of(drop.hero).color : Gold, Color.white, .1f);
+        /// <summary>The skin this card brings, null when it is anything else.</summary>
+        static HeroSkin DressOf(Drop drop) => drop.Unlock ? Skins.Get(drop.hero) : null;
         static Color ColorOf(Drop drop) => drop.hero >= 0 ? HeroBackdrop.ColorOf(drop.hero) : Gold;
 
         void BuildTable()
@@ -136,12 +138,26 @@ namespace DawnOfPlay.HitMaster
             {
                 // how rare the hero is, on the seam between its picture and its name
                 var info = Rarities.Of(drop.hero);
+                var dress = DressOf(drop);
+                string rank = info.name;
+                Color light = info.color, dark = info.dark;
+                if (dress != null)
+                {
+                    // a skin: its kind, and whose it is
+                    var kind = SkinTiers.Of(dress.tier);
+                    rank = kind.name + " " + dress.hero.ToUpperInvariant();
+                    light = kind.color;
+                    dark = kind.dark;
+                }
                 var plate = Box(v.front, "Rarity", 330, 58, 0, low + 2).gameObject.AddComponent<UiShape>();
                 plate.topLeft = plate.bottomRight = 14;
-                plate.color = info.color;
-                plate.bottom = Color.Lerp(info.color, info.dark, .55f);
+                plate.color = light;
+                plate.bottom = Color.Lerp(light, dark, .55f);
                 plate.raycastTarget = false;
-                Letters(plate.transform, info.name, 44, 0, 1, 320, Color.white);
+                var word = Letters(plate.transform, rank, 44, 0, 1, 310, Color.white);
+                word.enableAutoSizing = true;
+                word.fontSizeMin = 24;
+                word.fontSizeMax = 44;
                 if (Champions.Get(drop.hero).rarity == Rarity.Legendary)
                 {
                     var stars = Box(v.front, "Stars", CardW, CardH).gameObject.AddComponent<UiTwinkle>();
@@ -195,7 +211,7 @@ namespace DawnOfPlay.HitMaster
         {
             if (v.shown == count) return;
             v.shown = count;
-            v.amount.text = v.drop.Unlock ? "NEW HERO!" : "+" + count.ToString("N0");
+            v.amount.text = v.drop.Unlock ? (DressOf(v.drop) != null ? "NEW SKIN!" : "NEW HERO!") : "+" + count.ToString("N0");
             if (v.drop.Unlock)
             {
                 v.icon.gameObject.SetActive(false);

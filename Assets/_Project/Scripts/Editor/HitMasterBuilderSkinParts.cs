@@ -385,7 +385,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 body = Tinted("Banana_Body", "Azure Body", "fff0a6", .92f, "ffffff"),
                 horns = Tinted("Banana_Ears", "LeagueUI/Headgear", "ffcf20", .92f),
                 extras = new Outfit("Banana").Cloth("Peel", strips).On("head", "Stem", top).Done(),
-                held = SkinPrefab("Banana_Held", root => Solid(root, "Banana", banana, Props(), V(-.02f, -.09f, 0))),
+                held = SkinPrefab("Banana_Held", root => InFist(root, "Banana", banana, .44f, 64, -32, 6, .92f, .78f)),
                 hold = HoldStyle.Handle,
                 shot = SkinShot(ChampDir + "/Projectile_Boomerang.prefab", "Banana_Shot", (p, spin) =>
                 {

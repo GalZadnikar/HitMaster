@@ -179,6 +179,13 @@
 		{
 			"isExternal" : true,
 			"path" : "/Volumes/DevDrive/UnityProjects/HitMaster/.utmp/RelWithDebInfo/503t2qj3/prefab/arm64-v8a/prefab/lib/aarch64-linux-android/cmake/game-activity/game-activityConfig.cmake"
+		},
+		{
+			"path" : "FramePacing/CMakeLists.txt"
+		},
+		{
+			"isExternal" : true,
+			"path" : "/Volumes/DevDrive/UnityProjects/HitMaster/.utmp/RelWithDebInfo/503t2qj3/prefab/arm64-v8a/prefab/lib/aarch64-linux-android/cmake/games-frame-pacing/games-frame-pacingConfig.cmake"
 		}
 	],
 	"kind" : "cmakeFiles",

@@ -258,11 +258,17 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         const string WarpStar = "Assets/_Project/Art/Breakwater/WarpStar.png";
 
-        /// <summary>The event's prizes: the skin that exists nowhere else on top, how to get stars, and the eight steps.</summary>
+        /// <summary>
+        /// The event's prizes: the skin that exists nowhere else on top, how to get stars, and the eight steps. Three in a row, and the
+        /// last one has a card of its own that is as high as two rows.
+        /// </summary>
         static void MenuPrizes(Transform prizes)
         {
             AsSprite(WarpStar);
-            var panel = Sheet(prizes, 1450, "WARP PRIZES").transform;
+            const float cellW = 292, cellH = 158, gapX = 12, gapY = 16, firstRow = -868;
+            int last = PlayerProfile.EventSteps - 1, rows = Mathf.Max(3, 1 + Mathf.CeilToInt((last - 3) / 2f));
+            float foot = -firstRow + (rows - 1) * (cellH + gapY) + cellH * .5f;
+            var panel = Sheet(prizes, foot + 198, "WARP PRIZES").transform;
 
             // ---- the skin, in the light of the gate
             var show = Img(panel, "Show", null, Top, 0, -350, 916, 420, new Color(0, 0, 0, 0));
@@ -307,26 +313,73 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 x += wide[i] + 10;
             }
 
-            // ---- the eight steps, four in a row
-            for (int i = 0; i < PlayerProfile.EventSteps; i++)
+            // ---- the steps: a full row, then two beside the last prize, which stands at the end of the way
+            for (int i = 0; i < last; i++)
             {
-                var cell = Img(panel, "S" + i, "Button/Button_Square06_Navy", Top, (i % 4 - 1.5f) * 227, -898 - i / 4 * 236, 216, 222);
-                Press(cell);
-                cell.gameObject.AddComponent<CanvasGroup>();
-                var ready = Img(cell.transform, "Ready", "Frame/CardFrame07_Focus", Middle, 0, 2, 248, 252);
-                ready.type = Image.Type.Sliced;
-                Img(cell.transform, "Icon", "UI_Etc/ResourceBar_Icon_Coin", Middle, 0, 10, 96, 96).preserveAspect = true;
-                Txt(cell.transform, "Amount", "50", 46, Middle, 0, -68, 200, 56, Yellow);
-                var need = Plate(cell.transform, "Need", Middle, 0, 94, 124, 46, Hex("3a1f8f"), Hex("1d0f55"), 10, 10, 10, 10, 4);
-                Img(need.transform, "Star", WarpStar, Middle, -32, 2, 44, 44).preserveAspect = true;
-                Txt(need.transform, "Count", "5", 34, Middle, 20, 1, 66, 42);
-                var claim = Img(cell.transform, "Claim", "Button/Button01_175_Green", Bottom, 0, 34, 184, 60);
-                Txt(claim.transform, "Label", "CLAIM", 34, Middle, 0, 3, 170, 44);
-                Breathe(claim);
-                Img(cell.transform, "Done", "UI_Etc/Toggle01_Check_Green", Middle, 0, 4, 128, 128);
+                int row = i < 3 ? 0 : 1 + (i - 3) / 2, col = i < 3 ? i : (i - 3) % 2;
+                PrizeCell(panel, "S" + i, (col - 1) * (cellW + gapX), firstRow - row * (cellH + gapY), cellW, cellH);
             }
+            float high = (rows - 1) * (cellH + gapY) - gapY;
+            LastPrize(panel, "S" + last, cellW + gapX, firstRow - cellH * .5f - gapY - high * .5f, cellW, high);
             BigButton(panel, "Go", "Yellow", Bottom, 0, 106, 620, 138, "PLAY WARP DUEL", 56);
             prizes.gameObject.SetActive(false);
+        }
+
+        /// <summary>How many stars it takes, on the upper edge of a prize.</summary>
+        static void StarsNeeded(Transform cell, float y, float w, float h, Color top, Color low, Color ink)
+        {
+            var need = Plate(cell, "Need", Middle, 0, y, w, h, top, low, 10, 10, 10, 10, 4);
+            need.gameObject.AddComponent<CanvasGroup>();
+            Img(need.transform, "Star", WarpStar, Middle, -w * .26f, 2, h * .96f, h * .96f).preserveAspect = true;
+            Txt(need.transform, "Count", "5", Mathf.RoundToInt(h * .76f), Middle, w * .17f, 1, w * .56f, h * .92f, ink);
+        }
+
+        /// <summary>One step: the reward at the left, and beside it how much of it, CLAIM, or the check mark.</summary>
+        static void PrizeCell(Transform panel, string name, float x, float y, float w, float h)
+        {
+            var cell = Img(panel, name, "Button/Button_Square06_Navy", Top, x, y, w, h);
+            Press(cell);
+            Img(cell.transform, "Ready", "Frame/CardFrame07_Focus", Middle, 0, 2, w + 32, h + 30).type = Image.Type.Sliced;
+            Img(cell.transform, "Icon", "UI_Etc/ResourceBar_Icon_Coin", Middle, -w * .23f, -8, 96, 96).preserveAspect = true;
+            var amount = Txt(cell.transform, "Amount", "50", 60, Middle, w * .2f, -8, w * .5f, 74, Yellow);
+            amount.enableAutoSizing = true;
+            amount.fontSizeMin = 34;
+            amount.fontSizeMax = 60;
+            var claim = Img(cell.transform, "Claim", "Button/Button01_175_Green", Middle, w * .19f, -10, 158, 76);
+            Txt(claim.transform, "Label", "CLAIM", 40, Middle, 0, 4, 144, 52);
+            Breathe(claim);
+            Collected(cell.transform, w * .2f, -8, 96);
+            StarsNeeded(cell.transform, h * .5f - 9, 122, 44, Hex("3a1f8f"), Hex("1d0f55"), Color.white);
+        }
+
+        /// <summary>
+        /// The last prize is what all of it is for, so it doesn't look like a step: a card in the gold of the best skins with sparks around
+        /// its frame, a sky that lives, and him standing out of it, in a light that breathes. MetaMenu.PaintLastPrize fills it.
+        /// </summary>
+        static void LastPrize(Transform panel, string name, float x, float y, float w, float h)
+        {
+            var glow = Img(panel, "Last glow", "Frame/ItemFrame05_White3_Glow", Top, x, y, w + 92, h + 92, Hex("ffb02e"));
+            glow.transform.SetSiblingIndex(panel.Find("S0").GetSiblingIndex());     // behind the steps, too
+            glow.type = Image.Type.Sliced;
+            glow.preserveAspect = false;
+            var pulse = glow.gameObject.AddComponent<UiPulse>();
+            pulse.amount = .035f;
+            pulse.speed = .6f;
+            var card = PictureCard(panel, name, Top, x, y, new PictureSize { w = w, h = h, k = .56f, feet = 64, fade = 176, above = 10, over = 2 }, focus: true);
+            Press(card);
+            card.transform.Find("Art/Rays").GetComponent<HeroBackdrop>().sky = true;
+            // whoever has the skin already gets gems
+            var gems = Img(card.transform, "Icon", "Icon_ShopItems/ShopItem_Gem_Purple_5", Middle, 0, 26, 210, 180);
+            gems.preserveAspect = true;
+            gems.transform.SetSiblingIndex(card.transform.Find("Fade").GetSiblingIndex());
+            gems.gameObject.SetActive(false);
+            PictureText(card, "Name", "ASTRO", 66, 78);
+            PictureText(card, "Note", "ULTRA SKIN", 32, 35, Yellow);
+            var claim = Img(card.transform, "Claim", "Button/Button01_175_Green", Bottom, 0, 54, 226, 84);
+            Txt(claim.transform, "Label", "CLAIM", 48, Middle, 0, 4, 206, 60);
+            Breathe(claim);
+            StarsNeeded(card.transform, h * .5f - 8, 148, 54, Hex("ffe15a"), Hex("ff9d1f"), Color.white);
+            Img(card.transform, "Check", "UI_Etc/Toggle01_Check_Green", TopRight, -26, -44, 96, 107);
         }
 
         /// <summary>

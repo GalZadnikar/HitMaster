@@ -104,6 +104,7 @@ namespace DawnOfPlay.HitMaster
             var done = T(c.cell + "/Done");
             if (done != null)
             {
+                Show(c.cell + "/Shade", true);
                 Show(c.cell + "/Done", true);
                 if (fly != null) fly.Stamp(done);
             }
@@ -239,7 +240,7 @@ namespace DawnOfPlay.HitMaster
             }
             if (_tearing) return;
             if (packOpening != null) { StartCoroutine(Tear()); return; }
-            var got = PlayerProfile.OpenPack(Selected, out int coins);
+            var got = PlayerProfile.OpenPacks(Selected, 1, out int coins);
             string body = "";
             for (int i = 0; i < got.Length && i < Champions.Count; i++)
                 if (got[i] > 0)
@@ -253,10 +254,13 @@ namespace DawnOfPlay.HitMaster
         bool _tearing;
         RewardOpening _opening;
 
-        /// <summary>Opens a pack in the profile and lists what was in it: the coins, cards for locked heroes, then the player's own, the biggest last.</summary>
-        List<RewardOpening.Drop> Unpack()
+        /// <summary>
+        /// Opens one pack or several in the profile and lists what was in them, every hero once: the coins, cards for locked heroes, then
+        /// the player's own, the biggest last.
+        /// </summary>
+        List<RewardOpening.Drop> Unpack(int packs)
         {
-            var got = PlayerProfile.OpenPack(Selected, out int coins);
+            var got = PlayerProfile.OpenPacks(Selected, packs, out int coins);
             var drops = new List<RewardOpening.Drop>();
             for (int i = 0; i < got.Length && i < Champions.Count; i++)
                 if (got[i] > 0) drops.Add(RewardOpening.Drop.Cards(i, got[i]));
@@ -279,19 +283,20 @@ namespace DawnOfPlay.HitMaster
             yield return null; // the tap that opened it must not tear it too
             PrepareOpening();
             ShowMenu(false);
+            bool opened = false;
             do
             {
+                // nothing is taken out of the profile before a pack is torn: until then the player can go back
                 bool done = false;
-                var drops = Unpack();
                 _opening.gameObject.SetActive(true);
-                _opening.PresentPack(drops, () => done = true, PlayerProfile.Packs);
+                _opening.PresentPacks(PlayerProfile.Packs, packs => { opened = true; return Unpack(packs); }, () => done = true);
                 while (!done && _opening != null && _opening.gameObject.activeSelf) yield return null;
             }
             while (_opening != null && _opening.Again && PlayerProfile.Packs > 0);
             yield return null;
             StopTearing();
             Refresh();
-            if (PlayerProfile.CanUpgrade(Selected)) Toast(Champions.Get(Selected).displayName + (PlayerProfile.NextIsBoost(Selected) ? " can get a power-up!" : " can be upgraded!"));
+            if (opened && PlayerProfile.CanUpgrade(Selected)) Toast(Champions.Get(Selected).displayName + (PlayerProfile.NextIsBoost(Selected) ? " can get a power-up!" : " can be upgraded!"));
         }
 
         void ShowMenu(bool on) => GetComponentInParent<Canvas>(true).rootCanvas.enabled = on;

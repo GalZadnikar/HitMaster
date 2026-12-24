@@ -242,9 +242,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
         {
             var profile = Frame(top, "Profile", TopLeft, 236, -86, 424, 124, Navy);
             Press(profile);
-            Img(profile.transform, "Avatar back", "Frame/ProfileFrame01_Inner_Blue", Middle, -148, 0, 98, 98);
-            Img(profile.transform, "Avatar", null, Middle, -148, 2, 94, 94).preserveAspect = true;
-            Img(profile.transform, "Avatar ring", "Frame/ProfileFrame01_Border", Middle, -148, 0, 110, 114);
+            Avatar(profile.transform, "Avatar", Middle, -148, 1, 110);
             var level = Img(profile.transform, "Level", "Slider/Slider_Level01_Badge_Blue", Middle, -106, -36, 44, 50);
             Txt(level.transform, "Number", "1", 25, Middle, 0, 2, 44, 34);
             var who = Txt(profile.transform, "Name", "PLAYER", 40, Middle, 22, 27, 212, 48, Color.white, Left);
@@ -270,8 +268,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Txt(all.transform, "Label", "HEROES", 42, Middle, 40, 5, 180, 56);
             all.gameObject.SetActive(false);
 
-            MenuWallet(top, "Coins", -471, "UI_Etc/ResourceBar_Icon_Coin", "UI_Etc/ResourceBar_Btn_Single_Green");
-            MenuWallet(top, "Gems", -241, "UI_Etc/ResourceBar_Icon_Gem_Purple", "UI_Etc/ResourceBar_Btn_Single_Purple");
+            MenuWallet(top, "Coins", -475, "UI_Etc/ResourceBar_Icon_Coin", 76, 83, "UI_Etc/ResourceBar_Btn_Single_Green");
+            MenuWallet(top, "Gems", -236, "UI_Etc/ResourceBar_Icon_Gem_Purple", 68, 81.6f, "UI_Etc/ResourceBar_Btn_Single_Purple");
             var gear = Img(top, "Settings", "Button/Button_Square03_Navy", TopRight, -72, -86, 96, 96);
             Press(gear);
             Img(gear.transform, "Icon", "IconMisc/Icon_PictoIcon_Setting", Middle, 0, 4, 54, 56);
@@ -291,14 +289,46 @@ namespace DawnOfPlay.HitMaster.EditorTools
             return flag;
         }
 
-        static void MenuWallet(Transform top, string name, float x, string icon, string plus)
+        /// <summary>
+        /// Coins or gems: a plate, the coin larger than it and standing out evenly above, below and to the left, and the + inside with the
+        /// same edge on three sides. The soft shadow at the foot of the coin, the gem and the button is part of their pictures but
+        /// doesn't count for the middle: that is where they hung too high before.
+        /// </summary>
+        static void MenuWallet(Transform top, string name, float x, string icon, float iconW, float iconH, string plus)
         {
-            var pill = Img(top, name, "UI_Etc/ResourceBar_Bg", TopRight, x, -86, 196, 62, Hex("0a1638f0"));
+            const float w = 200, h = 62, edge = 7, button = h - edge * 2;
+            var pill = Img(top, name, "UI_Etc/ResourceBar_Bg", TopRight, x, -86, w, h, Hex("0a1638f0"));
             Press(pill);
-            Img(pill.transform, "Icon", icon, Middle, -84, 2, 60, 66);
-            Txt(pill.transform, "Amount", "0", 34, Middle, -4, 1, 104, 46);
-            var add = Img(pill.transform, "Add", plus, Middle, 76, 0, 48, 52);
-            Img(add.transform, "Plus", "UI_Etc/ResourceBar_Btn_Icon_Add", Middle, 0, 2, 24, 24);
+            pill.raycastPadding = new Vector4(-36, -22, -6, -22);       // the thumb may hit the coin, or a little beside it
+            const float shadow = .085f;     // of the coin's and the gem's picture
+            Img(pill.transform, "Icon", icon, Middle, -w * .5f + 4, -iconH * shadow * .5f, iconW, iconH);
+            var amount = Txt(pill.transform, "Amount", "0", 34, Middle, (iconW * .5f + 4 - button - edge) * .5f, 1, w - iconW * .5f - 4 - button - edge - 8, 46);
+            amount.enableAutoSizing = true;     // six digits
+            amount.fontSizeMin = 20;
+            amount.fontSizeMax = 34;
+            const float foot = 4f / 49f * button;
+            var add = Img(pill.transform, "Add", plus, Middle, w * .5f - edge - button * .5f, -foot * .5f, button, button + foot);
+            Img(add.transform, "Plus", "UI_Etc/ResourceBar_Btn_Icon_Add", Middle, 0, foot * .5f + 1, 26, 26);
+        }
+
+        /// <summary>
+        /// A hero's picture in a circle (see HeroFace): the field cuts it, and the ring lies over the cut. 'size' = how wide the ring is.
+        /// </summary>
+        static HeroFace Avatar(Transform parent, string name, Vector2 anchor, float x, float y, float size, Color? field = null, Color? ring = null)
+        {
+            var frame = Box(parent, name, anchor, x, y, size, size);
+            float inside = size * .92f;
+            var round = Img(frame, "Field", "Frame/ProfileFrame01_Inner_Blue", Middle, 0, 0, inside, inside, field);
+            round.gameObject.AddComponent<Mask>();
+            var picture = Img(round.transform, "Picture", null, Bottom, 0, 0, inside, inside);
+            picture.rectTransform.pivot = new Vector2(.5f, 0);
+            picture.preserveAspect = true;
+            picture.enabled = false;
+            // a little of the ring's picture is only its shadow
+            Img(frame, "Ring", "Frame/ProfileFrame01_Border", Middle, 0, -size * 5 / 248f, size, size * 258 / 248f, ring);
+            var face = frame.gameObject.AddComponent<HeroFace>();
+            face.picture = picture;
+            return face;
         }
 
         const float TileW = 164, TileH = 124;
@@ -977,6 +1007,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var box = Img(gift, "Icon", "IconMisc/Icon_ImageIcon_Gift_Blue", Middle, 0, 168, 224, 224);
             Glints(gift, 0, 168, 250, 210, 6, 24, new Color(1, 1, .8f));
             Get(gift, 336, coin, "25");     // another one every day, see PlayerProfile.Gifts
+            Collected(gift, 0, 168, 150, .58f);
             var take = PriceTag(gift, 336, "FREE", null, "Yellow");
             // the box hops while it waits, and the button breathes
             var wants = take.gameObject.AddComponent<UiAlive>();
@@ -1273,9 +1304,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
         {
             var panel = Sheet(player, 1180, "YOUR PROFILE");
             var card = Frame(panel.transform, "Card", Top, 0, -262, 900, 220, Row);
-            Img(card.transform, "Avatar back", "Frame/ProfileFrame01_Inner_Blue", Middle, -336, 0, 168, 168);
-            Img(card.transform, "Avatar", null, Middle, -336, 3, 160, 160).preserveAspect = true;
-            Img(card.transform, "Avatar ring", "Frame/ProfileFrame01_Border", Middle, -336, 0, 188, 194);
+            Avatar(card.transform, "Avatar", Middle, -336, 2, 190);
             CodeField(card.transform, "Name", -12, 40, 420, 100);
             var name = card.transform.Find("Name").GetComponent<TMP_InputField>();
             name.characterLimit = PlayerProfile.NameMax;
@@ -1309,11 +1338,13 @@ namespace DawnOfPlay.HitMaster.EditorTools
             scroll.content = content;
             scroll.viewport = view;
             scroll.vertical = false;
-            var face = Img(content, "Face", "Frame/ProfileFrame01_Inner_Blue", Middle, 0, 0, 134, 134);
-            Press(face);
-            Img(face.transform, "Picture", null, Middle, 0, 2, 126, 126).preserveAspect = true;
-            var on = Img(face.transform, "On", "Frame/CardFrame07_Focus", Middle, 0, 0, 158, 158);
-            on.type = Image.Type.Sliced;
+            var face = Avatar(content, "Face", Middle, 0, 0, 138, ring: Hex("4f6cc4"));
+            var area = face.gameObject.AddComponent<Image>();
+            area.color = new Color(0, 0, 0, 0);
+            Press(area);
+            // the one that is shown has a golden ring and a check mark
+            var on = Img(face.transform, "On", "Frame/ProfileFrame01_Border", Middle, 0, -3, 146, 146 * 258 / 248f, Hex("ffd63a"));
+            Img(on.transform, "Check", "UI_Etc/Toggle01_Check_Green", Middle, 48, -44, 58, 64);
             face.gameObject.SetActive(false);
 
             string[] names = { "RANK", "BEST RANK", "LEVEL", "WINS", "WIN RATE", "BEST STREAK" };
@@ -1424,7 +1455,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var claim = Img(cell.transform, "Claim", "Button/Button01_175_Green", Middle, 272, 6, 168, 88);
             Txt(claim.transform, "Label", "CLAIM", 40, Middle, 0, 4, 150, 52);
             Breathe(claim);
-            Img(cell.transform, "Done", "UI_Etc/Toggle01_Check_Green", Middle, 280, 6, 90, 90);
+            Collected(cell.transform, 280, 6, 90);
             row.gameObject.SetActive(false);
 
             var all = Img(page, "Claim", "Button/Button01_225_Green", Bottom, 0, 122, 1032, 166);
@@ -1651,7 +1682,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var claim = Img(cell.transform, "Claim", "Button/Button01_175_Green", Bottom, 0, 6, 190, 58);
             Txt(claim.transform, "Label", "CLAIM", 32, Middle, 0, 3, 180, 42);
             Breathe(claim);
-            Img(cell.transform, "Done", "UI_Etc/Toggle01_Check_Green", Middle, 150, 6, 100, 100);
+            Collected(cell.transform, 150, 6, 100);
             Img(cell.transform, "Lock", "IconMisc/Icon_ImageIcon_Lock01_s", TopRight, -34, -36, 38, 50);
         }
 
@@ -1705,10 +1736,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             for (int i = 0; i < NetSession.MaxTeamPlayers; i++)
             {
                 var p = Box(party.transform, "P" + i, Middle, (i - 1.5f) * 214, 14, 200, 180);
-                Img(p, "Back", "Frame/ProfileFrame01_Inner_Blue", Middle, 0, 8, 120, 120, i == 0 ? Color.white : new Color(.6f, .68f, .9f));
-                Img(p, "Face", null, Middle, 0, 10, 112, 112).preserveAspect = true;
+                Avatar(p, "Face", Middle, 0, 10, 136, i == 0 ? Color.white : new Color(.6f, .68f, .9f));
                 Img(p, "Plus", "UI_Etc/ResourceBar_Btn_Icon_Add", Middle, 0, 8, 48, 48, Soft);
-                Img(p, "Ring", "Frame/ProfileFrame01_Border", Middle, 0, 8, 134, 138);
                 Txt(p, "Name", "", 26, Middle, 0, -80, 210, 34);
             }
 

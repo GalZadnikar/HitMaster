@@ -302,10 +302,8 @@ namespace DawnOfPlay.HitMaster
             Pic(cell, ready ? goldCell : premium ? paidCell : navyCell);
             Show(cell + "/Ready", ready);
             Show(cell + "/Claim", ready);
-            Show(cell + "/Done", taken && !_stampLater.Contains(cell));
+            Taken(cell, taken);
             Show(cell + "/Lock", !open);
-            var group = T(cell);
-            if (group) group.GetComponent<CanvasGroup>().alpha = taken ? 0.55f : ready || belongs >= 0 || (open && tier == PlayerProfile.PassTier + 1) ? 1f : 0.82f;
         }
     }
 }

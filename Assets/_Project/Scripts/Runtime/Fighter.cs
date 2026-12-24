@@ -27,6 +27,14 @@ namespace DawnOfPlay.HitMaster
         public int localVolley;
     }
 
+    /// <summary>Where a fighter may walk when that is not one side of an arena: its team's part of the base (Arena mode).</summary>
+    public interface IGround
+    {
+        Vector3 Clamp(Vector3 p);
+        Vector3 AnyPoint();
+        Vector3 Middle { get; }
+    }
+
     /// <summary>
     /// One duelist. Moves inside its island, throws its champion's shot (with ammo), reacts to hits,
     /// can be stunned by a trap, carries timed bonuses, and comes back blinking after a K.O.
@@ -134,7 +142,7 @@ namespace DawnOfPlay.HitMaster
         public bool IsDropping => _dropTimer > 0f;
         const float DropShadowTime = 0.4f, DropFallTime = 0.32f;
         /// <summary>Just respawned: blinking, can't be hit, stunned or burned.</summary>
-        public bool IsInvulnerable => _invulnTimer > 0f;
+        public bool IsInvulnerable => _invulnTimer > 0f || safe;
         /// <summary>False during the 'off' part of the respawn blink.</summary>
         public bool RenderersVisible => _renderersVisible;
         public Vector3 Velocity { get; private set; }
@@ -149,7 +157,7 @@ namespace DawnOfPlay.HitMaster
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Fresh() => HoldFire = false;
 
-        public bool CanThrow => !HoldFire && !IsDropping && IsAlive && !controlLocked && !IsWindingUp && !IsCharging && !IsRooted && !IsStunned && _fireTimer <= 0f && Ammo >= 1f;
+        public bool CanThrow => !HoldFire && !chained && !IsDropping && IsAlive && !controlLocked && !IsWindingUp && !IsCharging && !IsRooted && !IsStunned && _fireTimer <= 0f && Ammo >= 1f;
         /// <summary>Stands still while one shot of the ulti follows the other.</summary>
         public bool IsRooted { get; private set; }
         /// <summary>Nothing was thrown lately: some heroes throw more with a full hand.</summary>
@@ -157,11 +165,58 @@ namespace DawnOfPlay.HitMaster
         /// <summary>0..1; at 1 the ulti can be thrown. Kept through a K.O., emptied when a match starts.</summary>
         public float UltiCharge { get; private set; }
         public bool UltiReady => HasUlti && UltiCharge >= 1f;
-        public bool CanUlti => !HoldFire && !IsDropping && IsAlive && !controlLocked && !IsWindingUp && !IsRooted && !IsStunned && UltiReady;
+        public bool CanUlti => !HoldFire && !chained && !IsDropping && IsAlive && !controlLocked && !IsWindingUp && !IsRooted && !IsStunned && UltiReady;
         /// <summary>This hero has an ulti, and is far enough to use it.</summary>
         public bool HasUlti => ultiUnlocked && (Champion == null || !Champion.noUlti);
         /// <summary>The ulti comes back by itself every few seconds.</summary>
         public bool UltiByTime => Champion != null && Champion.ultiCooldown > 0f;
+        // ---- set by the Arena mode (Brawl). Everywhere else they stay as they are and change nothing.
+
+        /// <summary>Where this fighter walks instead of its side of an arena.</summary>
+        [NonSerialized] public IGround ground;
+        /// <summary>What it picked and bought, on top of the hero's own boosts. Read by SetChampion.</summary>
+        [NonSerialized] public BoostOption.Tweak perks;
+        /// <summary>Nothing can hurt it.</summary>
+        [NonSerialized] public bool safe;
+        /// <summary>It can be hit, but it can't walk, throw or be pushed.</summary>
+        [NonSerialized] public bool chained;
+        /// <summary>For this fight only: how big it is, how hard it hits, how much of a hit gets through.</summary>
+        [NonSerialized] public float swell = 1f, might = 1f, armour = 1f;
+        /// <summary>The training dummy: it falls and is back at once with full health.</summary>
+        [NonSerialized] public bool rises;
+        /// <summary>Once a fight: it falls and is back with this share of its health.</summary>
+        [NonSerialized] public float secondWind;
+        /// <summary>One of the two above happened.</summary>
+        public event Action<Fighter> Rose;
+        /// <summary>Who hit it last, and what its own hits did altogether.</summary>
+        [NonSerialized] public Fighter lastHitBy;
+        [NonSerialized] public float dealt;
+
+        /// <summary>The nearest place this fighter may stand on.</summary>
+        public Vector3 Keep(Vector3 p)
+        {
+            if (ground != null) return ground.Clamp(p);
+            var arena = Arena.At(transform.position);
+            return arena != null ? arena.Clamp(team, p) : p;
+        }
+        /// <summary>Somewhere it could go.</summary>
+        public Vector3 AnyPoint()
+        {
+            if (ground != null) return ground.AnyPoint();
+            var arena = Arena.At(transform.position);
+            return arena != null ? arena.RandomPointInZone(team) : transform.position;
+        }
+        /// <summary>The middle of where it lives.</summary>
+        public Vector3 Home
+        {
+            get
+            {
+                if (ground != null) return ground.Middle;
+                var arena = Arena.At(transform.position);
+                return arena != null ? arena.ZoneCenter(team) : transform.position;
+            }
+        }
+
         /// <summary>Hero level and boosts for this match. Set before the champion is applied (see SetChampion).</summary>
         [NonSerialized] public Loadout loadout = Loadout.Basic;
         public int powerLevel => loadout.level;
@@ -319,7 +374,9 @@ namespace DawnOfPlay.HitMaster
                 animator.runtimeAnimatorController = def.animations;
 
             StopCharge();
-            Mods = Boosts.Mods(def, loadout);
+            var mods = Boosts.Mods(def, loadout);
+            perks?.Invoke(ref mods);
+            Mods = mods;
             SecondUlti = def.ultiSecond != null && Boosts.Chosen(def, loadout, Boosts.UltiStep) == 2;
             damage = def.damage * PowerScale * Mods.damage;
             maxHealth = def.health * PowerScale * Mods.health;
@@ -460,7 +517,8 @@ namespace DawnOfPlay.HitMaster
 
             // --- movement
             Vector3 desired = Vector3.zero;
-            if (IsAlive && !controlLocked && !IsStunned && !IsDropping && !IsRooted)
+            if (chained) _knockVelocity = _drag = Vector3.zero;
+            if (IsAlive && !controlLocked && !IsStunned && !IsDropping && !IsRooted && !chained)
             {
                 var input = Vector2.ClampMagnitude(MoveInput, 1f);
                 float speed = moveSpeed;
@@ -479,7 +537,8 @@ namespace DawnOfPlay.HitMaster
             Vector3 after = before + (_moveVelocity + _knockVelocity + _drag) * dt;
             _drag = Vector3.zero;
             after.y = 0f;
-            if (Arena.Instance && Arena.Instance.Shape == CourtShape.Rectangle)
+            var court = Arena.At(before);
+            if (ground != null || (court && court.Shape == CourtShape.Rectangle))
             {
                 foreach (var mate in All)
                 {
@@ -491,7 +550,7 @@ namespace DawnOfPlay.HitMaster
                 }
             }
             after = PushOutOfBoxes(after);
-            if (Arena.Instance != null) after = Arena.Instance.Clamp(team, after);
+            after = Keep(after);
             transform.position = after;
             Velocity = (after - before) / dt;
 
@@ -527,7 +586,7 @@ namespace DawnOfPlay.HitMaster
                 float age = Mathf.Min(Time.unscaledTime - _netTime, 0.15f);
                 Vector3 target = _netPos + _netVel * age;
                 target.y = 0f;
-                if (Arena.Instance != null) target = Arena.Instance.Clamp(team, target);
+                target = Keep(target);
                 float k = 1f - Mathf.Exp(-remoteSmoothing * dt);
                 transform.position = (target - before).sqrMagnitude > 9f ? target : Vector3.Lerp(before, target, k);
                 if (!controlLocked)
@@ -612,10 +671,16 @@ namespace DawnOfPlay.HitMaster
         /// <summary>A direct hit of this fighter landed: it fills the ulti, and heals with the right boost.</summary>
         public void LandedHit(float damageDealt)
         {
+            dealt += damageDealt;
             if (Mods.healOnHit > 0f && damageDealt > 0f)
             {
                 float got = Heal(Mods.healOnHit * PowerScale);
                 if (got > 0f && GameFeel.Instance != null) GameFeel.Instance.PlayHeal(this, got, false, transform.position);
+            }
+            if (Mods.lifeSteal > 0f && damageDealt > 0f)
+            {
+                float got = Heal(damageDealt * Mods.lifeSteal);
+                if (got >= 1f && GameFeel.Instance != null) GameFeel.Instance.PlayHeal(this, got, false, transform.position);
             }
             AddUltiCharge(damageDealt);
         }
@@ -625,7 +690,7 @@ namespace DawnOfPlay.HitMaster
             if (!HasUlti || ultiChargeDamage <= 0f || damageDealt <= 0f || UltiReady) return;
             if (UltiByTime && damageDealt < 1000f) return;  // only its clock counts (and the debug panel)
             float need = ultiChargeDamage * PowerScale; // stronger heroes hit harder, but don't fill it with fewer hits
-            UltiCharge = Mathf.Clamp01(UltiCharge + damageDealt / need);
+            UltiCharge = Mathf.Clamp01(UltiCharge + damageDealt * Mods.ultiCharge / need);
             if (!UltiReady) return;
             UltiCharged?.Invoke(this);
             if (GameFeel.Instance != null && GameFeel.Instance.IsLocal(this)) Haptics.Play(HapticKind.Success);
@@ -1023,10 +1088,11 @@ namespace DawnOfPlay.HitMaster
                 distance = to.magnitude;
             }
             Vector3 target = transform.position + dir * Mathf.Clamp(distance, LobMin, LobReach(ulti));
-            if (Arena.Instance != null) target = Arena.Instance.LobLanding(team, transform.position, target, out _);
+            var arena = Arena.At(transform.position);
+            if (arena != null) target = arena.LobLanding(team, transform.position, target, out _);
             var prefab = ShotPrefab(ulti);
-            if (prefab != null && prefab.leavesTrap != null && Arena.Instance != null)
-                target = Arena.Instance.Clamp(team == Team.Player ? Team.Enemy : Team.Player, target);
+            if (prefab != null && prefab.leavesTrap != null && arena != null)
+                target = arena.Clamp(team == Team.Player ? Team.Enemy : Team.Player, target);
             target.y = 0f;
             return target;
         }
@@ -1256,6 +1322,7 @@ namespace DawnOfPlay.HitMaster
             amount = Mathf.Min(amount, Health);   // a finishing blow only counts for the health that was left
             Health = left;
             HurtByGround = false;
+            lastHitBy = attacker;
 
             direction.y = 0f;
             Flash();
@@ -1268,6 +1335,7 @@ namespace DawnOfPlay.HitMaster
             if (attacker != null && attacker != this) attacker.LandedHit(amount);
             Damaged?.Invoke(this, amount, true);
 
+            if (Mods.thorns > 0f && attacker != null && attacker != this) attacker.Prick(amount * Mods.thorns, this);
             if (Health <= 0f) Die();
             else Stagger();
         }
@@ -1296,6 +1364,18 @@ namespace DawnOfPlay.HitMaster
             Damaged?.Invoke(this, amount, false);
             if (Health <= 0f) Die();
             return true;
+        }
+
+        /// <summary>Thorns: a part of the own hit comes back. It doesn't push, and it never knocks anybody out.</summary>
+        void Prick(float amount, Fighter from)
+        {
+            if (!IsAlive || IsInvulnerable) return;
+            amount = Tenth(Mathf.Min(amount, Health - 1f));
+            if (amount < 0.5f) return;
+            Health -= amount;
+            Flash();
+            Damaged?.Invoke(this, amount, false);
+            if (GameFeel.Instance != null) GameFeel.Instance.PlayBurn(this, amount);
         }
 
         public bool IsChilled => _chillTimer > 0f;
@@ -1367,6 +1447,14 @@ namespace DawnOfPlay.HitMaster
 
         void Die()
         {
+            if (rises || secondWind > 0f)
+            {
+                Health = Mathf.Max(1f, maxHealth * (rises ? 1f : secondWind));
+                secondWind = 0f;
+                if (!rises) _invulnTimer = 1.4f;
+                Rose?.Invoke(this);
+                return;
+            }
             CancelThrow();
             _stunTimer = 0f;
             _invulnTimer = 0f;
@@ -1412,6 +1500,10 @@ namespace DawnOfPlay.HitMaster
             }
             if (stunEffect != null) stunEffect.SetActive(false);
 
+            swell = might = armour = 1f;
+            chained = false;
+            secondWind = 0f;
+            lastHitBy = null;
             Health = maxHealth;
             Ammo = maxAmmo;
             IsWindingUp = IsRooted = false;
@@ -1498,7 +1590,7 @@ namespace DawnOfPlay.HitMaster
             return _bonusTotal[i] <= 0f ? 0f : Mathf.Clamp01(_bonusLeft[i] / _bonusTotal[i]);
         }
 
-        float DamageScale => HasBonus(BonusType.Damage) ? damageBonusMultiplier : 1f;
+        float DamageScale => (HasBonus(BonusType.Damage) ? damageBonusMultiplier : 1f) * might;
 
         /// <summary>How big the body is right now: boosts, and the bonuses that make it giant or tiny.</summary>
         public float BodySize => Mods.size * _grown;
@@ -1507,7 +1599,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Grows into a giant, shrinks, or goes back to normal.</summary>
         void Grow(float dt)
         {
-            float want = (HasBonus(BonusType.Giant) ? giantSize : 1f) * (HasBonus(BonusType.Tiny) ? tinySize : 1f);
+            float want = (HasBonus(BonusType.Giant) ? giantSize : 1f) * (HasBonus(BonusType.Tiny) ? tinySize : 1f) * swell;
             if (Mathf.Approximately(_grown, want) || _baseHitRadius <= 0f) return;
             _grown = Mathf.MoveTowards(_grown, want, dt * 2.4f);
             hitRadius = _baseHitRadius * BodySize;
@@ -1516,7 +1608,11 @@ namespace DawnOfPlay.HitMaster
         }
 
         /// <summary>What a hit of this much really does to this fighter: a giant only feels a part of it.</summary>
-        public float Hurt(float amount) => HasBonus(BonusType.Giant) ? Tenth(amount * giantToughness) : amount;
+        public float Hurt(float amount)
+        {
+            float part = (HasBonus(BonusType.Giant) ? giantToughness : 1f) * armour;
+            return part < 1f ? Tenth(amount * part) : amount;
+        }
 
         public float BonusDuration(BonusType type) => Mods.boostTime * PlainDuration(type);
 
@@ -1544,6 +1640,9 @@ namespace DawnOfPlay.HitMaster
             int i = (int)type;
             _bonusLeft[i] = _bonusTotal[i] = BonusDuration(type);
         }
+
+        /// <summary>A bonus that stays until the fight is over (Arena mode).</summary>
+        public void HoldBonus(BonusType type) => _bonusLeft[(int)type] = _bonusTotal[(int)type] = 100000f;
 
         void TickBonuses(float dt)
         {

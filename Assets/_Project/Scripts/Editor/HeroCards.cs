@@ -193,7 +193,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 {
                     skin.cardArt = AsPicture(HitMasterBuilder.SkinCardDir + skin.id + ".png");
                     skin.portrait = AsPicture(HitMasterBuilder.SkinCardDir + skin.id + "_face.png");
-                    ProLobby.Measure(HitMasterBuilder.SkinCardDir + skin.id + ".png", out skin.cardHead, out skin.cardSides);
+                    ProLobby.MeasureSkin(skin);
                 }
                 EditorUtility.SetDirty(book);
                 AssetDatabase.SaveAssetIfDirty(book);

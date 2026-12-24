@@ -11,12 +11,18 @@ namespace DawnOfPlay.HitMaster.EditorTools
         static readonly string[] QuestPictures =
         {
             "Icon_Battle", "Icon_Crown", "Icon_Target", "Icon_Sword", "Icon_BoxingGloves", "Icon_Booster", "Icon_Hammer", "Icon_Star_Red", "Icon_Clan", "Icon_Shield", "Icon_Cards",
+            "Assets/_Project/Art/Breakwater/Calendar.png",      // drawn by Tools/draw_calendar.py
         };
 
         static Sprite[] QuestSprites()
         {
             var sprites = new Sprite[QuestPictures.Length];
-            for (int i = 0; i < sprites.Length; i++) sprites[i] = Spr("Icon_ItemIcons/128/" + QuestPictures[i]);
+            for (int i = 0; i < sprites.Length; i++)
+            {
+                bool own = QuestPictures[i].StartsWith("Assets/");
+                if (own) AsSprite(QuestPictures[i]);
+                sprites[i] = Spr(own ? QuestPictures[i] : "Icon_ItemIcons/128/" + QuestPictures[i]);
+            }
             return sprites;
         }
 
@@ -40,12 +46,13 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Txt(bonus, "Amount", "5", 76, Middle, 52, 34, 110, 90, Yellow);
             Txt(bonus, "Name", "BONUS", 36, Middle, 0, -56, 220, 46, Soft);
             ClaimLabel(bonus, 0, -54, 212, 72, 40);
-            Img(bonus, "Done", "UI_Etc/Toggle01_Check_Green", Middle, 0, 32, 130, 130);
+            Collected(bonus, 0, 32, 130);
 
             // ---- the quests
             var content = PlainList(page, 446, 236, 14);
             ShopHead(content, "Today", "TODAY", null, true);
             ShopHead(content, "Week", "THIS WEEK", null, true);
+            ShopHead(content, "Month", "THIS MONTH", null, true);
             var row = ClaimCell(content, "Row", 0, 0, 1032, 152);
             var tile = Frame(row, "Tile", Middle, -430, 4, 122, 118, Hex("0a1440"));
             Img(tile.transform, "Picture", "Icon_ItemIcons/128/Icon_Battle", Middle, 0, 0, 106, 106).preserveAspect = true;
@@ -59,7 +66,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Frame(row, "Prize", Middle, 378, 4, 244, 118, Hex("0a1440"));
             Img(row, "Icon", "UI_Etc/ResourceBar_Icon_Coin", Middle, 316, 5, 98, 98).preserveAspect = true;
             Txt(row, "Amount", "50", 56, Middle, 426, 5, 126, 70, Yellow);
-            Img(row, "Done", "UI_Etc/Toggle01_Check_Green", Middle, 378, 6, 112, 112);
+            Collected(row, 378, 6, 112);
             row.gameObject.SetActive(false);
 
             var all = Img(page, "Claim", "Button/Button01_225_Green", Bottom, 0, 122, 1032, 166);
@@ -75,6 +82,21 @@ namespace DawnOfPlay.HitMaster.EditorTools
             cell.gameObject.AddComponent<CanvasGroup>();
             Img(cell.transform, "Ready", "Frame/CardFrame07_Focus", Middle, 0, 2, w + 34, h + 32).type = Image.Type.Sliced;
             return cell.transform;
+        }
+
+        /// <summary>
+        /// What a cell gets once its reward was collected (MetaMenu.Taken): a shade in the cell's own shape over everything in it, so it
+        /// is dark but solid, and a bright check mark on top, beside the reward or in its place.
+        /// </summary>
+        static void Collected(Transform cell, float x, float y, float size, float dark = .7f)
+        {
+            var own = cell.GetComponent<Image>();
+            var shade = Img(cell, "Shade", null, Middle, 0, 0, own.rectTransform.sizeDelta.x, own.rectTransform.sizeDelta.y, new Color(.012f, .035f, .13f, dark));
+            shade.sprite = own.sprite;
+            shade.type = Image.Type.Sliced;
+            shade.preserveAspect = false;
+            shade.gameObject.SetActive(false);
+            Img(cell, "Done", "UI_Etc/Toggle01_Check_Green", Middle, x, y, size, size);
         }
 
         static void ClaimLabel(Transform cell, float x, float y, float w, float h, int size)

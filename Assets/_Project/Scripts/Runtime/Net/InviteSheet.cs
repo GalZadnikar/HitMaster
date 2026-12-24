@@ -214,10 +214,8 @@ namespace DawnOfPlay.HitMaster
             {
                 bool on = i < members.Count || i == 0;
                 int hero = i < members.Count ? members[i].champion : Skins.Mine;
-                Show("Party/P" + i + "/Face", on);
+                HeroFace.On(T("Party/P" + i + "/Face"), on ? Skins.Dress(hero) : null);
                 Show("Party/P" + i + "/Plus", !on);
-                var face = T("Party/P" + i + "/Face");
-                if (on && face && face.TryGetComponent<Image>(out var image)) image.sprite = Skins.Dress(hero)?.portrait;
                 Txt("Party/P" + i + "/Name", i < members.Count ? (members[i].you ? "YOU" : Short(members[i].name)) : i == 0 ? "YOU" : "");
             }
 

@@ -13,7 +13,50 @@ namespace DawnOfPlay.HitMaster
     [ExecuteAlways]
     public class Arena : MonoBehaviour
     {
+        /// <summary>The arena of every normal match.</summary>
         public static Arena Instance { get; private set; }
+
+        // ---- the Arena mode (Brawl) fights two battles at the same time, a long way apart, and has a base with no arena at all
+
+        static readonly System.Collections.Generic.List<Arena> All = new System.Collections.Generic.List<Arena>();
+        /// <summary>Further from the middle than this nothing belongs to an arena.</summary>
+        const float Reach = 30f;
+        bool _second;
+
+        /// <summary>The arena around this place, null where there is none.</summary>
+        public static Arena At(Vector3 p)
+        {
+            if (All.Count < 2) return Instance;
+            for (int i = 0; i < All.Count; i++) if (All[i].Has(p)) return All[i];
+            return null;
+        }
+
+        public bool Has(Vector3 p)
+        {
+            Vector3 o = p - transform.position;
+            return o.x * o.x + o.z * o.z < Reach * Reach;
+        }
+
+        /// <summary>A second arena with the same measures somewhere else. Only the rules: whoever wants it brings the ground to look at.</summary>
+        public Arena Twin(Vector3 at)
+        {
+            var go = new GameObject("Second arena");
+            go.SetActive(false);
+            go.transform.position = at;
+            var twin = go.AddComponent<Arena>();
+            twin._second = true;
+            twin.islandRadius = islandRadius;
+            twin.waterGap = waterGap;
+            twin.backLimit = backLimit;
+            twin.fighterPadding = fighterPadding;
+            twin.floodedRadius = floodedRadius;
+            twin.islandHeight = islandHeight;
+            twin.waterSurfaceY = waterSurfaceY;
+            twin.gridCellSize = gridCellSize;
+            twin.Shape = Shape;
+            go.SetActive(true);
+            return twin;
+        }
 
         public CourtShape Shape { get; set; }
 
@@ -130,12 +173,14 @@ namespace DawnOfPlay.HitMaster
 
         void OnEnable()
         {
-            Instance = this;
+            if (!_second) Instance = this;
+            if (!All.Contains(this)) All.Add(this);
             Refresh();
         }
 
         void OnDisable()
         {
+            All.Remove(this);
             if (Instance == this) Instance = null;
         }
 

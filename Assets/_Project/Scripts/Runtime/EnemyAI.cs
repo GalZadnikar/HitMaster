@@ -83,6 +83,8 @@ namespace DawnOfPlay.HitMaster
         public BotStyle Character { get; private set; }
         /// <summary>Its hero's level in this match, and the rank it shows.</summary>
         [System.NonSerialized] public int level = 1, trophies;
+        /// <summary>It takes this many times longer to think (at the base of the Arena mode nobody is in a hurry).</summary>
+        [System.NonSerialized] public float calm = 1f;
         /// <summary>Who plays here, in matches that count for rank. null = just a bot.</summary>
         [System.NonSerialized] public BotPerson person;
         /// <summary>What the score does to its skill: where that goes, and where it is.</summary>
@@ -135,7 +137,7 @@ namespace DawnOfPlay.HitMaster
         float Of(Vector2 range) => Mathf.Lerp(range.x, range.y, Now);
         Style My => Styles[(int)Character];
         float DodgeChance => Mathf.Clamp(Of(dodge) * My.dodge, 0f, 0.95f);
-        float ThinkTime => Random.Range(Of(thinkShort), Of(thinkLong)) * My.think * Mathf.Clamp(1f - 1.4f * _form, 0.8f, 1.25f);
+        float ThinkTime => Random.Range(Of(thinkShort), Of(thinkLong)) * My.think * calm * Mathf.Clamp(1f - 1.4f * _form, 0.8f, 1.25f);
 
         Vector3 _wanderTarget;
         float _nextWander, _nextThrow, _standUntil;
@@ -163,7 +165,7 @@ namespace DawnOfPlay.HitMaster
         {
             if (fighter == null) return;
             var target = fighter.opponent;
-            if (!fighter.IsAlive || fighter.controlLocked || Arena.Instance == null)
+            if (!fighter.IsAlive || fighter.controlLocked || (fighter.ground == null && Arena.At(fighter.transform.position) == null))
             {
                 fighter.MoveInput = Vector2.zero;
                 _nextThrow = Mathf.Max(_reloading ? 0f : _nextThrow, Time.time + 0.6f);
@@ -199,7 +201,7 @@ namespace DawnOfPlay.HitMaster
                         Vector3 perp = new Vector3(d.z, 0f, -d.x) * _dodgeSide;
                         // no room on that side? go the other way
                         Vector3 probe = pos + perp * 1.2f;
-                        if ((Arena.Instance.Clamp(fighter.team, probe) - probe).sqrMagnitude > 0.25f)
+                        if ((fighter.Keep(probe) - probe).sqrMagnitude > 0.25f)
                         {
                             _dodgeSide = -_dodgeSide;
                             perp = -perp;
@@ -214,7 +216,7 @@ namespace DawnOfPlay.HitMaster
             {
                 Vector3 away = pos - falling.transform.position;
                 away.y = 0f;
-                if (away.sqrMagnitude < 0.04f) away = Arena.Instance.ZoneCenter(fighter.team) - pos + new Vector3(0.1f, 0f, 0f);
+                if (away.sqrMagnitude < 0.04f) away = fighter.Home - pos + new Vector3(0.1f, 0f, 0f);
                 move = away.normalized;
                 _nextWander = 0f;
             }
@@ -243,10 +245,10 @@ namespace DawnOfPlay.HitMaster
             {
                 Vector3 away = pos - (hole != null ? hole.transform.position : lava.transform.position);
                 away.y = 0f;
-                if (away.sqrMagnitude < 0.04f) away = Arena.Instance.ZoneCenter(fighter.team) - pos + new Vector3(0.1f, 0f, 0f);
+                if (away.sqrMagnitude < 0.04f) away = fighter.Home - pos + new Vector3(0.1f, 0f, 0f);
                 // the shore is in the way: slide along it
                 Vector3 probe = pos + away.normalized;
-                Vector3 back = Arena.Instance.Clamp(fighter.team, probe) - probe;
+                Vector3 back = fighter.Keep(probe) - probe;
                 back.y = 0f;
                 if (back.sqrMagnitude > 0.1f) away = away.normalized + back.normalized * 0.9f + new Vector3(away.z, 0f, -away.x).normalized * 0.8f;
                 move = away.normalized;
@@ -363,7 +365,7 @@ namespace DawnOfPlay.HitMaster
             }
             else way = away.sqrMagnitude > 0.04f ? away.normalized : Vector3.right;
             // the shore is in the way: slide along it
-            Vector3 probe = pos + way * 1.1f, back = Flat(Arena.Instance.Clamp(fighter.team, probe) - probe);
+            Vector3 probe = pos + way * 1.1f, back = Flat(fighter.Keep(probe) - probe);
             if (back.sqrMagnitude > 0.1f) way = guard.GuardStrikes ? -way : (way + back.normalized * 0.9f + new Vector3(way.z, 0f, -way.x) * 0.9f).normalized;
             move = way;
             _nextWander = 0f;
@@ -393,24 +395,25 @@ namespace DawnOfPlay.HitMaster
 
         Vector3 PickWanderTarget(Vector3 from)
         {
-            Vector3 target = Arena.Instance.RandomPointInZone(fighter.team);
+            Vector3 target = fighter.AnyPoint();
             float depth = My.depth;
             for (int i = 0; depth >= 0f && i < 2; i++)
             {
                 // of three places, the one closest to where it likes to stand
-                Vector3 other = Arena.Instance.RandomPointInZone(fighter.team);
+                Vector3 other = fighter.AnyPoint();
                 if (Mathf.Abs(Depth(other) - depth) < Mathf.Abs(Depth(target) - depth)) target = other;
             }
             if (Random.value > Of(awareness)) return target;          // careless this time
             for (int i = 0; i < 8 && PathIsDangerous(from, target); i++)
-                target = Arena.Instance.RandomPointInZone(fighter.team);
+                target = fighter.AnyPoint();
             return target;
         }
 
         /// <summary>0 = as far back as it can walk, 1 = at the shore.</summary>
         float Depth(Vector3 p)
         {
-            var arena = Arena.Instance;
+            var arena = Arena.At(p);
+            if (fighter.ground != null || arena == null) return My.depth;
             float along = Vector3.Dot(p - arena.IslandCenter(fighter.team), Arena.Forward(fighter.team));
             return Mathf.InverseLerp(-arena.backLimit, arena.WalkRadius, along);
         }
@@ -464,6 +467,7 @@ namespace DawnOfPlay.HitMaster
             {
                 var p = Projectile.Active[i];
                 if (p.Owner == null || p.kind == ShotKind.Guard || p.Owner.team == fighter.team || _evaluated.Contains(p)) continue;
+                if (fighter.safe || Flat(p.transform.position - pos).sqrMagnitude > 900f) continue;
 
                 float lateral;
                 if (p.kind == ShotKind.Lob)
@@ -514,7 +518,7 @@ namespace DawnOfPlay.HitMaster
                 if (Random.value > DodgeChance) continue;
                 float side = Mathf.Abs(lateral) < 0.05f ? (Random.value < 0.5f ? -1f : 1f) : Mathf.Sign(lateral);
                 Vector3 perp = new Vector3(d.z, 0f, -d.x) * side, probe = pos + perp * 1.2f;
-                if ((Arena.Instance.Clamp(fighter.team, probe) - probe).sqrMagnitude > 0.25f) perp = -perp;
+                if ((fighter.Keep(probe) - probe).sqrMagnitude > 0.25f) perp = -perp;
                 _beamAway = perp;
                 _beamFrom = Time.time + Of(reaction) * 0.5f;    // the charge was seen long before
                 _beamUntil = Time.time + 0.6f;
@@ -547,8 +551,8 @@ namespace DawnOfPlay.HitMaster
         /// </summary>
         bool TakeGate(Vector3 pos, Vector3 targetPos)
         {
-            var arena = Arena.Instance;
-            if (!arena.Warps || !arena.IntoOwnGate(fighter.team, pos, arena.Image(fighter.team, targetPos), out _)) return false;
+            var arena = Arena.At(pos);
+            if (arena == null || !arena.Warps || !arena.IntoOwnGate(fighter.team, pos, arena.Image(fighter.team, targetPos), out _)) return false;
             float chance = Of(gateChance);
             var a = new Vector2(pos.x, pos.z);
             var b = new Vector2(targetPos.x, targetPos.z);
@@ -563,12 +567,12 @@ namespace DawnOfPlay.HitMaster
             Vector3 targetPos = target.transform.position;
             bool gate = TakeGate(pos, targetPos);
             // through the gate the player seems to stand behind this bot
-            Vector3 Seen(Vector3 p) => gate ? Arena.Instance.Image(fighter.team, p) : p;
+            Vector3 Seen(Vector3 p) => gate ? Arena.At(pos).Image(fighter.team, p) : p;
             float flight = fighter.Kind == ShotKind.Lob ? 0.9f : fighter.Charges ? 0f : Vector3.Distance(pos, Seen(targetPos)) / Mathf.Max(0.1f, fighter.projectileSpeed);
             if (gate) flight += Arena.WarpTime;
             float travel = flight + fighter.windup + fighter.extraWindup;
             float lead = Random.Range(Mathf.Lerp(0f, 0.5f, Now), Mathf.Lerp(0.5f, 1f, Now));
-            Vector3 predicted = Arena.Instance.Clamp(target.team, targetPos + target.Velocity * (travel * lead));
+            Vector3 predicted = target.Keep(targetPos + target.Velocity * (travel * lead));
 
             Vector3 dir = Seen(predicted) - pos;
             dir.y = 0f;
@@ -595,7 +599,7 @@ namespace DawnOfPlay.HitMaster
                 {
                     // it lands on a spot: a trap a step ahead of them, a slow bomb where they are
                     moment |= Random.value < 0.5f;
-                    Vector3 spot = Arena.Instance.Clamp(target.team, targetPos + target.Velocity * Random.Range(0.2f, 0.7f));
+                    Vector3 spot = target.Keep(targetPos + target.Velocity * Random.Range(0.2f, 0.7f));
                     dir = Seen(spot) - pos;
                     dir.y = 0f;
                     distance = dir.magnitude;

@@ -106,6 +106,18 @@ namespace DawnOfPlay.HitMaster
         /// <summary>How fast the whole game runs (debug panel: slow motion, 0 = paused).</summary>
         [System.NonSerialized] public float speed = 1f;
 
+        /// <summary>
+        /// What the camera looks at. Things that happen far away from it have no effects: no sparks, no numbers, no shaking. Only the
+        /// Arena mode changes it, where a second battle runs somewhere else at the same time.
+        /// </summary>
+        [System.NonSerialized] public Vector3 focus;
+
+        public bool Far(Vector3 p)
+        {
+            p -= focus;
+            return p.x * p.x + p.z * p.z > 900f;
+        }
+
         void OnEnable()
         {
             Instance = this;
@@ -137,6 +149,7 @@ namespace DawnOfPlay.HitMaster
 
         public void PlayHit(Fighter victim, Fighter attacker, Vector3 point, Vector3 direction, float damage, int volley = 0)
         {
+            if (Far(point)) return;
             bool lethal = !victim.IsAlive;
             Color color = ColorOf(attacker.team);
             float hard = lethal ? 1f : victim.HitWeight;    // small hits shake less, and a fan of quills only once
@@ -173,6 +186,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Somebody who was sent out is hit: she is no hero, so it is a small moment, unless that beats her.</summary>
         public void PlayGuardHit(Projectile guard, Fighter by, Vector3 point, float damage, bool beaten)
         {
+            if (Far(point)) return;
             Spawn(hitVfx, point, Quaternion.identity, ColorOf(by.team));
             if (IsLocal(by)) Haptics.Play(beaten ? HapticKind.Medium : HapticKind.Light);
             if (cameraShake != null) cameraShake.AddTrauma(beaten ? boxBreakShake : boxHitShake);
@@ -182,6 +196,7 @@ namespace DawnOfPlay.HitMaster
 
         public void PlayThrow(Fighter thrower, Vector3 origin, Vector3 direction)
         {
+            if (Far(origin)) return;
             Spawn(throwVfx, origin, Quaternion.LookRotation(direction), ColorOf(thrower.team));
             if (IsLocal(thrower)) Haptics.Play(HapticKind.Light);
             if (cameraShake != null && thrower.team == Team.Player)
@@ -200,6 +215,7 @@ namespace DawnOfPlay.HitMaster
 
         public void PlayMiss(Vector3 position, bool overWater)
         {
+            if (Far(position)) return;
             if (overWater && Arena.Instance != null && Arena.Instance.Warps)
             {
                 // nothing but space there: it burns out instead of splashing
@@ -213,6 +229,7 @@ namespace DawnOfPlay.HitMaster
 
         public void PlayNearMiss(Fighter dodger, Fighter shooter)
         {
+            if (Far(dodger.transform.position)) return;
             if (Time.unscaledTime < _nextNearMiss) return;
             if (localFighter && dodger != localFighter && shooter != localFighter) return;
             bool player = dodger.team == Team.Player;
@@ -233,12 +250,14 @@ namespace DawnOfPlay.HitMaster
 
         public void PlayItemSpawn(Vector3 position)
         {
+            if (Far(position)) return;
             position.y = 0.05f;
             Spawn(missVfx, position, Quaternion.identity, Color.white);
         }
 
         public void PlayBoxHit(BonusBox box, Fighter attacker, Vector3 point, Vector3 direction, bool destroyed)
         {
+            if (Far(point)) return;
             Color color = box.Tint;
             Spawn(hitVfx, point, Quaternion.LookRotation(direction), color);
             if (destroyed) Burst(box);
@@ -251,6 +270,7 @@ namespace DawnOfPlay.HitMaster
 
         public void PlayBoxBreak(BonusBox box)
         {
+            if (Far(box.transform.position)) return;
             Burst(box);
             if (cameraShake != null) cameraShake.AddTrauma(boxBreakShake * 0.6f);
         }
@@ -264,6 +284,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>A stone hits the beach: heavier than a box.</summary>
         public void PlayBlockerLanding(Vector3 position)
         {
+            if (Far(position)) return;
             position.y = 0.05f;
             Spawn(blockerLandVfx != null ? blockerLandVfx : missVfx, position, Quaternion.identity, Color.white);
             if (cameraShake != null) cameraShake.AddTrauma(landingShake * 1.5f);
@@ -272,6 +293,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Something begins to come out of the ground.</summary>
         public void PlayHazardStart(Trap trap)
         {
+            if (Far(trap.transform.position)) return;
             if (trap.kind == HazardKind.Spikes) { PlayItemSpawn(trap.transform.position); return; }
             if (cameraShake != null) cameraShake.AddTrauma(landingShake * 0.35f);
         }
@@ -279,6 +301,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Now it is dangerous.</summary>
         public void PlayHazardLive(Trap trap)
         {
+            if (Far(trap.transform.position)) return;
             int kind = (int)trap.kind;
             if (kind < hazardVfx.Length && hazardVfx[kind] != null) Spawn(hazardVfx[kind], trap.transform.position + Vector3.up * 0.05f, Quaternion.identity, Hazards.Tint(trap.kind));
             if (cameraShake != null) cameraShake.AddTrauma(landingShake * 0.6f);
@@ -287,12 +310,14 @@ namespace DawnOfPlay.HitMaster
         /// <summary>A fighter stepped onto ice or into lava.</summary>
         public void PlayHazardStep(Fighter who, HazardKind kind)
         {
+            if (Far(who.transform.position)) return;
             if (IsLocal(who)) Haptics.Play(kind == HazardKind.Lava ? HapticKind.Heavy : HapticKind.Medium);
         }
 
         /// <summary>Health back at once: a little with every hit on a heal box, more when it breaks.</summary>
         public void PlayHeal(Fighter fighter, float amount, bool whole, Vector3 from)
         {
+            if (Far(fighter.transform.position)) return;
             if (IsLocal(fighter)) Haptics.Play(whole ? HapticKind.Success : HapticKind.Light);
             var vfx = Spawn(healVfx, fighter.transform.position + Vector3.up * 0.1f, Quaternion.identity, healColor);
             if (vfx != null)
@@ -308,6 +333,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>A box was broken by the player from the other island: nobody gets the bonus.</summary>
         public void PlayDeny(Vector3 position, Fighter breaker)
         {
+            if (Far(position)) return;
             Spawn(missVfx, new Vector3(position.x, 0.05f, position.z), Quaternion.identity, Color.white);
             Popup("DENIED!", position + Vector3.up * 1.8f, denyColor, 1f);
             if (cameraShake != null) cameraShake.AddTrauma(boxBreakShake * 0.6f);
@@ -316,6 +342,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>A bonus box hits the ground.</summary>
         public void PlayBoxLanding(Vector3 position, Color color)
         {
+            if (Far(position)) return;
             position.y = 0.05f;
             Spawn(missVfx, position, Quaternion.identity, Color.white);
             Spawn(burstVfx, position, Quaternion.identity, color);
@@ -325,6 +352,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>A box came down on somebody.</summary>
         public void PlayCrush(Fighter victim, Vector3 position)
         {
+            if (Far(position)) return;
             if (IsLocal(victim)) Haptics.Play(HapticKind.Heavy);
             Popup("STUNNED!", victim.transform.position + Vector3.up * 2.4f, trapColor, 1f);
             if (cameraShake != null) cameraShake.AddTrauma(victim.team == Team.Player ? trapShake : trapShake * 0.5f);
@@ -334,6 +362,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>A hero is back on the ground after a K.O.</summary>
         public void PlayComeback(Fighter fighter)
         {
+            if (Far(fighter.transform.position)) return;
             PlayRespawn(fighter);
             Spawn(missVfx, fighter.transform.position + Vector3.up * 0.05f, Quaternion.identity, Color.white);
             if (cameraShake != null) cameraShake.AddTrauma(landingShake * (IsLocal(fighter) ? 1.4f : 1f));
@@ -343,11 +372,13 @@ namespace DawnOfPlay.HitMaster
 
         public void PlayRespawn(Fighter fighter)
         {
+            if (Far(fighter.transform.position)) return;
             Spawn(burstVfx, fighter.transform.position + Vector3.up * 0.1f, Quaternion.identity, ColorOf(fighter.team));
         }
 
         public void PlayBurn(Fighter victim, float amount)
         {
+            if (Far(victim.transform.position)) return;
             if (victim == localFighter) _streak = 0;
             Popup("-" + Mathf.RoundToInt(amount), victim.transform.position + Vector3.up * 2.1f, burnColor, 0.7f);
             if (IsLocal(victim)) Haptics.Play(HapticKind.Light);
@@ -355,11 +386,13 @@ namespace DawnOfPlay.HitMaster
 
         public void PlayChill(Fighter victim)
         {
+            if (Far(victim.transform.position)) return;
             Popup("SLOWED", victim.transform.position + Vector3.up * 2.1f, new Color(0.6f, 0.9f, 1f), 0.7f);
         }
 
         public void PlaySplit(Vector3 position, Team team)
         {
+            if (Far(position)) return;
             Spawn(throwVfx, position, Quaternion.identity, ColorOf(team));
         }
 
@@ -371,6 +404,7 @@ namespace DawnOfPlay.HitMaster
 
         public void PlayHoleOpen(Vector3 position, Fighter thrower, bool strong)
         {
+            if (Far(position)) return;
             if (IsLocal(thrower)) Haptics.Play(strong ? HapticKind.Heavy : HapticKind.Medium);
             if (cameraShake != null) cameraShake.AddTrauma(holeShake * (strong ? 1.6f : 1f));
         }
@@ -380,6 +414,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>It snaps shut. 'size' = 1 for a normal hole.</summary>
         public void PlayHoleClose(Vector3 position, GameObject vfx, float size, Fighter thrower)
         {
+            if (Far(position)) return;
             position.y = 0.1f;
             var go = Spawn(vfx, position, Quaternion.identity, voidColor);
             if (go != null) go.transform.localScale *= size;
@@ -388,6 +423,7 @@ namespace DawnOfPlay.HitMaster
 
         public void PlayExplosion(Vector3 position, float radius, Team team, bool hopping)
         {
+            if (Far(position)) return;
             position.y = 0.1f;
             var go = Spawn(explosionVfx != null ? explosionVfx : koVfx, position, Quaternion.identity, ColorOf(team));
             if (go != null && explosionVfx != null) go.transform.localScale = Vector3.one * (radius / 1.7f);
@@ -403,6 +439,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>A lobbed shot with an effect of its own came down.</summary>
         public void PlayLanding(GameObject vfx, Vector3 position)
         {
+            if (Far(position)) return;
             position.y = 0.12f;
             Spawn(vfx, position, Quaternion.identity, Color.white);
             if (cameraShake != null) cameraShake.AddTrauma(explosionShake * 0.55f);
@@ -417,6 +454,7 @@ namespace DawnOfPlay.HitMaster
 
         public void PlayBonus(Fighter fighter, BonusType type)
         {
+            if (Far(fighter.transform.position)) return;
             Color color = Bonus.Color(type);
             if (IsLocal(fighter)) Haptics.Play(HapticKind.Success);
             Spawn(burstVfx, fighter.transform.position + Vector3.up * 0.1f, Quaternion.identity, color);
@@ -425,6 +463,7 @@ namespace DawnOfPlay.HitMaster
 
         public void PlayTrap(Fighter victim, Vector3 position, HazardKind kind = HazardKind.Spikes)
         {
+            if (Far(position)) return;
             Spawn(burstVfx, position + Vector3.up * 0.1f, Quaternion.identity, trapColor);
             if (IsLocal(victim)) Haptics.Play(HapticKind.Heavy);
             Popup(kind == HazardKind.Roots ? "ROOTED!" : "STUNNED!", victim.transform.position + Vector3.up * 2.4f, trapColor, 1f);
@@ -457,6 +496,7 @@ namespace DawnOfPlay.HitMaster
 
         public void Popup(string text, Vector3 worldPosition, Color color, float scale)
         {
+            if (Far(worldPosition)) return;
             if (popupPrefab == null || popupLayer == null) return;
             NewPopup().Show(text, worldPosition, color, scale, cam);
         }
@@ -500,7 +540,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Spawns a particle prefab. Systems whose name starts with "Tint" take the given colour.</summary>
         public GameObject Spawn(GameObject prefab, Vector3 position, Quaternion rotation, Color tint)
         {
-            if (prefab == null) return null;
+            if (prefab == null || Far(position)) return null;
             var go = Instantiate(prefab, position, rotation, dynamicRoot);
             foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
             {

@@ -11,6 +11,8 @@ namespace DawnOfPlay.HitMaster
         public float size;
         /// <summary>Health back for every direct hit that lands.</summary>
         public float healOnHit;
+        /// <summary>Arena mode only (see Perks): how fast hits fill the ulti, the share of a hit that whoever landed it gets back, and the share of the own damage that heals.</summary>
+        public float ultiCharge, thorns, lifeSteal;
 
         // ---- every shot
         public float damage, shotSize, shotSpeed;
@@ -57,7 +59,7 @@ namespace DawnOfPlay.HitMaster
             reload = 1f, health = 1f, speed = 1f, size = 1f, damage = 1f, shotSize = 1f, shotSpeed = 1f, boxDamage = 1f, stunDamage = 1f, boostTime = 1f,
             patchSize = 1f, patchTime = 1f, burn = 1f, iceSpeed = 1f, returnDamage = 1f, catchAmmo = 1f,
             shardDelay = 1f, shardSize = 1f, shardDamage = 1f, flight = 1f, blast = 1f, holePull = 1f, holeSize = 1f,
-            spread = 1f, turn = 1f, grow = 1f, charge = 1f, chargeWalk = 0.62f,
+            spread = 1f, turn = 1f, grow = 1f, charge = 1f, chargeWalk = 0.62f, ultiCharge = 1f,
         };
     }
 

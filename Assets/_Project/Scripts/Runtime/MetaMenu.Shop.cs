@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -31,6 +32,56 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
+        // ---- the + beside coins and gems
+
+        Coroutine _slide;
+
+        /// <summary>The shop at one of its sections ("Coins", "Gems"). From another page it opens right there, inside the shop it scrolls there.</summary>
+        void ShopAt(string section)
+        {
+            bool here = _tab == Shop;
+            if (!here) ShowTab(Shop);
+            if (_slide != null) StopCoroutine(_slide);
+            _slide = StartCoroutine(SlideTo(section, here));
+        }
+
+        IEnumerator SlideTo(string section, bool here)
+        {
+            var list = T("Shop/View") is Transform view ? view.GetComponent<ScrollRect>() : null;
+            var head = T(Shelf + section + "Head") as RectTransform;
+            var row = T(Shelf + section.TrimEnd('s') + "Row");
+            if (list == null || head == null) yield break;
+            Canvas.ForceUpdateCanvases();
+            list.StopMovement();
+            // its name just below the top bar
+            float room = list.content.rect.height - list.viewport.rect.height, top = -head.anchoredPosition.y - head.rect.height * 0.5f - 30f;
+            float goal = 1f - Mathf.Clamp01(top / Mathf.Max(1f, room)), from = list.verticalNormalizedPosition;
+            if (!here)
+            {
+                list.verticalNormalizedPosition = goal;
+                // the cards pop in from here on, not from the top of a page nobody sees
+                if (T("Shop").TryGetComponent<UiEnter>(out var enter)) enter.From(head);
+            }
+            else
+                for (float t = 0f; t < 1f && list != null; t += Time.unscaledDeltaTime / 0.35f)
+                {
+                    float k = 1f - (1f - t) * (1f - t) * (1f - t);
+                    list.verticalNormalizedPosition = Mathf.Lerp(from, goal, k);
+                    yield return null;
+                }
+            list.verticalNormalizedPosition = goal;
+            float until = Time.unscaledTime + (here ? 0f : 0.42f);
+            while (Time.unscaledTime < until) yield return null;
+            var fly = RewardFly.Instance;
+            if (fly != null && _tab == Shop)
+            {
+                // both sections can fit on the screen: this says which one was meant
+                fly.Kick(head.Find("Plate"), 0.18f);
+                for (int i = 0; row != null && i < row.childCount; i++) fly.Kick(row.GetChild(i), 0.07f);
+            }
+            _slide = null;
+        }
+
         void PaintShop(int hero, ChampionDef def)
         {
             var until = PlayerProfile.UntilTomorrow;
@@ -50,6 +101,7 @@ namespace DawnOfPlay.HitMaster
             Txt(Shelf + "Daily/Gift/Get/Amount", what == PassRewardKind.Pack ? "x" + many : many.ToString());
             Txt(Shelf + "Daily/Gift/Tag/Label", "DAY " + (PlayerProfile.GiftStep + 1) + " OF " + PlayerProfile.GiftDays);
             Offer("Daily/Gift", gift, gift ? "FREE" : "TOMORROW", true);
+            Show(Shelf + "Daily/Gift/Done", !gift && !_stampLater.Contains(Shelf + "Daily/Gift"));
             if (T(Shelf + "Daily/Gift/Price") is Transform wants && wants.TryGetComponent<UiAlive>(out var eager)) eager.on = gift;
             Show(Shelf + "Daily/Gift/Glints", gift);
             PaintDaySkin();
@@ -66,6 +118,7 @@ namespace DawnOfPlay.HitMaster
             Txt(Shelf + "Daily/Deal/Get/Amount", "x" + PlayerProfile.DealAmount);
             Txt(Shelf + "Daily/Deal/Title", star.displayName.ToUpperInvariant());
             Offer("Daily/Deal", PlayerProfile.DealOpen, PlayerProfile.DealOpen ? PlayerProfile.DealCoins.ToString() : "SOLD OUT", PlayerProfile.Coins >= PlayerProfile.DealCoins);
+            SoldOut("Daily/Deal", !PlayerProfile.DealOpen);
 
             HeroPop.On(T(Shelf + "Daily/Bundle"), def);
             HeroBackdrop.On(T(Shelf + "Daily/Bundle/Window/Rays"), hero);
@@ -75,6 +128,7 @@ namespace DawnOfPlay.HitMaster
             int left = PlayerProfile.BundlesLeft;
             Txt(Shelf + "Daily/Bundle/Tag/Label", left > 0 ? left + " LEFT TODAY" : "NEW TOMORROW");
             Offer("Daily/Bundle", left > 0, left > 0 ? PlayerProfile.BundleCoins.ToString() : "SOLD OUT", PlayerProfile.Coins >= PlayerProfile.BundleCoins);
+            SoldOut("Daily/Bundle", left <= 0);
 
             Price("PackRow/Pack0", PlayerProfile.Gems >= PlayerProfile.PackGems);
             Price("PackRow/Pack1", PlayerProfile.Gems >= PlayerProfile.PackTrioGems);
@@ -129,11 +183,22 @@ namespace DawnOfPlay.HitMaster
         void Offer(string path, bool open, string price, bool affordable)
         {
             path = Shelf + path;
-            var card = T(path);
-            if (card && card.TryGetComponent<CanvasGroup>(out var group)) group.alpha = open ? 1f : 0.55f;
+            Show(path + "/Shade", !open);
             Txt(path + "/Price/Amount", price);
             Show(path + "/Price/Icon", open); // the text moves to the middle by itself
             Price(path.Substring(Shelf.Length), affordable);
+            if (!open) Pic(path + "/Price", arrowMissing);
+            else if (path.EndsWith("Gift")) Pic(path + "/Price", goldCell);
+        }
+
+        /// <summary>A hero's cards that are sold out for today: black and white like a hero one can't have yet, and solid, so the page doesn't shine through.</summary>
+        void SoldOut(string path, bool gone)
+        {
+            path = Shelf + path;
+            if (T(path + "/Pop/Face") is Transform face && face.TryGetComponent<Image>(out var picture)) picture.material = gone ? HeroBackdrop.GreyPicture : null;
+            if (!gone) return;
+            HeroBackdrop.Grey(T(path + "/Window/Rays"));
+            Pic(path, upgradeMissing);
         }
 
         /// <summary>A price you can't pay is grey, like the upgrade button.</summary>

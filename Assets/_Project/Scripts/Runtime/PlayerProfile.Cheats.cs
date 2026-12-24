@@ -87,12 +87,20 @@ namespace DawnOfPlay.HitMaster
             }
 
             // ---- quests, daily wins and the season
-            public static void FinishQuests(bool weekly)
+            /// <summary>The date was just cleared: the profile looks at the calendar again and pays what was left to claim.</summary>
+            static void Turn(QuestSpan span)
             {
-                var sheet = Sheet(weekly);
+                _ = D;
+                Deal(span, Random.Range(1, 1000000));
+                Save();
+            }
+
+            public static void FinishQuests(QuestSpan span)
+            {
+                var sheet = Sheet(span);
                 for (int i = 0; i < sheet.quests.Length; i++)
                 {
-                    var q = QuestAt(weekly, i);
+                    var q = QuestAt(span, i);
                     Add(sheet, q.goal, Mathf.Max(0, q.need - Have(sheet, q.goal)));
                 }
                 Save();
@@ -102,15 +110,20 @@ namespace DawnOfPlay.HitMaster
             public static void NewDay()
             {
                 D.day = "";
-                Deal(D.daily, DailyPool, DailyAlways, DailyQuests, Random.Range(1, 1000000));
-                Save();
+                Turn(QuestSpan.Day);
             }
 
             public static void NewWeek()
             {
                 D.week = "";
-                Deal(D.weekly, WeeklyPool, WeeklyAlways, WeeklyQuests, Random.Range(1, 1000000));
-                Save();
+                Turn(QuestSpan.Week);
+            }
+
+            /// <summary>As if a new month began: a full set of its quests.</summary>
+            public static void NewMonth()
+            {
+                D.month = "";
+                Turn(QuestSpan.Month);
             }
 
             public static void PassTiers(int tiers)

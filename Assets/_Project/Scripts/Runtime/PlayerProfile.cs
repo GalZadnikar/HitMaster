@@ -40,7 +40,7 @@ namespace DawnOfPlay.HitMaster
 
     /// <summary>
     /// Everything the player owns and has done outside a match: coins, gems, hero cards and levels, packs,
-    /// daily and weekly quests, the shop's daily stock and the rank pass. Trophies live in PlayerRank.
+    /// daily, weekly and monthly quests, the shop's daily stock and the rank pass. Trophies live in PlayerRank.
     /// Kept on this device (PlayerPrefs, one JSON) until there are accounts and a server to hold it,
     /// so every number here is a playtest value and can be changed freely.
     /// Rewards come from the same matches that count for rank: for now, matches against bots.
@@ -54,7 +54,7 @@ namespace DawnOfPlay.HitMaster
             public int coins = 100, gems = 20, xp, packs, packProgress, focusHero;
             public int[] chests = new int[4];
             public int[] heroLevel = new int[0], heroCards = new int[0];
-            public string day = "", week = "";
+            public string day = "", week = "", month = "";
             public int bundlesBought, dayWins;
             public bool giftTaken;
             /// <summary>Which of the seven daily gifts comes next.</summary>
@@ -62,7 +62,7 @@ namespace DawnOfPlay.HitMaster
             // the three goals from before there were quests: only read once, to carry their progress over
             public int dayFinishes, dayHits, weekFinishes;
             public bool dayFinishPaid, dayHitsPaid, weekPaid;
-            public QuestSheet daily = new QuestSheet(), weekly = new QuestSheet();
+            public QuestSheet daily = new QuestSheet(), weekly = new QuestSheet(), monthly = new QuestSheet();
             public int passXp, passClaimed, passFree, passPaid, passSkins, roadTaken;
             public bool premium;
             /// <summary>The season that the pass numbers above belong to. 0 = from before there were seasons.</summary>
@@ -134,6 +134,7 @@ namespace DawnOfPlay.HitMaster
                     _d = string.IsNullOrEmpty(json) ? new Data { version = SaveVersion } : JsonUtility.FromJson<Data>(json) ?? new Data { version = SaveVersion };
                     if (_d.daily == null) _d.daily = new QuestSheet();
                     if (_d.weekly == null) _d.weekly = new QuestSheet();
+                    if (_d.monthly == null) _d.monthly = new QuestSheet();
                     if (_d.skins == null) _d.skins = new string[0];
                     _rolled = -1;
                 }
@@ -152,7 +153,7 @@ namespace DawnOfPlay.HitMaster
                     _d.tutorialDone = true;
                     _d.version = SaveVersion;
                 }
-                if (!_silent && (_rolled != Time.frameCount || string.IsNullOrEmpty(_d.day) || string.IsNullOrEmpty(_d.week)))
+                if (!_silent && (_rolled != Time.frameCount || string.IsNullOrEmpty(_d.day) || string.IsNullOrEmpty(_d.week) || string.IsNullOrEmpty(_d.month)))
                 {
                     _rolled = Time.frameCount;
                     Roll();
@@ -180,7 +181,8 @@ namespace DawnOfPlay.HitMaster
             Changed?.Invoke();
         }
 
-        // ---- days and weeks (local time)
+        // ---- days, weeks and months (local time)
+        static string ThisMonth => DateTime.Now.ToString("yyyy-MM");
         static string Today => DateTime.Now.ToString("yyyy-MM-dd");
         static string ThisWeek
         {
@@ -193,7 +195,8 @@ namespace DawnOfPlay.HitMaster
 
         static void Roll()
         {
-            bool newDay = _d.day != Today, newWeek = _d.week != ThisWeek;
+            bool newDay = _d.day != Today, newWeek = _d.week != ThisWeek, newMonth = _d.month != ThisMonth, firstMonth = string.IsNullOrEmpty(_d.month);
+            _d.month = ThisMonth;
             if (newDay)
             {
                 _d.day = Today;
@@ -207,13 +210,15 @@ namespace DawnOfPlay.HitMaster
                 _d.weekFinishes = 0;
                 _d.weekPaid = false;
             }
-            if (newDay || newWeek || _d.daily.quests.Length == 0 || _d.weekly.quests.Length == 0) RollQuests(newDay, newWeek);
+            if (newDay || newWeek || newMonth || _d.daily.quests.Length == 0 || _d.weekly.quests.Length == 0 || _d.monthly.quests.Length == 0) RollQuests(newDay, newWeek, newMonth, firstMonth);
             RollSeason();
             RollEvent();
         }
 
         public static TimeSpan UntilTomorrow => DateTime.Now.Date.AddDays(1) - DateTime.Now;
         public static int DaysLeftThisWeek => 7 - ((int)DateTime.Now.DayOfWeek + 6) % 7;
+        /// <summary>Today counts, too.</summary>
+        public static int DaysLeftThisMonth => DateTime.DaysInMonth(DateTime.Now.Year, DateTime.Now.Month) - DateTime.Now.Day + 1;
 
         // ---- wallet and account
         public static string Name => D.name;
@@ -522,20 +527,31 @@ namespace DawnOfPlay.HitMaster
         }
 
         /// <summary>
-        /// Opens one pack. How many cards the chosen hero gets depends on its rarity. A few of the others are for heroes that
-        /// are still locked (none to four, by chance): they wait there until the hero is unlocked. The rest goes to the
-        /// player's other heroes, the common ones more often. 'coins' = the coins in the pack, and those for spare cards.
-        /// Returns cards per hero.
+        /// Opens one pack or several at once. Returns the cards per hero in all of them together; 'coins' = the coins in them, and those
+        /// for cards nobody can use any more.
         /// </summary>
-        public static int[] OpenPack(int focus, out int coins)
+        public static int[] OpenPacks(int focus, int count, out int coins)
         {
             coins = 0;
-            int n = Mathf.Max(1, Champions.Count);
-            var got = new int[n];
-            if (D.packs <= 0) return got;
-            _d.packs--;
+            var got = new int[Mathf.Max(1, Champions.Count)];
+            count = Mathf.Min(count, D.packs);
+            if (count <= 0) return got;
             focus = Owned(focus) ? focus : FirstOwned;
-            coins = UnityEngine.Random.value < PackPileChance ? UnityEngine.Random.Range(PackPileFrom, PackPileTo + 1) : UnityEngine.Random.Range(PackCoinsFrom, PackCoinsTo + 1);
+            for (int i = 0; i < count; i++) TakePack(focus, got, ref coins);
+            _d.coins += coins;
+            Save();
+            return got;
+        }
+
+        /// <summary>
+        /// What is in one pack. How many cards the chosen hero gets depends on its rarity. A few of the others are for heroes that
+        /// are still locked (none to four, by chance): they wait there until the hero is unlocked. The rest goes to the
+        /// player's other heroes, the common ones more often.
+        /// </summary>
+        static void TakePack(int focus, int[] got, ref int coins)
+        {
+            _d.packs--;
+            coins += UnityEngine.Random.value < PackPileChance ? UnityEngine.Random.Range(PackPileFrom, PackPileTo + 1) : UnityEngine.Random.Range(PackCoinsFrom, PackCoinsTo + 1);
             int own = Rarities.Of(focus).packCards;
             got[focus] += AddCards(focus, own, ref coins);
             int locked = Mathf.Min(LockedCardsInPack(), PackCards - own);
@@ -547,9 +563,6 @@ namespace DawnOfPlay.HitMaster
                 if (hero < 0) hero = focus; // the only hero there is
                 got[hero] += AddCards(hero, 1, ref coins);
             }
-            _d.coins += coins;
-            Save();
-            return got;
         }
 
         // ---- daily wins: the first wins of a day each pay something

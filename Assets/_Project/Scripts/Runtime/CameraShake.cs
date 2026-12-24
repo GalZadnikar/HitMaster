@@ -29,6 +29,17 @@ namespace DawnOfPlay.HitMaster
         public float teamDistance = 30.8f;
         public float teamCentreZ = -1.65f;
         public bool TeamView { get; set; }
+
+        /// <summary>The middle of what the camera looks at (metres from the arena everybody knows). Arena mode only.</summary>
+        [System.NonSerialized] public Vector3 focus;
+        /// <summary>
+        /// A picture of its own instead of the match view: how far from 'focus' the camera looks (z = away from the player), how steep, and how
+        /// many metres have to fit side by side. 'lift' = how far above the middle of the screen the focus stands, as a share of its height.
+        /// </summary>
+        public struct Look { public float z, pitch, wide, lift; }
+        [System.NonSerialized] public Look? look;
+        Look _look;
+        float _lookBlend;
         float _teamZoom, _zoomVelocity;
         Unity.Cinemachine.CinemachineCamera _lens;
         float _trauma;
@@ -72,18 +83,37 @@ namespace DawnOfPlay.HitMaster
             float y = (Mathf.PerlinNoise(_seed + 17f, t) - 0.5f) * 2f;
             float r = (Mathf.PerlinNoise(_seed + 43f, t) - 0.5f) * 2f;
 
-            float targetX = follow ? (follow.position.x - _basePosition.x) * followFactor : 0f;
+            float targetX = follow ? (follow.position.x - focus.x - _basePosition.x) * followFactor : 0f;
+            if (Mathf.Abs(targetX) > 8f) targetX = 0f;  // whoever it follows is somewhere else
             var rotation = TeamView ? Quaternion.Euler(teamPitch,0,0) : _baseRotation;
             var centre = _basePosition;
-            if (TeamView)
+            if (look.HasValue)
+            {
+                // glides from one view of the base to the other
+                var to = look.Value;
+                float k = _lookBlend <= 0f ? 1f : 1f - Mathf.Exp(-7f * dt);
+                _lookBlend = 1f;
+                _look.z = Mathf.Lerp(_look.z, to.z, k);
+                _look.pitch = Mathf.Lerp(_look.pitch, to.pitch, k);
+                _look.wide = Mathf.Lerp(_look.wide, to.wide, k);
+                _look.lift = Mathf.Lerp(_look.lift, to.lift, k);
+                rotation = Quaternion.Euler(_look.pitch, 0f, 0f);
+                float aspect = (float)Screen.width / Mathf.Max(1, Screen.height), half = Mathf.Tan((_lens ? _lens.Lens.FieldOfView : 45f) * .5f * Mathf.Deg2Rad);
+                float far = _look.wide * .5f / (half * Mathf.Min(aspect, .68f));
+                centre = Vector3.forward * _look.z + rotation * new Vector3(0f, -2f * half * far * _look.lift, -far);
+                targetX = 0f;
+                _teamZoom = _zoomVelocity = 0;
+            }
+            else if (TeamView)
             {
                 float distance = FitTeams(rotation,ref targetX,dt);
                 centre = rotation * Vector3.back * distance + Vector3.forward * teamCentreZ;
             }
             else _teamZoom = _zoomVelocity = 0;
+            if (!look.HasValue) _lookBlend = 0f;
             _followX = Mathf.SmoothDamp(_followX, targetX, ref _followVelocity, followSmoothTime, Mathf.Infinity, dt);
             Vector3 offset = rotation * new Vector3(x,y,0f) * (maxOffset * shake) + _kick + Vector3.right * _followX;
-            transform.SetPositionAndRotation(centre + offset,
+            transform.SetPositionAndRotation(centre + focus + offset,
                 rotation * Quaternion.Euler(0f, 0f, r * maxRoll * shake));
         }
     
@@ -99,7 +129,8 @@ namespace DawnOfPlay.HitMaster
             foreach (var f in Fighter.All)
             {
                 if (!f.IsAlive) continue;
-                var p = f.transform.position;
+                var p = f.transform.position - this.focus;
+                if (p.x * p.x > 900f) continue;     // in the other battle
                 float depth = distance + (p.z - teamCentreZ) * forward.z + forward.y;
                 float span = depth * slope - 1.22f;
                 left = Mathf.Max(left,p.x - span);

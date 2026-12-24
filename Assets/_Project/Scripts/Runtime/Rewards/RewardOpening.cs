@@ -74,6 +74,13 @@ namespace DawnOfPlay.HitMaster
         readonly List<UnityEngine.Object> owned = new();
         Action finished;
         Func<Tier,IEnumerable<Drop>> chestRoll;
+        /// <summary>Asked for what is in this many packs, when they are torn.</summary>
+        Func<int,IEnumerable<Drop>> packRoll;
+        /// <summary>Packs the player has here, and how many of them are being torn at once.</summary>
+        int packsHere = 1, torn = 1;
+        /// <summary>The other packs behind the first one.</summary>
+        readonly List<RectTransform> others = new();
+        const int PacksShown = 5;
         AudioSource sound, fanfareSource;
         Material sky, wrapper, strip;
         RectTransform hud, pouch, seal, controls, halo, background, fan;
@@ -169,6 +176,7 @@ namespace DawnOfPlay.HitMaster
             counter = Caption(hud,"",31,-315,Color.white);
             hint = Caption(hud,"",42,-404,Cream);
             for(int i=0;i<3;i++) steps[i]=Tile(hud,Navy,87,20,(i-1)*105,-300);
+            BuildKeys();
             controls = Box(hud,"Preview controls",660,158,0,-519);
             for(int i=0;i<2;i++)
             {
@@ -201,14 +209,18 @@ namespace DawnOfPlay.HitMaster
             seal.gameObject.AddComponent<RawImage>().material = strip;
         }
 
-        /// <summary>'morePacks' = how many are left after this one: then the last page also offers OPEN NEXT (see Again).</summary>
-        public void PresentPack(IEnumerable<Drop> rewards, Action onComplete, int morePacks = 0)
+        /// <summary>
+        /// Packs to open: a tap on the pack or OPEN 1 tears one, OPEN ALL all of them together, and then every hero has one card with
+        /// everything he got. 'open' is asked for what is in them in the moment they are torn: until then the back button leaves and
+        /// they are all still there. When some are left, the last page offers OPEN NEXT (see Again).
+        /// </summary>
+        public void PresentPacks(int packs, Func<int,IEnumerable<Drop>> open, Action onComplete)
         {
             preview = false;
             finished = onComplete;
-            packsLeft = morePacks;
+            packRoll = open;
+            packsHere = Mathf.Max(1, packs);
             ResetStage(true);
-            drops.AddRange(rewards);
             Animate(); // everything in its place before the first picture
         }
         /// <summary>A new hero: no pack to tear, its card comes flying and turns over at once. One tap ends it.</summary>
@@ -216,6 +228,7 @@ namespace DawnOfPlay.HitMaster
         {
             preview = false;
             finished = onComplete;
+            packsHere = 1;
             packsLeft = 0;
             ResetStage(true);
             drops.Add(Drop.NewHero(hero));
@@ -253,9 +266,11 @@ namespace DawnOfPlay.HitMaster
             drops.Clear();
             ClearTable();
             Again=false;
+            torn=1;
+            bool several=pack && !preview && packsHere>1;
             status.text=pack?"HERO SERIES":FixedChest?"TREASURE CHEST":"UPGRADE CHEST";
-            heading.text=pack?"CARD PACK":ranks[tier];
-            hint.text=pack?"TAP TO TEAR":FixedChest?"TAP TO OPEN":"TAP TO UPGRADE";
+            heading.text=several?packsHere+" CARD PACKS":pack?"CARD PACK":ranks[tier];
+            hint.text=several?"":pack || FixedChest?"TAP TO OPEN":"TAP TO UPGRADE";
             counter.text=pack && preview ? PlayerProfile.PackCards+" CARDS" : "";
             if(FixedChest) counter.text="COINS  +  HERO CARDS";
             controls.gameObject.SetActive(preview);
@@ -263,6 +278,7 @@ namespace DawnOfPlay.HitMaster
             for(int i=0;i<6;i++) controls.GetChild(i).GetComponent<Image>().color =
                 i==selected? Ink("4157C7"):Navy;
             Accent();
+            DealKeys();
         }
         void Accent()
         {
@@ -319,6 +335,7 @@ namespace DawnOfPlay.HitMaster
                 }
                 phase=Phase.Opening;
                 age=0;
+                DealKeys();
                 controls.gameObject.SetActive(false);
                 heading.text=status.text=hint.text=counter.text="";
                 if(preview) Sample();
@@ -333,7 +350,12 @@ namespace DawnOfPlay.HitMaster
                     drops.Add(new Drop(skin.coins,"Coins",coins));
                     if(count>0) drops.Add(Drop.Cards(hero,count));
                 }
-                else if(!pack) drops.AddRange(chestRoll((Tier)tier));
+                else if(pack)
+                {
+                    packsLeft=packsHere-torn;
+                    drops.AddRange(packRoll(torn));
+                }
+                else drops.AddRange(chestRoll((Tier)tier));
                 Play(impact,.8f);
                 sound.PlayOneShot(windup,.65f);
                 Haptics.Play(HapticKind.Medium);
@@ -354,12 +376,33 @@ namespace DawnOfPlay.HitMaster
                 else Finish();
             }
         }
+        /// <summary>Tears this many packs together.</summary>
+        void Open(int packs)
+        {
+            torn=Mathf.Clamp(packs,1,packsHere);
+            Tap();
+            if(phase==Phase.Ready) torn=1;      // too early: the pack is still flying in
+        }
+        /// <summary>Away again without opening anything: the packs stay where they were.</summary>
+        void Leave()
+        {
+            Again=false;
+            Finish();
+        }
+        /// <summary>The phone's back button: leaves before a pack is torn, then jumps to the last page, and from there back to the menu.</summary>
+        public void Back()
+        {
+            if(phase==Phase.Ready && (pack || FixedChest)) Leave();
+            else if(phase==Phase.Reveal && view!=null) { if(view.drop.Unlock) Tap(); else Summary(); }
+            else if(phase==Phase.Summary && age>.36f) Leave();
+        }
         void Finish()
         {
             gameObject.SetActive(false);
             var callback=finished;
             finished=null;
             chestRoll=null;
+            packRoll=null;
             callback?.Invoke();
         }
         static float Ease(float t)
@@ -397,12 +440,14 @@ namespace DawnOfPlay.HitMaster
                     if(Mathf.Abs(p.y+480)<36) ResetStage(p.x>0);
                     else if(Mathf.Abs(p.y+559)<36) ResetStage(false,Mathf.FloorToInt((p.x+324)/162));
                 }
-                else if(phase!=Phase.Summary || preview) Tap();
-                else
+                else if(KeyAt(p) is Key key) { key.pressed=0; key.tap(); }
+                else if(phase==Phase.Ready && !preview)
                 {
-                    int button=ButtonAt(p);
-                    if(button>=0) { Again=button==1; Tap(); }
+                    // around the buttons nothing happens, so nobody opens a pack by missing one of them
+                    bool above=p.y>TopEdge/1.5f-170;
+                    if(packsHere>1 ? Mathf.Abs(p.x)<250 && Mathf.Abs(p.y)<330 : !above) Tap();
                 }
+                else if(phase!=Phase.Summary || preview) Tap();
             }
             if(phase==Phase.Opening)
             {
@@ -459,6 +504,8 @@ namespace DawnOfPlay.HitMaster
             pouch.localRotation=Quaternion.Euler(5,Mathf.Sin(clock*2)*14-zoom*11+33*pull,-5+2*bob+tear*14-9*pull);
             seal.anchoredPosition=new Vector2(tear*347+3*tremor+7*strain,231.84f+tear*633+3*tension+5*strain);
             seal.localRotation=Quaternion.Euler(tear*56,0,-tear*52+strain*2.2f);
+            AnimateOthers(show && pack, opening, t, tension, strain, tremor);
+            AnimateKeys();
             float pop=phase==Phase.Summary ? Bounce(age/.35f) : phase==Phase.Ready ? enter : 1;
             heading.transform.localScale=Vector3.one*Mathf.Max(.01f,pop+.11f*kick);
             hint.transform.localScale=Vector3.one*(1+.032f*bob);
@@ -500,6 +547,38 @@ namespace DawnOfPlay.HitMaster
             light.a=flare;
             flash.color=light;
             Particles(Mathf.Min(hit,advance));
+        }
+
+        /// <summary>
+        /// The other packs stand behind the first one like a hand of cards. When all are torn they come closer and lose their strips one
+        /// after the other; when only one is torn they sink out of sight and wait.
+        /// </summary>
+        void AnimateOthers(bool show,bool opening,float t,float tension,float strain,float tremor)
+        {
+            int more=show && !preview ? Mathf.Min(packsHere,PacksShown)-1 : 0;
+            while(others.Count<more)
+            {
+                var copy=Instantiate(pouch.gameObject,pouch.parent).transform as RectTransform;
+                copy.name="Pack behind";
+                copy.GetComponent<Canvas>().sortingOrder=-1-others.Count;
+                others.Add(copy);
+            }
+            bool all=torn>1;
+            for(int i=0;i<others.Count;i++)
+            {
+                var one=others[i];
+                if(one.gameObject.activeSelf!=i<more) one.gameObject.SetActive(i<more);
+                if(i>=more) continue;
+                int side=i%2==0?1:-1, step=i/2+1;
+                float spread=side*step*(all ? 1-.42f*tension : 1), sink=opening && !all ? Ease(t/.55f) : 0;
+                float own=all ? Ease((t-Release-.07f*(i+1))/.46f) : 0;
+                one.localPosition=pouch.localPosition+new Vector3(spread*.74f,-.13f*step*step-sink*13,.4f*step);
+                one.localRotation=pouch.localRotation*Quaternion.Euler(0,0,-spread*8);
+                one.localScale=pouch.localScale*(1-.05f*step);
+                var cap=(RectTransform)one.Find("Strip");
+                cap.anchoredPosition=new Vector2(own*side*347+3*tremor+7*strain,231.84f+own*633+3*tension+5*strain);
+                cap.localRotation=Quaternion.Euler(own*56,0,-side*own*52+strain*2.2f);
+            }
         }
 
         void Particles(float since)

@@ -284,7 +284,13 @@ namespace DawnOfPlay.HitMaster.EditorTools
             for (int x = w - 1; x >= 0; x--) if (Solid(x)) { sides.y = (x + 1f) / w; break; }
         }
 
-        /// <summary>The measures of all heroes and skins for their cards. Build Main Menu runs it too.</summary>
+        internal static void MeasureSkin(HeroSkin skin)
+        {
+            Measure(HitMasterBuilder.SkinCardDir + skin.id + ".png", out skin.cardHead, out skin.cardSides);
+            skin.faceHead = HeadOf(HitMasterBuilder.SkinCardDir + skin.id + "_face.png");
+        }
+
+        /// <summary>The measures of all heroes and skins for their cards and round pictures. Build Main Menu runs it too.</summary>
         [MenuItem("HitMaster/Art/Measure the hero pictures for the cards")]
         public static void MeasureHeroes()
         {
@@ -295,6 +301,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 {
                     var def = roster.list[i];
                     Measure(CardArt + def.displayName + ".png", out def.cardHead, out def.cardSides);
+                    def.faceHead = HeadOf("Assets/_Project/Art/Breakwater/LeagueUI/" + def.displayName + ".png");
                     // Frost throws with the other hand; the legendary floats in the middle
                     def.cardCut = i == 5 ? -1 : def.rarity == Rarity.Legendary ? 0 : 1;
                 }
@@ -302,7 +309,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             }
             var book = AssetDatabase.LoadAssetAtPath<SkinBook>(HitMasterBuilder.BookPath);
             if (!book) return;
-            foreach (var skin in book.list) Measure(HitMasterBuilder.SkinCardDir + skin.id + ".png", out skin.cardHead, out skin.cardSides);
+            foreach (var skin in book.list) MeasureSkin(skin);
             EditorUtility.SetDirty(book);
             AssetDatabase.SaveAssetIfDirty(book);
         }

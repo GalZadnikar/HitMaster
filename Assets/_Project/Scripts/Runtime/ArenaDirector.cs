@@ -70,6 +70,10 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("How far towards the sides of an island things may appear (1 = right up to the shore). Keeps them on screen.")]
         [Range(0.3f, 1f)] public float sideLimit = 0.78f;
 
+        /// <summary>The arena it looks after. Nothing set = the usual one.</summary>
+        [NonSerialized] public Arena place;
+        Arena Place => place != null ? place : Arena.Instance;
+
         /// <summary>Raised when this director creates a trap / box (the host forwards these to the other phone).</summary>
         public event Action<Trap> TrapSpawned;
         public event Action<BonusBox> BoxSpawned;
@@ -266,7 +270,7 @@ namespace DawnOfPlay.HitMaster
             Fighter owner = null;
             int seen = 0;
             foreach (var f in Fighter.All)
-                if (f.team == island && f.isActiveAndEnabled && (f.IsAlive || owner == null))
+                if (f.team == island && f.isActiveAndEnabled && (f.IsAlive || owner == null) && Place.Has(f.transform.position))
                 {
                     if (owner != null && !owner.IsAlive) seen = 0;
                     if (Random.Range(0, ++seen) == 0) owner = f;
@@ -279,11 +283,12 @@ namespace DawnOfPlay.HitMaster
         int Count(Team team, bool traps)
         {
             int n = 0;
-            if (traps) { foreach (var t in Trap.All) if (t.Island == team && !t.Thrown) n++; }
+            var here = Place;
+            if (traps) { foreach (var t in Trap.All) if (t.Island == team && !t.Thrown && here.Has(t.transform.position)) n++; }
             else
             {
-                foreach (var b in BonusBox.All) if (b.Island == team && !b.Blocker) n++;
-                foreach (var b in BonusBox.Incoming) if (b.Island == team && !b.Blocker) n++;
+                foreach (var b in BonusBox.All) if (b.Island == team && !b.Blocker && here.Has(b.transform.position)) n++;
+                foreach (var b in BonusBox.Incoming) if (b.Island == team && !b.Blocker && here.Has(b.transform.position)) n++;
             }
             return n;
         }
@@ -296,13 +301,23 @@ namespace DawnOfPlay.HitMaster
             return n;
         }
 
+        /// <summary>One trap of this kind on this side, if there is room (Arena mode: somebody bought it).</summary>
+        public Trap DropTrap(Team side, Trap prefab, int most)
+        {
+            if (prefab == null || Count(side, true) >= most || !FindSpot(side, minDistanceFromFighter, out Vector3 pos)) return null;
+            var trap = Instantiate(prefab, pos, Quaternion.identity, Parent);
+            trap.NetId = ++_nextId;
+            trap.Init(side);
+            return trap;
+        }
+
         bool FindSpot(Team team, float fromFighters, out Vector3 spot)
         {
             for (int i = 0; i < 30; i++)
             {
-                spot = Arena.Instance.RandomPointInZone(team);
-                float side = Mathf.Abs(spot.x - Arena.Instance.IslandCenter(team).x);
-                if (side > Arena.Instance.WalkRadius * sideLimit) continue;
+                spot = Place.RandomPointInZone(team);
+                float side = Mathf.Abs(spot.x - Place.IslandCenter(team).x);
+                if (side > Place.WalkRadius * sideLimit) continue;
                 if (IsFree(spot, fromFighters)) return true;
             }
             spot = Vector3.zero;

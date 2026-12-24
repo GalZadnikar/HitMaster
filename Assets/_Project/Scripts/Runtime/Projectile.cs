@@ -258,7 +258,7 @@ namespace DawnOfPlay.HitMaster
             {
                 Vector3 flat = Target - _origin;
                 flat.y = 0f;
-                var arena = Arena.Instance;
+                var arena = Here;
                 _lobThrough = arena != null && arena.Warps && Vector3.Dot(flat, Direction) < 0f; // lands in front of someone who threw it back
                 Vector3 seen = _lobThrough ? arena.Image(owner.team, Target) : Target;
                 if (_lobThrough) { flat = seen - _origin; flat.y = 0f; }
@@ -521,7 +521,7 @@ namespace DawnOfPlay.HitMaster
             if (_iceTrail) DropPatches(step);
             if (_returning) return;
 
-            bool outside = Arena.Instance != null && (!Arena.Instance.Contains(to, 0.4f) || (!_warped && Arena.Instance.PastFarGate(Owner.team, to)));
+            bool outside = Here != null && (!Here.Contains(to, 0.4f) || (!_warped && Here.PastFarGate(Owner.team, to)));
             if (_travelled < Range && !outside) return;
             if (kind == ShotKind.Boomerang) StartReturn();
             else if (TwoTap(kind)) SplitOrWait(to);
@@ -604,7 +604,7 @@ namespace DawnOfPlay.HitMaster
                 _struck = true;
                 Vector3 from = _origin;
                 float length = Range;
-                var arena = Arena.Instance;
+                var arena = Here;
                 if (arena != null && arena.Warps)
                 {
                     if (arena.IntoOwnGate(Owner.team, from, from + Direction * length, out Vector3 gate))
@@ -728,10 +728,13 @@ namespace DawnOfPlay.HitMaster
         /// <summary>It went through its thrower's gate, so it comes from behind.</summary>
         public bool Warped => _warped;
 
+        /// <summary>The arena it flies in.</summary>
+        Arena Here => Arena.At(transform.position);
+
         bool IntoGate(Vector3 from, Vector3 to, out Vector3 at)
         {
             at = from;
-            return !_warped && Owner != null && Arena.Instance != null && Arena.Instance.IntoOwnGate(Owner.team, from, to, out at);
+            return !_warped && Owner != null && Here != null && Here.IntoOwnGate(Owner.team, from, to, out at);
         }
 
         /// <summary>
@@ -742,8 +745,8 @@ namespace DawnOfPlay.HitMaster
         {
             _warped = true;
             _warpLeft = Arena.WarpTime;
-            Vector3 exit = at + Arena.Instance.Skip(Owner.team);
-            float way = Arena.Instance.WayAfterGate(Direction);
+            Vector3 exit = at + Here.Skip(Owner.team);
+            float way = Here.WayAfterGate(Direction);
             Range = _travelled + way;
             ShowInGate(false);
             bool lob = kind == ShotKind.Lob;
@@ -860,9 +863,9 @@ namespace DawnOfPlay.HitMaster
 
         void TryPatch(Vector3 p, float scale = 1f)
         {
-            if (firePatchPrefab == null || Arena.Instance == null) return;
+            if (firePatchPrefab == null || Here == null) return;
             Team other = Owner.team == Team.Player ? Team.Enemy : Team.Player;
-            if (!Arena.Instance.IsOnIsland(other, p)) return;
+            if (!Here.IsOnIsland(other, p)) return;
             p.y = 0.03f;
             var patch = Instantiate(firePatchPrefab, p, Quaternion.identity, transform.parent);
             patch.Init(Owner, Power, scale, Ulti);
@@ -961,7 +964,7 @@ namespace DawnOfPlay.HitMaster
             {
                 // a flat throw into the gate, nothing for a moment, and a hop out of the other one
                 const float gateHeight = 1.15f;
-                Vector3 exit = _lobGate + Arena.Instance.Skip(Owner.team);
+                Vector3 exit = _lobGate + Here.Skip(Owner.team);
                 if (t < _lobIn)
                 {
                     float k = t / _lobIn;
@@ -1047,7 +1050,7 @@ namespace DawnOfPlay.HitMaster
             // missed: hop forward and try again, weaker each time
             bool hopping = !hitSomething && _bounced < Hops && bounceDistance.Length > 0 && bounceDamage.Length > 0;
             _lobThrough = false; // the hops stay on this side, and none of them jumps over a gate
-            if (hopping && Arena.Instance != null && Arena.Instance.PastFarGate(Owner.team, centre + Direction * HopDistance(_bounced))) hopping = false;
+            if (hopping && Here != null && Here.PastFarGate(Owner.team, centre + Direction * HopDistance(_bounced))) hopping = false;
             if (GameFeel.Instance != null)
             {
                 if (landVfx != null) GameFeel.Instance.PlayLanding(landVfx, centre);
@@ -1088,9 +1091,9 @@ namespace DawnOfPlay.HitMaster
         void DropTrap(Vector3 at)
         {
             Team other = Owner.team == Team.Player ? Team.Enemy : Team.Player;
-            if (Arena.Instance == null || !Arena.Instance.IsOnIsland(other, at))
+            if (Here == null || !Here.IsOnIsland(other, at))
             {
-                if (GameFeel.Instance != null) GameFeel.Instance.PlayMiss(at, Arena.Instance != null && Arena.Instance.IsOverWater(at));
+                if (GameFeel.Instance != null) GameFeel.Instance.PlayMiss(at, Here != null && Here.IsOverWater(at));
                 return;
             }
             var trap = Instantiate(leavesTrap, at, Quaternion.LookRotation(Direction), transform.parent);
@@ -1111,7 +1114,7 @@ namespace DawnOfPlay.HitMaster
 
         void Expire()
         {
-            if (!_warped && Arena.Instance != null && Arena.Instance.PastFarGate(Owner.team, transform.position))
+            if (!_warped && Here != null && Here.PastFarGate(Owner.team, transform.position))
             {
                 // missed, and into the gate behind them: that one only lets shots out
                 if (WarpCourt.Instance != null) WarpCourt.Instance.Swallow(Owner.team, transform.position);
@@ -1121,7 +1124,7 @@ namespace DawnOfPlay.HitMaster
             }
             if (GameFeel.Instance != null && !_oneOfMany)
             {
-                bool water = Arena.Instance != null && Arena.Instance.IsOverWater(transform.position);
+                bool water = Here != null && Here.IsOverWater(transform.position);
                 GameFeel.Instance.PlayMiss(transform.position, water);
                 if (!water) Impact(transform.position);
             }

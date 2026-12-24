@@ -23,6 +23,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: 10b94c81170bb39468cef511ae11a7c1, type: 3}
     cardArt: {fileID: 21300000, guid: cc60d5f3074d9dd4b8800eb16233fe8d, type: 3}
     cardHead: 0.86328125
+    faceHead: 0.6375
     cardSides: {x: 0.08203125, y: 1}
     lookParts:
     - MainBody02
@@ -51,6 +52,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: 6556bbd613d91b74cb6e739e4e0b7975, type: 3}
     cardArt: {fileID: 21300000, guid: ff513487b8c58a54b97ed3dfc0abbf79, type: 3}
     cardHead: 0.9628906
+    faceHead: 0.815625
     cardSides: {x: 0.107421875, y: 1}
     lookParts:
     - MainBody02
@@ -79,6 +81,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: 7e33f8b91b64d5b4d8c0b47e08385bf0, type: 3}
     cardArt: {fileID: 21300000, guid: 97b03b4130488764eb19503e129194b2, type: 3}
     cardHead: 0.8261719
+    faceHead: 0.596875
     cardSides: {x: 0.072265625, y: 1}
     lookParts: []
     body: {fileID: 2100000, guid: d2bfa63fbe5633e4a86286625252ed28, type: 2}
@@ -103,6 +106,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: b22788e2482cc1544ae7eef6e2c3a054, type: 3}
     cardArt: {fileID: 21300000, guid: 9d6db479eba5edf4f89669890d845383, type: 3}
     cardHead: 0.9355469
+    faceHead: 0.715625
     cardSides: {x: 0, y: 1}
     lookParts:
     - MainBody02
@@ -130,6 +134,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: fed58575dc5d82040a292ba0582a0f7a, type: 3}
     cardArt: {fileID: 21300000, guid: 58b13fb98b8e567449ae729224bd4520, type: 3}
     cardHead: 0.94140625
+    faceHead: 0.725
     cardSides: {x: 0.15625, y: 1}
     lookParts:
     - MainBody03
@@ -159,8 +164,9 @@ MonoBehaviour:
     color: {r: 0.12941177, g: 0.7058824, b: 0.9098039, a: 1}
     portrait: {fileID: 21300000, guid: b849699a05511e245a973a2a35c11595, type: 3}
     cardArt: {fileID: 21300000, guid: 2b08fb3c51531b9408a3d8ca51ac2468, type: 3}
-    cardHead: 0.953125
-    cardSides: {x: 0.17382812, y: 1}
+    cardHead: 0.94921875
+    faceHead: 0.8125
+    cardSides: {x: 0, y: 1}
     lookParts:
     - MainBody03
     - Eye09
@@ -187,8 +193,9 @@ MonoBehaviour:
     color: {r: 0.41568628, g: 0.23137255, b: 1, a: 1}
     portrait: {fileID: 21300000, guid: 09614af5775474e728f464d92eff2c9f, type: 3}
     cardArt: {fileID: 21300000, guid: 395819b1b936f458a9f6ab39fee55dc0, type: 3}
-    cardHead: 0.9433594
-    cardSides: {x: 0.19140625, y: 1}
+    cardHead: 0.953125
+    faceHead: 0.79375
+    cardSides: {x: 0.107421875, y: 1}
     lookParts:
     - MainBody03
     - Eye09
@@ -216,6 +223,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: 6b52097cbe4f98549a308a7374360568, type: 3}
     cardArt: {fileID: 21300000, guid: 8f0a0decdc8788545a285d88c5bedc62, type: 3}
     cardHead: 0.9453125
+    faceHead: 0.75
     cardSides: {x: 0.18359375, y: 1}
     lookParts:
     - MainBody05
@@ -242,6 +250,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: 7753b79884901d04bb9af3965c48f500, type: 3}
     cardArt: {fileID: 21300000, guid: dc5a93377e874ed4cba2e43f13d53d9f, type: 3}
     cardHead: 0.9785156
+    faceHead: 0.771875
     cardSides: {x: 0, y: 0.8984375}
     lookParts:
     - MainBody01
@@ -268,6 +277,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: 2c6027c641890b9408d528140fc376e2, type: 3}
     cardArt: {fileID: 21300000, guid: d58508773bd464f45a84dc51bfd88f6f, type: 3}
     cardHead: 0.9824219
+    faceHead: 0.759375
     cardSides: {x: 0.16601562, y: 1}
     lookParts:
     - MainBody06
@@ -298,6 +308,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: 37bd1757a20ead54f9f77ce30d45d99a, type: 3}
     cardArt: {fileID: 21300000, guid: c1b0d2d0ae7586e4fa6958237127b04b, type: 3}
     cardHead: 0.90234375
+    faceHead: 0.690625
     cardSides: {x: 0.125, y: 1}
     lookParts:
     - MainBody04
@@ -332,6 +343,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: 630d9d95947e3413bb1eb4ef776e8a88, type: 3}
     cardArt: {fileID: 21300000, guid: 522a35c1486a24dbbb4e04c2d251ad26, type: 3}
     cardHead: 0.859375
+    faceHead: 0.63125
     cardSides: {x: 0.10546875, y: 1}
     lookParts:
     - MainBody03
@@ -357,6 +369,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: 546525a460831407283e1e6e3d7fe297, type: 3}
     cardArt: {fileID: 21300000, guid: 5875306386f4a48dbb902d8b0a66652c, type: 3}
     cardHead: 0.9824219
+    faceHead: 0.846875
     cardSides: {x: 0.15039062, y: 1}
     lookParts:
     - MainBody04
@@ -382,6 +395,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: a6b34e01a534b47a18793d167ba2b90d, type: 3}
     cardArt: {fileID: 21300000, guid: c2fa4915fbc014775ad6b4dd9e60e05c, type: 3}
     cardHead: 0.96484375
+    faceHead: 0.8375
     cardSides: {x: 0.16601562, y: 1}
     lookParts:
     - MainBody05
@@ -407,6 +421,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: b1363fe8a81c545fdb24f44dd37306d0, type: 3}
     cardArt: {fileID: 21300000, guid: dd292fd4a8f6149358d411c873626e0c, type: 3}
     cardHead: 0.87109375
+    faceHead: 0.646875
     cardSides: {x: 0, y: 0.8339844}
     lookParts:
     - MainBody01
@@ -432,6 +447,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: b7047021161d64500861dc52d90b6e9e, type: 3}
     cardArt: {fileID: 21300000, guid: b49554640273b4aaeb82a9e2e598c194, type: 3}
     cardHead: 0.88671875
+    faceHead: 0.909375
     cardSides: {x: 0, y: 1}
     lookParts:
     - MainBody06
@@ -458,6 +474,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: 16de5991edeed4bc98c55109d6e45958, type: 3}
     cardArt: {fileID: 21300000, guid: 0d3a0a03047fc40708b9bdc26e1c4ba2, type: 3}
     cardHead: 0.85546875
+    faceHead: 0.63125
     cardSides: {x: 0.0859375, y: 1}
     lookParts:
     - MainBody03
@@ -484,6 +501,7 @@ MonoBehaviour:
     portrait: {fileID: 21300000, guid: 0737606c10d944d65a95e8f7031c53ce, type: 3}
     cardArt: {fileID: 21300000, guid: ab53a26f518834b88b9ffdfa0b567b5d, type: 3}
     cardHead: 0.91796875
+    faceHead: 0.709375
     cardSides: {x: 0.16601562, y: 1}
     lookParts:
     - MainBody06
@@ -502,3 +520,30 @@ MonoBehaviour:
     shotEnemy: {fileID: 0}
     shards: {fileID: 0}
     ulti: {fileID: 0}
+  - id: volt_wizard
+    hero: Volt
+    displayName: Wizard
+    tier: 1
+    gems: 0
+    note: Science threw him out. Magic didn't ask why.
+    color: {r: 0.15294118, g: 0.78039217, b: 0.6039216, a: 1}
+    portrait: {fileID: 21300000, guid: 779d05b7aebe34c2cb105cd301db07a6, type: 3}
+    cardArt: {fileID: 21300000, guid: 7053f583fa027433182074f312acff19, type: 3}
+    cardHead: 0.9511719
+    faceHead: 0.9375
+    cardSides: {x: 0, y: 1}
+    lookParts:
+    - MainBody03
+    body: {fileID: 2100000, guid: d0357cf2c385145eba0e88c8529f270a, type: 2}
+    detail: {fileID: 0}
+    horns: {fileID: 0}
+    meshes:
+    - {fileID: 4300000, guid: 7e1439f2929024a3d866578715f8ccf2, type: 2}
+    extras: {fileID: 7468896977798867885, guid: a1a27dc82a7d743deb377a90851d3937, type: 3}
+    animations: {fileID: 0}
+    held: {fileID: 574508083303111515, guid: 6bf8f12f766f044a3b40d551f1c3f746, type: 3}
+    hold: 2
+    shot: {fileID: 7442439917462106179, guid: 207bc13b118534ef68bbcd7ca6ba69f3, type: 3}
+    shotEnemy: {fileID: 0}
+    shards: {fileID: 0}
+    ulti: {fileID: 5120513728499779946, guid: ef7927e59f9a149a8b86735ad1fc9cdb, type: 3}

@@ -148,13 +148,16 @@ namespace DawnOfPlay.HitMaster.EditorTools
             }
             var flat = Matrix4x4.Scale(V(1, 1, .5f));
             var moon = Clay.Rope(flat, path, thick, 8, new[] { gold });
+            // the face sits high on the bow: the fist closes around the lower third
+            var middle = V(-.43f * Mathf.Cos(74 * Mathf.Deg2Rad), .4f, 0);
+            var up = Matrix4x4.Translate(middle) * Matrix4x4.Rotate(Quaternion.Euler(0, 0, 17)) * Matrix4x4.Translate(-middle);
             foreach (int s in new[] { -1, 1 })
             {
                 float z = s * .07f;
-                moon.Ball(At(.35f, .62f, z * .86f), V(.045f, .045f, .016f), "e89a1f", 8, 4).Ball(At(.38f, .43f, z * .95f), V(.032f, .032f, .012f), "e89a1f", 8, 4).Ball(At(.3f, .16f, z * .75f), V(.036f, .036f, .016f), "e89a1f", 8, 4)
-                    .Ball(At(.26f, .52f, z * .98f), V(.03f, .02f, .01f), "ff8d5a", 7, 4)
-                    .Rope(Matrix4x4.identity, new[] { V(.21f, .475f, z * 1.04f), V(.235f, .455f, z * 1.1f), V(.265f, .455f, z * 1.12f), V(.29f, .475f, z * 1.12f) }, new[] { .008f, .011f, .011f, .008f }, 5, new[] { dark })
-                    .Rope(Matrix4x4.identity, new[] { V(.2f, .33f, z * 1.02f), V(.225f, .305f, z * 1.08f), V(.26f, .3f, z * 1.1f) }, new[] { .007f, .01f, .007f }, 5, new[] { dark });
+                moon.Ball(up * At(.35f, .6f, z * .8f), V(.04f, .04f, .016f), "e89a1f", 8, 4).Ball(up * At(.385f, .42f, z * .92f), V(.032f, .032f, .012f), "e89a1f", 8, 4)
+                    .Ball(up * At(.26f, .52f, z * .98f), V(.03f, .02f, .01f), "ff8d5a", 7, 4)
+                    .Rope(up, new[] { V(.21f, .475f, z * 1.04f), V(.235f, .455f, z * 1.1f), V(.265f, .455f, z * 1.12f), V(.29f, .475f, z * 1.12f) }, new[] { .008f, .011f, .011f, .008f }, 5, new[] { dark })
+                    .Rope(up, new[] { V(.2f, .33f, z * 1.02f), V(.225f, .305f, z * 1.08f), V(.26f, .3f, z * 1.1f) }, new[] { .007f, .01f, .007f }, 5, new[] { dark });
             }
             var moonMesh = moon.Save(MeshPath("Astro_Moon"));
             var star = Clay.Plate(Matrix4x4.identity, Star(5, .5f, .24f), .16f, .04f, pale, gold).Save(MeshPath("Astro_Star"));
@@ -171,7 +174,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 body = Tinted("Astro_Body", "Azure Body", "eef2ff", .95f, "ffffff"),
                 extras = new Outfit("Astro").Cloth("Suit", suit).On("head", "Helmet", helmet).On("spine_03", "Pack", pack)
                     .Add(Rising("Stars", ToonSprite("sparkle2"), "ffffff", "ffd76a", .2f, 4, .8f, .66f, 1)).Done(),
-                held = SkinPrefab("Astro_Held", root => Solid(root, "Moon", moonMesh, Props(), V(-.02f, -.09f, 0))),
+                held = SkinPrefab("Astro_Held", root => InFist(root, "Moon", moonMesh, .43f, 74, -36, 9, .95f, 1)),
                 hold = HoldStyle.Handle,
                 shot = SkinShot(ChampDir + "/Projectile_Boomerang.prefab", "Astro_Shot", (p, spin) =>
                 {

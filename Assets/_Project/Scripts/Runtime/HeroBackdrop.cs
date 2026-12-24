@@ -21,6 +21,8 @@ namespace DawnOfPlay.HitMaster
 
         [Tooltip("Light, dots and streaks like in a comic, as on every hero card. Off: the plain rays of the pages.")]
         public bool comic;
+        [Tooltip("Always the living sky, not only behind a legendary hero: for the one prize that is worth it.")]
+        public bool sky;
         [Tooltip("The window of this card gives the outline. Empty: the whole rectangle.")]
         public CardShape card;
         [Tooltip("Moves the picture inside its outline (1 = half of the shorter side).")]
@@ -41,7 +43,7 @@ namespace DawnOfPlay.HitMaster
         {
             color = ColorOf(hero);
             var def = Champions.Get(hero);
-            bool special = def != null && def.rarity == Rarity.Legendary;
+            bool special = sky || (def != null && def.rarity == Rarity.Legendary);
             if (special && _cosmic == null) _cosmic = Resources.Load<Material>("HeroDesign/CosmicCard");
             var wanted = special ? _cosmic : null;
             if (m_Material != wanted) material = wanted;

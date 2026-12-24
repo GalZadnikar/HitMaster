@@ -34,13 +34,16 @@ def hero(name,h,apart=()):
     for bone,ms in by.items(): out.append((names[bone],bone,None,join(*ms)))
     write(name,out,h.part,h.verts,h.keep)
 if __name__=='__main__':
-    import quill,rollo,buzzy,volt,nikola,bees,props;what=sys.argv[1:] or ['quill','rollo','buzzy','volt','nikola','props']
+    import quill,rollo,buzzy,volt,nikola,wizard,bees,props;what=sys.argv[1:] or ['quill','rollo','buzzy','volt','nikola','wizard','props']
     t=time.time()
     if 'quill' in what: hero('Quill',quill.quill())
     if 'rollo' in what: hero('Rollo',rollo.rollo())
     if 'buzzy' in what: hero('Buzzy',buzzy.buzzy(),{'Wing R':(.05,1.0,-.36),'Wing L':(-.05,1.0,-.36)})
     if 'volt' in what: hero('Volt',volt.volt())
     if 'nikola' in what: hero('Nikola',nikola.nikola())
+    if 'wizard' in what:
+        # the halves of his book move by themselves
+        hero('Wizard',wizard.wizard(),{'Page L':tuple(wizard.BC),'Page R':tuple(wizard.BC)});write('WizardProps',[('Wizard_Wand','prop',None,wizard.wand())])
     if 'props' in what:
         P=lambda n,m:(n,'prop',None,m)
         write('Props',[P('Quill_Dart',props.dart()),P('Quill_Fist',props.fist()),P('Volt_Coil',props.coil()),P('Nikola_Bulb',props.bulb()),P('Buzzy_Bee',bees.bee(False)),P('Buzzy_BeeWing',bees.wing(.42,.15)),P('Buzzy_Sister',bees.bee(True)),P('Buzzy_SisterWing',bees.wing(.5,.2))])

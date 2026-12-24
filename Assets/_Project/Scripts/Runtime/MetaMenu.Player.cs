@@ -40,7 +40,7 @@ namespace DawnOfPlay.HitMaster
                 var copy = Instantiate(face, face.parent);
                 copy.name = "F" + i;
                 copy.gameObject.SetActive(true);
-                copy.Find("Picture").GetComponent<Image>().sprite = Champions.Get(i).portrait;
+                HeroFace.On(copy, Champions.Get(i));
                 copy.GetComponent<Button>().onClick.AddListener(() =>
                 {
                     PlayerProfile.Avatar = hero;
@@ -60,7 +60,7 @@ namespace DawnOfPlay.HitMaster
             var page = T("Player");
             if (!page || !page.gameObject.activeSelf) return;
             if (_name != null && !_name.isFocused) _name.SetTextWithoutNotify(PlayerProfile.Name);
-            Pic(Sheet + "Card/Avatar", Skins.Dress(Skins.Worn(PlayerProfile.AvatarHero)).portrait);
+            HeroFace.On(T(Sheet + "Card/Avatar"), Skins.Dress(Skins.Worn(PlayerProfile.AvatarHero)));
             Flag(Sheet + "Card/Flag/Picture", PlayerProfile.Flag);
             Show(Sheet + "Card/Flag/None", Flags.IndexOf(PlayerProfile.Flag) < 0);
             for (int i = 0; i < Champions.Count; i++)

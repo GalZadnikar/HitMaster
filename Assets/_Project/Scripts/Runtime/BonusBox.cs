@@ -98,7 +98,7 @@ namespace DawnOfPlay.HitMaster
             Type = type;
             Island = island;
             Health = maxHealth;
-            _displayOwner = Blocker ? null : OwnerChampion(island);
+            _displayOwner = Blocker ? null : OwnerChampion(island, transform.position);
             _color = Blocker ? Tint : Bonus.Color(Type);
             if (Blocker)
             {
@@ -159,7 +159,7 @@ namespace DawnOfPlay.HitMaster
                 away.y = 0f;
                 if (away.magnitude > crushRadius) continue;
                 // right under it: towards the middle of the island, where there is room
-                if (away.sqrMagnitude < 0.01f && Arena.Instance != null) away = Arena.Instance.ZoneCenter(f.team) - transform.position;
+                if (away.sqrMagnitude < 0.01f) away = f.Home - transform.position;
                 away.y = 0f;
                 if (away.sqrMagnitude < 0.01f) away = Vector3.right;
                 f.Shove(away.normalized * crushPush);
@@ -183,7 +183,7 @@ namespace DawnOfPlay.HitMaster
 
         void Update()
         {
-            var owner = Blocker ? null : OwnerChampion(Island);
+            var owner = Blocker ? null : OwnerChampion(Island, transform.position);
             if (_displayOwner != owner)
             {
                 _displayOwner = owner;
@@ -312,10 +312,11 @@ namespace DawnOfPlay.HitMaster
             if (MatchStats.Instance != null) MatchStats.Instance.AddBooster(winner.team);
         }
 
-        static ChampionDef OwnerChampion(Team island)
+        static ChampionDef OwnerChampion(Team island, Vector3 at)
         {
+            var arena = Arena.At(at);
             for (int i = 0; i < Fighter.All.Count; i++)
-                if (Fighter.All[i].team == island) return Fighter.All[i].Champion;
+                if (Fighter.All[i].team == island && (arena == null || arena.Has(Fighter.All[i].transform.position))) return Fighter.All[i].Champion;
             return null;
         }
 

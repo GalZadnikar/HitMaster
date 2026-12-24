@@ -312,8 +312,10 @@ namespace DawnOfPlay.HitMaster
             Head("WIN STREAK");
             Row(Streak(0), Streak(2), Streak(3), Streak(10));
             Head("QUESTS");
-            Row(B("FINISH TODAY'S", () => { PlayerProfile.Cheat.FinishQuests(false); Said("Daily quests can be claimed"); }, Look.Green), B("FINISH THE WEEK'S", () => { PlayerProfile.Cheat.FinishQuests(true); Said("Weekly quests can be claimed"); }, Look.Green));
-            Row(B("NEW DAY", () => { PlayerProfile.Cheat.NewDay(); Said("New quests, shop and daily wins"); }), B("NEW WEEK", () => { PlayerProfile.Cheat.NewWeek(); Said("New weekly quests"); }));
+            Row(B("FINISH TODAY'S", () => { PlayerProfile.Cheat.FinishQuests(QuestSpan.Day); Said("Daily quests can be claimed"); }, Look.Green), B("THE WEEK'S", () => { PlayerProfile.Cheat.FinishQuests(QuestSpan.Week); Said("Weekly quests can be claimed"); }, Look.Green),
+                B("THE MONTH'S", () => { PlayerProfile.Cheat.FinishQuests(QuestSpan.Month); Said("Monthly quests can be claimed"); }, Look.Green));
+            Row(B("NEW DAY", () => { PlayerProfile.Cheat.NewDay(); Said("New quests, shop and daily wins"); }), B("NEW WEEK", () => { PlayerProfile.Cheat.NewWeek(); Said("New weekly quests"); }),
+                B("NEW MONTH", () => { PlayerProfile.Cheat.NewMonth(); Said("New monthly quests, a full set"); }));
             Head("SEASON PASS");
             Note(() => "Season " + Season.Number + ", " + Season.Clock + " left. Tier " + PlayerProfile.PassTier + " of " + PlayerProfile.PassTiers + ", " + PlayerProfile.PassXp + " of " + PlayerProfile.PassXpAt(PlayerProfile.PassTiers) + " XP" + (PlayerProfile.PremiumPass ? ", premium" : ""), 2);
             Row(B("+1 TIER", () => PlayerProfile.Cheat.PassTiers(1)), B("ALL TIERS", () => PlayerProfile.Cheat.PassTiers(PlayerProfile.PassTiers)), B("START OVER", PlayerProfile.Cheat.PassAgain, Look.Red));

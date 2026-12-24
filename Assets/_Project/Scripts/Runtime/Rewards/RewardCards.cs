@@ -22,7 +22,7 @@ namespace DawnOfPlay.HitMaster
             public int[] fontSizes = new int[0];
             [Tooltip("The same letters without an outline, for the word printed all over a card's field.")]
             public TMP_FontAsset plain;
-            public Sprite cardBack, glow, rays, ring, star, bar, fill, fillReady, fillBoost, starBig, cards, coins, green, blue, yellow;
+            public Sprite cardBack, glow, rays, ring, star, bar, fill, fillReady, fillBoost, starBig, cards, coins, green, blue, yellow, back, quiet;
         }
         public Skin skin = new Skin();
 
@@ -50,7 +50,7 @@ namespace DawnOfPlay.HitMaster
             public bool Full => Meter && drop.had + drop.quantity >= drop.need;
         }
 
-        RectTransform table, tray, grid, buttons, ringArt, glowArt, raysArt;
+        RectTransform table, tray, grid, ringArt, glowArt, raysArt;
         CardView view;
         readonly List<RectTransform> slots = new(), minis = new();
         readonly List<float> miniBorn = new();
@@ -115,7 +115,6 @@ namespace DawnOfPlay.HitMaster
             ringArt = Art(table, "Ring", skin.ring, 900, 900, 0, 70, Color.clear).rectTransform;
             tray = Box(table, "Tray", 1080, 200);
             grid = Box(table, "Cards", 1, 1);
-            buttons = Box(table, "Buttons", 1080, 200);
         }
 
         /// <summary>A card from the back to the front: frame, picture, hero, blade. 'k' = its size against the large one, 'shown' = how large it is shown.</summary>
@@ -347,7 +346,7 @@ namespace DawnOfPlay.HitMaster
 
         void ClearTable()
         {
-            foreach (var part in new[] { tray, grid, buttons })
+            foreach (var part in new[] { tray, grid })
                 foreach (Transform child in part) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
             slots.Clear();
             minis.Clear();
@@ -409,6 +408,8 @@ namespace DawnOfPlay.HitMaster
             slots[index].gameObject.SetActive(false);
             status.text = heading.text = counter.text = "";
             hint.text = "";
+            // a way past the cards: there from the first one, gone with the last
+            if (index == 0 || index == drops.Count - 1) DealKeys();
             Play(chime, .7f);
             AnimateCards();
         }
@@ -531,9 +532,16 @@ namespace DawnOfPlay.HitMaster
             hint.text = preview ? "OPEN AGAIN" : "";
             controls.gameObject.SetActive(preview);
 
-            int cols = n <= 1 ? 1 : n <= 4 ? 2 : 3, rows = Mathf.Max(1, Mathf.CeilToInt(n / (float)cols));
+            // as many in a row as makes them largest: with several packs there can be a card for every hero
             const float cellW = 672, cellH = 1050;
-            float scale = Mathf.Min(.82f, 1050 / (cols * cellW), (TopEdge - LowEdge - 590) / (rows * cellH));
+            int cols = 1, rows = 1;
+            float scale = 0;
+            for (int c = 1; c <= 4; c++)
+            {
+                int r = Mathf.Max(1, Mathf.CeilToInt(n / (float)c));
+                float fits = Mathf.Min(.82f, 1050 / (c * cellW), (TopEdge - LowEdge - 590) / (r * cellH));
+                if (fits > scale + .001f) { scale = fits; cols = c; rows = r; }
+            }
             for (int i = 0; i < n; i++)
             {
                 var v = Build(grid, drops[i], false, scale);
@@ -547,40 +555,11 @@ namespace DawnOfPlay.HitMaster
                 summary.Add(v);
             }
             summaryScale = scale;
-            if (!preview) DealButtons();
+            DealKeys();
             Play(burst, 1.25f);
             Haptics.Play(HapticKind.Success);
         }
         float summaryScale;
-
-        /// <summary>In the same places as INVITE and PLAY on the home screen.</summary>
-        void DealButtons()
-        {
-            void Button(string label, Sprite sprite, float x, float w, float size)
-            {
-                var b = Art(buttons, label, sprite, w, 176, x, 0, Color.white);
-                Letters(b.transform, label, size, 0, 8, w - 30, Color.white);
-            }
-            if (packsLeft > 0)
-            {
-                Button("DONE", skin.blue, -342, 348, 66);
-                Button("OPEN NEXT  (" + packsLeft + ")", skin.yellow, 184, 664, 76);
-            }
-            else Button("CONTINUE", skin.green, 0, 664, 84);
-        }
-
-        /// <summary>Which button is under the finger: -1 none, 0 the first, 1 the second. 'p' in the 720 canvas.</summary>
-        int ButtonAt(Vector2 p)
-        {
-            p = p * 1.5f - buttons.anchoredPosition;
-            for (int i = 0; i < buttons.childCount; i++)
-            {
-                var b = (RectTransform)buttons.GetChild(i);
-                if (!b.gameObject.activeSelf) continue;
-                if (Mathf.Abs(p.x - b.anchoredPosition.x) < b.sizeDelta.x / 2 + 10 && Mathf.Abs(p.y) < b.sizeDelta.y / 2 + 16) return b.name.StartsWith("OPEN") ? 1 : 0;
-            }
-            return -1;
-        }
 
         void AnimateSummary()
         {
@@ -596,7 +575,6 @@ namespace DawnOfPlay.HitMaster
                 Play(chime, .95f + .1f * i);
                 Haptics.Play(HapticKind.Light);
             }
-            buttons.localScale = Vector3.one * Mathf.Max(.001f, Bounce((age - .1f * summary.Count - .1f) / .3f));
             Paint(glowArt, Color.white, 0);
             Paint(raysArt, Color.white, 0);
             Paint(ringArt, Color.white, 0);
@@ -613,7 +591,6 @@ namespace DawnOfPlay.HitMaster
             else
             {
                 tray.anchoredPosition = new Vector2(0, TopEdge - 110);
-                buttons.anchoredPosition = new Vector2(0, LowEdge + 150);
                 table.anchoredPosition = advance < .28f && phase == Phase.Reveal ? new Vector2(Mathf.Sin(clock * 91), Mathf.Cos(clock * 77)) * (11 * (1 - advance / .28f)) : Vector2.zero;
                 if (phase == Phase.Reveal && view != null) AnimateReveal();
                 else if (phase == Phase.Summary) AnimateSummary();

@@ -126,8 +126,8 @@ namespace DawnOfPlay.HitMaster
             Click("Top/All", () => ShowTab(Heroes));
             Click("Hero/Prev", () => Browse(-1));
             Click("Hero/Next", () => Browse(1));
-            Click("Top/Coins", () => ShowTab(Shop));
-            Click("Top/Gems", () => ShowTab(Shop));
+            Click("Top/Coins", () => ShopAt("Coins"));
+            Click("Top/Gems", () => ShopAt("Gems"));
             Click("Top/Settings", () => { if (lobby.settingsButton) lobby.settingsButton.onClick.Invoke(); });
             Click("Home/Season", () => ShowTab(Pass));
             Click("Home/Shop", () => ShowTab(Shop));
@@ -489,6 +489,7 @@ namespace DawnOfPlay.HitMaster
         void GoBack()
         {
             bool Open(string path) { var t = T(path); return t && t.gameObject.activeSelf; }
+            if (_tearing) { if (_opening != null) _opening.Back(); return; }
             if (_leveling) { _leave = _choosing; TapLevelUp(); return; }
             if (Open("Popup")) { _popupOk = null; ClosePopup(); }
             else if (Open("Offer")) CloseOffer();
@@ -781,9 +782,7 @@ namespace DawnOfPlay.HitMaster
                 Pic(row + "/Cell", can ? goldCell : navyCell);
                 Show(row + "/Cell/Ready", can);
                 Show(row + "/Cell/Claim", can);
-                Show(row + "/Cell/Done", taken && !_stampLater.Contains(row + "/Cell"));
-                var group = T(row + "/Cell");
-                if (group) group.GetComponent<CanvasGroup>().alpha = taken ? 0.55f : can || i == next ? 1f : 0.8f;
+                Taken(row + "/Cell", taken);
             }
             var fill = T(Miles + "Track/Fill") as RectTransform;
             if (fill)
@@ -838,7 +837,7 @@ namespace DawnOfPlay.HitMaster
             Txt("Top/Profile/Level/Number", PlayerProfile.AccountLevel.ToString());
             Bar("Top/Profile/Xp/Fill", PlayerProfile.AccountProgress01);
             Txt("Top/Profile/Xp/Count", "LEVEL " + PlayerProfile.AccountLevel);
-            Pic("Top/Profile/Avatar", Skins.Dress(Skins.Worn(PlayerProfile.AvatarHero)).portrait);
+            HeroFace.On(T("Top/Profile/Avatar"), Skins.Dress(Skins.Worn(PlayerProfile.AvatarHero)));
             Flag("Top/Profile/Flag", PlayerProfile.Flag);
             PaintWallet();
 

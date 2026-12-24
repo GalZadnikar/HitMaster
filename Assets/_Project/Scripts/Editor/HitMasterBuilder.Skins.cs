@@ -12,7 +12,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
     // Everything the hero skins are made of, and the list of them (Resources/Skins/SkinBook). Safe to run again: it writes the same
     // assets anew. Pictures and prices changed in the list are kept. The pieces themselves are modelled in HitMasterBuilder.SkinParts.cs.
     //
-    // A new skin: one more entry in SkinList, at the end of its hero's skins (the order is what travels between phones). Then
+    // A new skin: one more entry at the end of SkinList2 (HitMasterBuilderSkinPack4.cs), because the order inside a hero is what
+    // travels between phones, and the palette of SkinList is full. Then
     // HitMaster > Skins > Build hero skins, and in Play mode HitMaster > Skins > Photograph skins.
     public static partial class HitMasterBuilder
     {
@@ -38,6 +39,11 @@ namespace DawnOfPlay.HitMaster.EditorTools
             }
             var before = book.list.ToDictionary(s => s.id);
             var list = SkinList();
+            SkinClay.SavePalette(SkinDir + "SkinPalette.asset");
+            UseClay("Skin2");
+            list = list.Concat(SkinList2()).ToArray();
+            SkinClay.SavePalette(SkinDir + "Skin2Palette.asset");
+            UseClay("Skin");
             foreach (var skin in list)
                 if (before.TryGetValue(skin.id, out var old))
                 {
@@ -45,10 +51,10 @@ namespace DawnOfPlay.HitMaster.EditorTools
                     skin.portrait = old.portrait;
                     skin.cardArt = old.cardArt;
                     skin.cardHead = old.cardHead;
+                    skin.faceHead = old.faceHead;
                     skin.cardSides = old.cardSides;
                 }
             book.list = list;
-            SkinClay.SavePalette(SkinDir + "SkinPalette.asset");
             EditorUtility.SetDirty(book);
             AssetDatabase.SaveAssets();
             Debug.Log("[HitMaster] " + list.Length + " skins built.");
@@ -148,6 +154,19 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var r = go.GetComponent<MeshRenderer>();
             r.sharedMaterial = mat;
             r.shadowCastingMode = ShadowCastingMode.Off;
+            return go;
+        }
+
+        /// <summary>
+        /// Something bent like a bow (a banana, a crescent moon) in a fist. Its middle line is an arc of this radius from -half to +half
+        /// degrees around 0.4 m, bulging to the right. The point at 'grip' degrees lies in the middle of the fingers, so they close around
+        /// it and its lower end looks out below them; 'turn' leans the whole of it. 'flat' = how thick it is towards the fingers.
+        /// </summary>
+        static GameObject InFist(Transform root, string name, Mesh mesh, float radius, float half, float grip, float turn, float size, float flat)
+        {
+            var point = V(radius * (Mathf.Cos(grip * Mathf.Deg2Rad) - Mathf.Cos(half * Mathf.Deg2Rad)), .4f + radius * Mathf.Sin(grip * Mathf.Deg2Rad), 0) * size;
+            var go = Solid(root, name, mesh, Props(), Quaternion.Euler(0, 0, turn) * -point, V(0, 0, turn));
+            go.transform.localScale = V(size, size, size * flat);
             return go;
         }
 

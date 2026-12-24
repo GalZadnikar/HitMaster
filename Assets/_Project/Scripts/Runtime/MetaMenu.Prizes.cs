@@ -173,25 +173,42 @@ namespace DawnOfPlay.HitMaster
             {
                 string cell = PrizePage + "S" + i;
                 PlayerProfile.EventReward(i, out var kind, out int amount);
-                bool taken = PlayerProfile.EventTaken(i), can = PlayerProfile.EventReady(i), star = IsStar(kind);
+                bool taken = PlayerProfile.EventTaken(i), can = PlayerProfile.EventReady(i);
                 Txt(cell + "/Need/Count", PlayerProfile.EventNeed(i).ToString());
-                Pic(cell + "/Icon", Icon(kind, amount));
-                if (T(cell + "/Icon") is RectTransform picture)
-                {
-                    picture.sizeDelta = Vector2.one * (star ? 150f : kind == PassRewardKind.Pack ? 122f : 96f);
-                    picture.anchoredPosition = new Vector2(0f, star ? 16f : 10f);
-                }
-                Txt(cell + "/Amount", star ? "SKIN" : kind == PassRewardKind.Pack ? "x" + amount : amount.ToString("N0"));
-                Pic(cell, can ? goldCell : star ? paidCell : navyCell);
+                if (i == PlayerProfile.EventSteps - 1) { PaintLastPrize(cell, kind, amount, can, taken); continue; }
+                Pic(cell + "/Icon", Icon(kind));
+                if (T(cell + "/Icon") is RectTransform picture) picture.sizeDelta = Vector2.one * (kind == PassRewardKind.Pack ? 122f : 96f);
+                Txt(cell + "/Amount", kind == PassRewardKind.Pack ? "x" + amount : amount.ToString("N0"));
+                Pic(cell, can ? goldCell : navyCell);
                 Show(cell + "/Ready", can);
                 Show(cell + "/Claim", can);
-                Show(cell + "/Amount", !can);
-                Show(cell + "/Done", taken && !_stampLater.Contains(cell));
-                var group = T(cell);
-                if (group && group.TryGetComponent<CanvasGroup>(out var fade)) fade.alpha = taken ? 0.55f : can || i == next || star ? 1f : 0.85f;
+                bool gone = Taken(cell, taken);
+                Show(cell + "/Amount", !can && !gone);
+                if (T(cell + "/Need") is Transform need && need.TryGetComponent<CanvasGroup>(out var fade)) fade.alpha = gone ? 0.5f : 1f;
             }
             Txt(PrizePage + "Go/Label", ready > 0 ? "CLAIM ALL  (" + ready + ")" : "PLAY " + GameEvent.Name);
             Pic(PrizePage + "Go", ready > 0 ? upgradeReady : seasonGold);
+        }
+
+        /// <summary>The skin on its own golden card. When it is won it stays as bright as it is, with a check mark; whoever had it before gets gems.</summary>
+        void PaintLastPrize(string cell, PassRewardKind kind, int amount, bool can, bool taken)
+        {
+            var card = T(cell);
+            if (card == null) return;
+            var skin = kind == PassRewardKind.Look ? Skins.Get(amount) : null;
+            var tier = skin != null ? skin.tier : SkinTier.Ultra;
+            Show(cell + "/Pop", skin != null);
+            Show(cell + "/Icon", skin == null);
+            HeroBackdrop.On(card.Find("Art/Rays"), skin != null ? amount : Mathf.Max(0, Skins.Find(GameEvent.Skin)));
+            if (card.TryGetComponent<RarityFrame>(out var frame)) frame.Show(tier);
+            if (skin != null) HeroPop.On(card, Skins.Dress(amount));
+            Txt(cell + "/Name", skin != null ? skin.displayName.ToUpperInvariant() : amount.ToString("N0"));
+            Txt(cell + "/Note", skin != null ? SkinTiers.Of(tier).name + " SKIN" : "GEMS");
+            Show(cell + "/Name", !can);
+            Show(cell + "/Note", !can);
+            Show(cell + "/Claim", can);
+            Show(cell + "/Selected", can);
+            Show(cell + "/Check", taken && !_stampLater.Contains(cell));
         }
 
         /// <summary>

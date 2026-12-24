@@ -1,6 +1,7 @@
 {
   "buildFiles": [
     "/Volumes/DevDrive/UnityProjects/HitMaster/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/src/main/cpp/CMakeLists.txt",
+    "/Volumes/DevDrive/UnityProjects/HitMaster/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/src/main/cpp/FramePacing/CMakeLists.txt",
     "/Volumes/DevDrive/UnityProjects/HitMaster/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/src/main/cpp/GameActivity/CMakeLists.txt"
   ],
   "cleanCommandsComponents": [
@@ -23,6 +24,13 @@
       "abi": "arm64-v8a",
       "artifactName": "game",
       "output": "/Volumes/DevDrive/UnityProjects/HitMaster/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/503t2qj3/obj/arm64-v8a/libgame.so",
+      "runtimeFiles": []
+    },
+    "swappywrapper::@7e25bd1f32ce224db4e9": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "swappywrapper",
+      "output": "/Volumes/DevDrive/UnityProjects/HitMaster/Library/Bee/Android/Prj/IL2CPP/Gradle/unityLibrary/build/intermediates/cxx/RelWithDebInfo/503t2qj3/obj/arm64-v8a/libswappywrapper.so",
       "runtimeFiles": []
     }
   },

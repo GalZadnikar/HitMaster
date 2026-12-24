@@ -63,6 +63,7 @@ namespace DawnOfPlay.HitMaster
             {
                 D.trapTip = true;
                 Roll();
+                Deal(QuestSpan.Month, Random.Range(1, 1000000));    // a full month, whatever the date is today
                 FinishTutorial(FirstHero());
                 TakeGift();
                 while (life.trophies < goal && life.duels < 20000)
@@ -173,8 +174,9 @@ namespace DawnOfPlay.HitMaster
             /// <summary>What a match brings, and what it counts for the quests.</summary>
             static void Fight(bool won, bool inEvent)
             {
-                foreach (var sheet in new[] { _d.daily, _d.weekly })
+                foreach (var span in QuestSpans)
                 {
+                    var sheet = SheetIn(_d, span);
                     Add(sheet, QuestGoal.Hits, Random.Range(9, 17));
                     Add(sheet, QuestGoal.Damage, Random.Range(180, 300));
                     Add(sheet, QuestGoal.Knockouts, won ? 2 : Random.Range(0, 2));
@@ -195,9 +197,11 @@ namespace DawnOfPlay.HitMaster
                 _d.eventDay = "";
                 _d.day = "";
                 if (day % 7 == 1) _d.week = "";
+                if (day % 30 == 1) _d.month = "";
                 Roll();
-                Deal(_d.daily, DailyPool, DailyAlways, DailyQuests, Random.Range(1, 1000000));
-                if (day % 7 == 1) Deal(_d.weekly, WeeklyPool, WeeklyAlways, WeeklyQuests, Random.Range(1, 1000000));
+                Deal(QuestSpan.Day, Random.Range(1, 1000000));
+                if (day % 7 == 1) Deal(QuestSpan.Week, Random.Range(1, 1000000));
+                if (day % 30 == 1) Deal(QuestSpan.Month, Random.Range(1, 1000000));
                 if (day % Season.Days == 1) _d.passXp = _d.passFree = _d.passPaid = 0;
                 TakeGift();
             }
@@ -205,8 +209,8 @@ namespace DawnOfPlay.HitMaster
             /// <summary>Claims everything that waits, and opens the packs.</summary>
             static void Collect(int best)
             {
-                for (int k = 0; k < 2; k++)
-                    for (int i = 0; i < QuestCount(k == 1); i++) ClaimQuest(k == 1, i);
+                foreach (var span in QuestSpans)
+                    for (int i = 0; i < QuestCount(span); i++) ClaimQuest(span, i);
                 ClaimDailyBonus();
                 for (int tier = 1; tier <= PassTier; tier++) ClaimPass(tier, false, out _, out _);
                 for (int step = 0; step < EventSteps; step++) ClaimEvent(step);
@@ -221,7 +225,7 @@ namespace DawnOfPlay.HitMaster
                 while (_d.gems >= 120)
                     if (Random.value < 0.5f || !BuyDaySkin()) BuyPacks(PackTrio, PackTrioGems);
                     else _d.daySkin = "";
-                while (_d.packs > 0) OpenPack(FocusHero, out _);
+                while (_d.packs > 0) OpenPacks(FocusHero, 1, out _);
             }
 
             /// <summary>The hero he plays comes first, then a new hero, then the others.</summary>

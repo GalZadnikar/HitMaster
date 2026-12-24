@@ -223,7 +223,7 @@ namespace DawnOfPlay.HitMaster
                         float blast = LobBlastRadius();
                         Vector3 spot = fighter.Landing(aimDir.Value, LobDistance(aimDistance), _ultiAiming);
                         // aimed back through the warp gate: the line goes to where the spot seems to be, behind the gate
-                        if (ThroughGate(aimDir.Value, spot)) spot = Arena.Instance.Image(fighter.team, spot);
+                        if (ThroughGate(aimDir.Value, spot)) spot = Here.Image(fighter.team, spot);
                         Vector3 land = spot - fighter.transform.position;
                         land.y = 0f;
                         indicator.ShowLob(fighter.transform.position, land, land.magnitude, blast, ready, locked,
@@ -326,7 +326,9 @@ namespace DawnOfPlay.HitMaster
 
         // ------------------------------------------------------------------ warp gates (event arena)
 
-        bool Warps => Arena.Instance != null && Arena.Instance.Warps;
+        /// <summary>The arena the player stands in; the base of the Arena mode has none.</summary>
+        Arena Here => fighter != null ? Arena.At(fighter.transform.position) : Arena.Instance;
+        bool Warps => Here != null && Here.Warps;
         bool Backwards(Vector3 dir) => Vector3.Dot(dir, Arena.Forward(fighter.team)) < -0.05f;
 
         /// <summary>A throw in this direction that ends at 'spot' went through the player's own gate.</summary>
@@ -340,8 +342,8 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Where a target is for somebody who aims in this direction: aiming backwards, whatever is on the other side is behind the gate.</summary>
         Vector3 Seen(Vector3 target, Vector3 dir, out bool through)
         {
-            through = Warps && Backwards(dir) && Vector3.Dot(target - Arena.Instance.transform.position, Arena.Forward(fighter.team)) > 0f;
-            return through ? Arena.Instance.Image(fighter.team, target) : target;
+            through = Warps && Backwards(dir) && Vector3.Dot(target - Here.transform.position, Arena.Forward(fighter.team)) > 0f;
+            return through ? Here.Image(fighter.team, target) : target;
         }
 
         // ------------------------------------------------------------------ aim assist
@@ -460,7 +462,7 @@ namespace DawnOfPlay.HitMaster
         Vector3 Locked()
         {
             Vector3 at = _lockBox != null ? _lockBox.transform.position : _lockFighter.transform.position;
-            return _lockThrough && Warps ? Arena.Instance.Image(fighter.team, at) : at;
+            return _lockThrough && Warps ? Here.Image(fighter.team, at) : at;
         }
 
         /// <summary>A lobbed shot (which can't land closer than the minimum or further than the range) still catches something at this distance.</summary>
@@ -581,7 +583,7 @@ namespace DawnOfPlay.HitMaster
             if (Warps && Backwards(dir.normalized) && fighter.Lobs(_forUlti))
             {
                 // there is little screen left behind the player, and the shot has to go all the way round: spread the throw over it
-                float toGate = Vector3.Dot(fighter.transform.position - Arena.Instance.transform.position, Arena.Forward(fighter.team)) + Arena.Instance.Gate;
+                float toGate = Vector3.Dot(fighter.transform.position - Here.transform.position, Arena.Forward(fighter.team)) + Here.Gate;
                 distance = Mathf.Lerp(LobMin, fighter.LobReach(_forUlti), Mathf.InverseLerp(1f, Mathf.Max(2f, toGate + 1.5f), distance));
             }
             return dir.sqrMagnitude > 0.01f ? dir.normalized : Arena.Forward(fighter.team);

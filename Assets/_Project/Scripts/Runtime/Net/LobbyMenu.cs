@@ -345,6 +345,16 @@ namespace DawnOfPlay.HitMaster
             if (leaveButton != null) leaveButton.gameObject.SetActive(true);
         }
 
+        /// <summary>The Arena mode: four teams of two. It runs by itself (BrawlMatch) and comes back with BackToMenu.</summary>
+        public bool PlayBrawl()
+        {
+            if (!BrawlMatch.Open(this)) return false;
+            ShowPanel(null);
+            root.SetActive(false);
+            if (leaveButton != null) leaveButton.gameObject.SetActive(false);
+            return true;
+        }
+
         /// <summary>Result screen: another match with the same opponent.</summary>
         public void PlayAgain()
         {
@@ -470,7 +480,7 @@ namespace DawnOfPlay.HitMaster
 
             // phone back button / Esc
             var kb = Keyboard.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame)
+            if (kb != null && kb.escapeKey.wasPressedThisFrame && BrawlMatch.Now == null)  // the Arena mode asks for itself (BrawlUi)
             {
                 bool fight = match != null && match.InMatch && (match.MatchLive || match.Starting);
                 if (fight && matchSheet != null && !Tutorial.Running) matchSheet.Toggle(); // nobody loses a match by a slip on the back button

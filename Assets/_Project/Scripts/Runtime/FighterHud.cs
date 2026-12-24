@@ -60,7 +60,9 @@ namespace DawnOfPlay.HitMaster
         void LateUpdate()
         {
             if (fighter == null) return;
-            if (_floatingGroup != null) _floatingGroup.alpha = fighter.IsAlive && !fighter.IsDropping ? 1f : 0f;
+            // (somebody in the other battle of the Arena mode has no bar here)
+            bool away = GameFeel.Instance != null && GameFeel.Instance.Far(fighter.transform.position);
+            if (_floatingGroup != null) _floatingGroup.alpha = fighter.IsAlive && !fighter.IsDropping && !away ? 1f : 0f;
             if (_cam == null) _cam = Camera.main;
 
             float health = fighter.maxHealth > 0f ? fighter.Health / fighter.maxHealth : 0f;
@@ -93,9 +95,9 @@ namespace DawnOfPlay.HitMaster
             {
                 var arena = Arena.At(fighter.transform.position);
                 bool teams = arena && arena.Shape == CourtShape.Rectangle;
-                Vector3 offset = worldOffset * Mathf.Max(1f, fighter.BodySize) + (teams ? Vector3.forward * .50f : Vector3.zero);
+                Vector3 offset = worldOffset * Mathf.Max(1f, fighter.BodySize) + (teams ? Vector3.forward * CameraShake.Shot.barsUp : Vector3.zero);
                 if (!UiUtil.WorldToOverlay(_cam, _layer, fighter.transform.position + offset, out Vector2 pos)) return;
-                _rect.localScale = Vector3.one * (teams ? .84f : 1f);
+                _rect.localScale = Vector3.one * (teams ? CameraShake.Shot.bars : 1f);
                 pos += jitter;
                 float inset = _rect.rect.width * .5f + 8f;
                 pos.x = Mathf.Clamp(pos.x, _layer.rect.xMin + inset, _layer.rect.xMax - inset);

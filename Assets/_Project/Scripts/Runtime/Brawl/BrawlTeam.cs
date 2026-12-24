@@ -25,7 +25,10 @@ namespace DawnOfPlay.HitMaster
         public bool ulti;
         public readonly List<Owned> owned = new List<Owned>();
         public PerkOffer[] shop;
-        public int kos;
+        /// <summary>K.O.s in the whole match, and those since he is a trophy hunter.</summary>
+        public int kos, hunted;
+        /// <summary>The last round in which this bot went shopping.</summary>
+        public int shopped;
 
         public int Count(Perk p)
         {
@@ -50,15 +53,33 @@ namespace DawnOfPlay.HitMaster
             return rate > 0f ? 1f / rate : 0f;
         }
 
+        /// <summary>Trophy hunter: how many percent stronger he is by now.</summary>
+        public float Hunt => hunted > 0 ? Sum("hunter") * hunted : 0f;
+
         public void Take(PerkOffer o)
         {
             owned.Add(new Owned { perk = o.perk, tier = o.tier });
             if (o.perk.ulti) ulti = true;
         }
 
+        /// <summary>
+        /// Only here, and only for heroes who stood out in 446 fights of bots (24 Dec 2026): a bomb finds somebody more easily when there are
+        /// two of them (Bombo won 64%), and Volt's beam needs time nobody gives him (38%). 1 = as everywhere else.
+        /// </summary>
+        static float Handicap(ChampionDef d) => d.kind == ShotKind.Lob ? 0.92f : d.kind == ShotKind.Beam ? 1.1f : 1f;
+
         void Tune(ref BoostMods m)
         {
+            float even = Handicap(Def);
+            m.damage *= even;
+            m.shardDamage *= even;
             foreach (var o in owned) o.perk.act?.Invoke(ref m, o.Value);
+            float hunter = 1f + Hunt * 0.01f;
+            m.damage *= hunter;
+            m.shardDamage *= hunter;
+            m.burn *= hunter;
+            m.health *= hunter;
+            if (BrawlMatch.Now != null) m.health *= 1f + BrawlMatch.RoundHealth * (BrawlMatch.Now.round - 1);
             m.size = Mathf.Clamp(m.size, 0.55f, 1.9f);
             m.reload = Mathf.Max(0.3f, m.reload);
             m.speed = Mathf.Clamp(m.speed, 0.6f, 1.7f);
@@ -88,6 +109,10 @@ namespace DawnOfPlay.HitMaster
         /// <summary>1 to 4 once it is decided, 0 while the team is still in.</summary>
         public int place;
         public int rests;
+        /// <summary>It was not beaten yet when the player's match ended.</summary>
+        public bool stillIn;
+        /// <summary>One of the two owns this card.</summary>
+        public bool Has(string id) => heroes[0].Sum(id) > 0f || heroes[1].Sum(id) > 0f;
         public bool Out => hp <= 0;
         public bool Yours => heroes[0].you;
         /// <summary>Two wins in a row or more: it burns, and every win pays more.</summary>

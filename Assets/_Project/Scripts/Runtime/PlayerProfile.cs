@@ -665,6 +665,23 @@ namespace DawnOfPlay.HitMaster
             return r;
         }
 
+        /// <summary>Coins and XP of the Arena mode, by place (1 to 4). It stands on its own: no trophies, no quests, no pack progress.</summary>
+        static readonly int[] BrawlCoins = { 120, 80, 55, 35 }, BrawlXp = { 120, 90, 70, 50 };
+
+        public static MatchReward GrantBrawl(int place)
+        {
+            var d = D;
+            int i = Mathf.Clamp(place - 1, 0, 3);
+            var r = new MatchReward { granted = true, coins = BrawlCoins[i], xp = BrawlXp[i], passXp = BrawlXp[i], packProgress = d.packProgress, bonus = new RewardLine[0], goals = "" };
+            d.coins += r.coins;
+            d.xp += r.xp;
+            int extras = PassExtras;
+            d.passXp += r.passXp;
+            d.packs += Mathf.Max(0, PassExtras - extras);
+            Save();
+            return r;
+        }
+
         // ---- shop
         public static int BundlesLeft => Mathf.Max(0, BundlesPerDay - D.bundlesBought);
         public static bool GiftReady => !D.giftTaken;

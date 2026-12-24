@@ -209,6 +209,18 @@ namespace DawnOfPlay.HitMaster
             return came;
         }
 
+        /// <summary>Seven others for the Arena mode. Only names, flags, styles and heroes count there, so nobody is remembered.</summary>
+        public static BotPerson[] Crowd(int count, int trophies)
+        {
+            var came = new BotPerson[count];
+            for (int i = 0; i < count; i++)
+            {
+                came[i] = Somebody(trophies, 1, i == 0, false);
+                for (int k = 0; k < i; k++) if (came[k].name == came[i].name) came[i].name = NewName(came[i].flag);
+            }
+            return came;
+        }
+
         static BotPerson Somebody(int trophies, int mine, bool mate, bool inEvent)
         {
             var p = new BotPerson { main = -1, seed = Random.Range(1, 1000000), kind = Draw(mate), form = (BotForm)Pick(FormWeights), style = EnemyAI.RandomStyle() };

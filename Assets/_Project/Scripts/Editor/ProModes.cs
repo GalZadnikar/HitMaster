@@ -46,8 +46,16 @@ namespace DawnOfPlay.HitMaster.EditorTools
             menu.transform.Find("Modes").gameObject.SetActive(false);
             menu.transform.Find("Prizes").gameObject.SetActive(false);
             menu.eventIcon = Spr(WarpIcon);
+            ModeIcons(menu);
             EditorUtility.SetDirty(menu);
             EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        /// <summary>The two signs of the bar on the home screen.</summary>
+        static void ModeIcons(MetaMenu menu)
+        {
+            menu.duelIcon = Spr("IconMisc/Icon_ImageIcon_Knife_Battle");
+            menu.arenaIcon = Spr("Icon_ItemIcons/128/Icon_Crown");
         }
 
         static Material WarpMaterial()
@@ -161,14 +169,15 @@ namespace DawnOfPlay.HitMaster.EditorTools
         {
             AsSprite(WarpShot);
             AsSprite(WarpStar);
-            var panel = Sheet(modes, 1196, "CHOOSE MODE");
+            var panel = Sheet(modes, 1449, "CHOOSE MODE");
             EventCard(panel.transform, -336);
+            ArenaCard(panel.transform, -667);
             string[] names = { "QUICK DUEL", "CREW BATTLE" };
             string[] notes = { "1v1  ·  first to 2 K.O.s", "2v2 with a bot partner" };
             string[] icons = { "IconMisc/Icon_ImageIcon_Knife_Battle", "Icon_ItemIcons/128/Icon_Clan" };
             for (int i = 0; i < names.Length; i++)
             {
-                var row = Img(panel.transform, "M" + i, "Button/Button_Square06_Navy", Top, 0, -634 - i * 188, 900, 170);
+                var row = Img(panel.transform, "M" + i, "Button/Button_Square06_Navy", Top, 0, -887 - i * 188, 900, 170);
                 Press(row);
                 row.gameObject.AddComponent<CanvasGroup>();
                 var on = Img(row.transform, "On", "Button/Button01_175_Sky", Middle, 0, 0, 900, 170);
@@ -179,23 +188,54 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 Img(row.transform, "Trophy", "IconMisc/Icon_ImageIcon_Trophy_m", Middle, 178, 34, 60, 50);
                 Txt(row.transform, "Reward", "+" + PlayerRank.WinTrophies(i == 1), 48, Middle, 262, 34, 100, 58, Yellow, Left);
             }
-            var arena = Frame(panel.transform, "Arena", Top, 0, -1008, 900, 140, Row);
+            var arena = Frame(panel.transform, "Arena", Top, 0, -1261, 900, 140, Row);
             arena.gameObject.AddComponent<CanvasGroup>();
             Img(arena.transform, "Icon", "Icon_ItemIcons/128/Icon_Map", Middle, -358, 0, 108, 108);
-            Txt(arena.transform, "Key", "ARENA", 28, Middle, -170, 0, 200, 38, Soft, Left);
-            Txt(arena.transform, "Name", "RANDOM", 44, Middle, 150, 0, 330, 54);
+            Txt(arena.transform, "Key", "MAP", 28, Middle, -170, 0, 200, 38, Soft, Left);
+            var map = Txt(arena.transform, "Name", "RANDOM", 44, Middle, 150, 0, 330, 54);
+            map.enableAutoSizing = true;
+            map.fontSizeMin = 22;
+            map.fontSizeMax = 44;
             foreach (int side in new[] { -1, 1 })
             {
                 var b = Img(arena.transform, side < 0 ? "Previous" : "Next", "Button/Button01_175_Blue", Middle, side < 0 ? -58 : 372, 0, 92, 98);
                 Press(b);
                 Img(b.transform, "Icon", "IconMisc/Icon_PictoIcon_Next01", Middle, 0, 4, 24, 42).rectTransform.localEulerAngles = new Vector3(0, 0, side < 0 ? 180 : 0);
             }
-            Txt(panel.transform, "Hint", "Win trophies in every mode. Leaving early counts as a loss.", 26, Bottom, 0, 56, 900, 36, Soft);
+            Txt(panel.transform, "Hint", "Trophies in duels, crew battles and the event. Leaving early counts as a loss.", 26, Bottom, 0, 56, 900, 36, Soft);
 
             var burst = Box(panel.transform, "Burst", Top, 0, -336, 100, 100).gameObject.AddComponent<UiBurst>();
             burst.raycastTarget = false;
             burst.count = 60;
             burst.size = 34;
+        }
+
+        internal const string ArenaPhoto = "Assets/_Project/Art/Breakwater/ArenaCard.png";
+
+        /// <summary>The Arena mode: a photo of its base with everybody in it (HitMaster > Art > Photograph the base).</summary>
+        static void ArenaCard(Transform panel, float y)
+        {
+            const float w = 900, h = 236;
+            AsSprite(ArenaPhoto);
+            var card = Img(panel, "M2", null, Top, 0, y, w, h, new Color(0, 0, 0, 0));
+            Press(card);
+            card.gameObject.AddComponent<CanvasGroup>();
+            Img(card.transform, "Shadow", "Frame/BasicFrame_Round20", Middle, 0, -7, w + 8, h + 10, Hex("0b0524"));
+            Img(card.transform, "Edge", "Frame/BasicFrame_Round20", Middle, 0, 0, w + 4, h + 4, Hex("ffca3e"));
+            var window = Img(card.transform, "Window", "Frame/BasicFrame_Round20", Middle, 0, 0, w - 12, h - 12, Hex("1b1c62"));
+            window.gameObject.AddComponent<Mask>();
+            var photo = Img(window.transform, "Photo", ArenaPhoto, Middle, 160, 0, 568, h - 12);
+            photo.preserveAspect = false;
+            Txt(card.transform, "Name", "ARENA", 92, Middle, -240, 34, 380, 104, Color.white, Left);
+            Txt(card.transform, "Note", "2v2v2v2  ·  last team standing", 32, Middle, -178, -44, 500, 42, Color.white, Left);
+            Txt(card.transform, "More", "New cards every round", 28, Middle, -178, -82, 500, 36, Sky, Left);
+            var tag = Plate(card.transform, "Tag", Middle, 372, 92, 128, 50, Hex("ff5a5f"), Hex("e02a4b"), 0, 10, 0, 10, 5);
+            Txt(tag.transform, "Label", "NEW", 36, Middle, 0, 1, 120, 44);
+            var closed = Img(card.transform, "Closed", "Frame/BasicFrame_Round20", Middle, 0, 0, w, h, Hex("0a0626b8"));
+            closed.gameObject.SetActive(false);
+            var on = Box(card.transform, "On", Middle, 0, 0, w, h);
+            Img(on, "Check", "UI_Etc/Toggle01_Check_Green", Middle, w * .5f - 40, -h * .5f + 46, 104, 104);
+            on.gameObject.SetActive(false);
         }
 
         /// <summary>The event: light rushing past behind it, its clock, and the rule as a film. It is the only card that moves.</summary>

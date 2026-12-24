@@ -10,9 +10,12 @@ namespace DawnOfPlay.HitMaster
     // Built by ProModes (HitMaster > Refresh Mode Window).
     public partial class MetaMenu
     {
-        const int Duel = 0, Crew = 1, Special = 2;
+        const int Duel = 0, Crew = 1, Special = 2, Four = 3;
         const string EventCard = "Modes/Panel/Event", Bar1 = "Home/Mode/";
         static readonly Color Cyan = new Color(0.38f, 0.94f, 1f), Chosen = new Color(0.45f, 1f, 0.62f), Resting = new Color(0.81f, 0.55f, 1f);
+
+        [Tooltip("The bar on the home screen: a duel or crew battle, and the Arena.")]
+        public Sprite duelIcon, arenaIcon;
 
         [Header("Event")]
         [Tooltip("The foot of the button on the home screen, where the time stands (top and bottom colour).")]
@@ -35,6 +38,7 @@ namespace DawnOfPlay.HitMaster
             Click("Modes/Panel/Close", CloseModes);
             Click("Modes/Panel/M0", () => SetMode(Duel));
             Click("Modes/Panel/M1", () => SetMode(Crew));
+            Click("Modes/Panel/M2", () => { if (InParty) Toast("Arena is for you and a bot for now"); else SetMode(Four); });
             Click(EventCard, PickEvent);
             Click("Modes/Panel/Arena/Previous", () => Arenas(-1));
             Click("Modes/Panel/Arena/Next", () => Arenas(1));
@@ -126,7 +130,7 @@ namespace DawnOfPlay.HitMaster
 
         // ------------------------------------------------------------------ the window
 
-        static readonly string[] Rows = { "Event", "M0", "M1", "Arena" };
+        static readonly string[] Rows = { "Event", "M2", "M0", "M1", "Arena" };
         readonly System.Collections.Generic.Dictionary<string, Vector2> _rowRest = new System.Collections.Generic.Dictionary<string, Vector2>();
 
         void OpenModes()
@@ -226,10 +230,10 @@ namespace DawnOfPlay.HitMaster
                 show.Dress(Skins.Dress(Skins.Mine), Champions.Get(Selected == 0 ? 1 : 0));
             }
             // the event has its own arena: nothing to pick
-            var faded = chosen ? new Color(1f, 1f, 1f, 0.35f) : Color.white;
+            var faded = chosen || Playing == Four ? new Color(1f, 1f, 1f, 0.35f) : Color.white;
             Tint("Modes/Panel/Arena/Previous", faded);
             Tint("Modes/Panel/Arena/Next", faded);
-            Txt("Modes/Panel/Arena/Name", ArenaName);
+            Txt("Modes/Panel/Arena/Name", Playing == Four ? "RANDOM" : ArenaName);
         }
     }
 }

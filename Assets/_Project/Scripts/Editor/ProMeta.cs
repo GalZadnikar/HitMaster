@@ -146,6 +146,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             menu.navyCell = Spr("Button/Button_Square06_Navy");
             AsSprite(WarpIcon);
             menu.eventIcon = Spr(WarpIcon);
+            ModeIcons(menu);
             menu.paidCell = Spr("Button/Button01_175_Purple");
             menu.seasonFrame = Spr("Frame/CardFrame08_Single_Purple");
             menu.seasonGold = Spr("Button/Button01_225_Yellow");

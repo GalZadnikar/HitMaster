@@ -30,6 +30,56 @@ namespace DawnOfPlay.HitMaster
         public float teamCentreZ = -1.65f;
         public bool TeamView { get; set; }
 
+        /// <summary>
+        /// One way to film a 2v2: how steep and from how far, what stands in the middle, how much the camera goes along with the player, how far
+        /// it may slide sideways, and how many metres it may pull back to keep everybody in the picture. 'bars' = size of the bars over the heads.
+        /// </summary>
+        public class TeamShot { public string name; public float pitch, distance, centreZ, follow, pan, pull, bars, barsUp; }
+
+        /// <summary>The first one is the camera of the game (its numbers come from the Inspector). The others are to try out: DEBUG > MATCH > 2v2 CAMERA.</summary>
+        public static readonly TeamShot[] TeamShots =
+        {
+            new TeamShot { name = "AS NOW", pan = 1.6f, pull = 100f, bars = 0.84f, barsUp = 0.5f },
+            new TeamShot { name = "CLOSER", pitch = 50f, distance = 27.6f, centreZ = -2.1f, follow = 0.42f, pan = 2.9f, pull = 2f, bars = 0.92f, barsUp = 0.3f },
+            new TeamShot { name = "LIKE 1v1", pitch = 44f, distance = 24.75f, centreZ = -2.7f, follow = 0.5f, pan = 3.8f, pull = 1f, bars = 1f, barsUp = 0f },
+        };
+        const string TeamShotKey = "hm.teamCamera";
+        static int _teamShot = -1;
+
+        /// <summary>Which of them is used on this phone. Without the debug panel always the first.</summary>
+        public static int TeamShotIndex
+        {
+            get
+            {
+                if (_teamShot < 0) _teamShot = DebugMenu.Here ? Mathf.Clamp(PlayerPrefs.GetInt(TeamShotKey, 0), 0, TeamShots.Length - 1) : 0;
+                return _teamShot;
+            }
+            set
+            {
+                _teamShot = Mathf.Clamp(value, 0, TeamShots.Length - 1);
+                PlayerPrefs.SetInt(TeamShotKey, _teamShot);
+            }
+        }
+        public static TeamShot Shot => TeamShots[TeamShotIndex];
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void Fresh() => _teamShot = -1;
+
+        float _pitch, _distance, _centreZ;
+        bool _filming;
+
+        /// <summary>The numbers of the chosen 2v2 camera; when somebody picks another one it glides over.</summary>
+        void Film(float dt)
+        {
+            var shot = Shot;
+            bool own = TeamShotIndex == 0;
+            float k = _filming ? 1f - Mathf.Exp(-6f * dt) : 1f;
+            _filming = true;
+            _pitch = Mathf.Lerp(_pitch, own ? teamPitch : shot.pitch, k);
+            _distance = Mathf.Lerp(_distance, own ? teamDistance : shot.distance, k);
+            _centreZ = Mathf.Lerp(_centreZ, own ? teamCentreZ : shot.centreZ, k);
+        }
+
         /// <summary>The middle of what the camera looks at (metres from the arena everybody knows). Arena mode only.</summary>
         [System.NonSerialized] public Vector3 focus;
         /// <summary>
@@ -83,9 +133,12 @@ namespace DawnOfPlay.HitMaster
             float y = (Mathf.PerlinNoise(_seed + 17f, t) - 0.5f) * 2f;
             float r = (Mathf.PerlinNoise(_seed + 43f, t) - 0.5f) * 2f;
 
-            float targetX = follow ? (follow.position.x - focus.x - _basePosition.x) * followFactor : 0f;
+            if (TeamView) Film(dt);
+            else _filming = false;
+            if (TeamView && TeamShotIndex > 0) EdgeFaces.Want();
+            float targetX = follow ? (follow.position.x - focus.x - _basePosition.x) * (TeamView && TeamShotIndex > 0 ? Shot.follow : followFactor) : 0f;
             if (Mathf.Abs(targetX) > 8f) targetX = 0f;  // whoever it follows is somewhere else
-            var rotation = TeamView ? Quaternion.Euler(teamPitch,0,0) : _baseRotation;
+            var rotation = TeamView ? Quaternion.Euler(_pitch,0,0) : _baseRotation;
             var centre = _basePosition;
             if (look.HasValue)
             {
@@ -107,7 +160,7 @@ namespace DawnOfPlay.HitMaster
             else if (TeamView)
             {
                 float distance = FitTeams(rotation,ref targetX,dt);
-                centre = rotation * Vector3.back * distance + Vector3.forward * teamCentreZ;
+                centre = rotation * Vector3.back * distance + Vector3.forward * _centreZ;
             }
             else _teamZoom = _zoomVelocity = 0;
             if (!look.HasValue) _lookBlend = 0f;
@@ -118,26 +171,30 @@ namespace DawnOfPlay.HitMaster
         }
     
         // Intersect the horizontal camera positions that keep each live fighter in view.
-        // Pan towards the player inside that interval. Pull back only when it collapses.
+        // Pan towards the player inside that interval. Pull back only when it collapses, and only as far as this camera may:
+        // the closer ones rather lose somebody on the other side than the player himself.
         float FitTeams(Quaternion rotation, ref float focus, float dt)
         {
+            var shot = Shot;
             float aspect = (float)Screen.width / Mathf.Max(1,Screen.height);
             float slope = Mathf.Tan((_lens ? _lens.Lens.FieldOfView : 45f) * .5f * Mathf.Deg2Rad) * aspect;
-            float distance = teamDistance * Mathf.Max(1f, .52f / Mathf.Max(.1f,aspect));
-            float left = -1.6f, right = 1.6f;
+            float distance = _distance * Mathf.Max(1f, .52f / Mathf.Max(.1f,aspect));
+            float left = -shot.pan, right = shot.pan, least = float.MinValue, most = float.MaxValue;
             var forward = rotation * Vector3.forward;
             foreach (var f in Fighter.All)
             {
                 if (!f.IsAlive) continue;
                 var p = f.transform.position - this.focus;
                 if (p.x * p.x > 900f) continue;     // in the other battle
-                float depth = distance + (p.z - teamCentreZ) * forward.z + forward.y;
+                float depth = distance + (p.z - _centreZ) * forward.z + forward.y;
                 float span = depth * slope - 1.22f;
                 left = Mathf.Max(left,p.x - span);
                 right = Mathf.Min(right,p.x + span);
+                if (f.transform == follow) { least = p.x - span + 0.9f; most = p.x + span - 0.9f; }
             }
-            float extra = Mathf.Max(0,left-right) * .5f / Mathf.Max(.01f,slope);
+            float extra = Mathf.Min(shot.pull, Mathf.Max(0,left-right) * .5f / Mathf.Max(.01f,slope));
             focus = left <= right ? Mathf.Clamp(focus,left,right) : (left+right)*.5f;
+            if (TeamShotIndex > 0 && least < most) focus = Mathf.Clamp(focus,least,most);
             _teamZoom = Mathf.SmoothDamp(_teamZoom,extra,ref _zoomVelocity,
                 extra > _teamZoom ? .14f : .65f,Mathf.Infinity,dt);
             return distance + _teamZoom;

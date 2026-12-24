@@ -339,6 +339,10 @@ namespace DawnOfPlay.HitMaster
             Head("STAYS ON UNTIL SWITCHED OFF");
             Row(Switch("I CAN'T DIE", () => _cantDie, on => _cantDie = on), Switch("ENDLESS THROWS", () => _endless, on => _endless = on));
             Row(Switch("ENEMIES STAND STILL", () => _still, on => { _still = on; if (!on) Wake(); }));
+            Head("2v2 CAMERA (CREW BATTLE AND ARENA)");
+            var shots = new List<Knob>();
+            for (int i = 0; i < CameraShake.TeamShots.Length; i++) { int shot = i; shots.Add(Choice(CameraShake.TeamShots[i].name, () => CameraShake.TeamShotIndex == shot, () => CameraShake.TeamShotIndex = shot)); }
+            Rows(3, shots);
 
             if (!match.InMatch)
             {
@@ -347,14 +351,14 @@ namespace DawnOfPlay.HitMaster
                 foreach (int i in Heroes()) { int hero = i; foes.Add(B(NameOf(i), () => Fight(hero, false))); }
                 foes.Add(B("ANYBODY", () => Fight(-1, false), Look.Green));
                 Rows(4, foes);
-                Row(B("2v2 WITH BOTS", () => Fight(-1, true), Look.Green));
+                Row(B("2v2 WITH BOTS", () => Fight(-1, true), Look.Green), B("ARENA", () => { Close(); menu.ShowTab(2); lobby.PlayBrawl(); }, Look.Green));
                 Head("WHO COMES IN THE NEXT DUELS");
                 var kinds = new List<Knob> { Choice("ANYBODY", () => BotPeople.Only < 0, () => BotPeople.Only = -1) };
                 foreach (BotKind kind in System.Enum.GetValues(typeof(BotKind))) { int k = (int)kind; kinds.Add(Choice(kind.ToString().ToUpperInvariant(), () => BotPeople.Only == k, () => BotPeople.Only = k)); }
                 Rows(4, kinds);
                 var arena = Arena.Instance != null ? Arena.Instance.GetComponent<StageSelector>() : null;
                 if (arena == null) return;
-                Head("ARENA");
+                Head("MAP");
                 var stages = new List<Knob> { Choice("RANDOM", () => arena.caption.text == "RANDOM", () => arena.Select(-1)) };
                 for (int i = 0; i < arena.stages.Length; i++) { int stage = i; stages.Add(Choice(arena.stages[i].title.ToUpperInvariant(), () => arena.caption.text == arena.stages[stage].title, () => arena.Select(stage))); }
                 Rows(3, stages);
@@ -362,6 +366,21 @@ namespace DawnOfPlay.HitMaster
                 Note(() => GameEvent.Name + (GameEvent.Open ? " is open, ends in " : " is closed, opens in ") + GameEvent.Clock);
                 Row(Event("REAL TIME", GameEvent.Test.Calendar), Event("OPEN", GameEvent.Test.Open), Event("1 MINUTE LEFT", GameEvent.Test.LastMinute), Event("CLOSED", GameEvent.Test.Closed));
                 Row(B("SHOW IT AS NEW AGAIN", () => { GameEvent.Unsee(); Said("The NEW tag and the tips are back"); }));
+                return;
+            }
+
+            var brawl = BrawlMatch.Now;
+            if (brawl != null)
+            {
+                Head("ARENA");
+                Row(B("WIN THIS FIGHT", () => { Close(); brawl.Decide(true); }, Look.Green), B("LOSE THIS FIGHT", () => { Close(); brawl.Decide(false); }, Look.Red));
+                Row(B("+500 TOKENS", () => brawl.me.tokens += 500), B("ULTI READY", Ulti, Look.Purple));
+                Row(B("MY TEAM: 15 HEALTH", () => brawl.me.team.hp = 15), B("ALL OTHERS: 15", () => { foreach (var t in brawl.teams) if (!t.Out && t != brawl.me.team) t.hp = 15; }));
+                Head("A CARD FOR FREE");
+                var cards = new List<Knob>();
+                foreach (var one in Perks.All) { var perk = one; cards.Add(B(perk.name, () => { brawl.Gift(perk); Said(perk.name); })); }
+                foreach (var one in Perks.Own(brawl.me.Hero)) { var perk = one; cards.Add(B(perk.name, () => { brawl.Gift(perk); Said(perk.name); }, Look.Purple)); }
+                Rows(3, cards);
                 return;
             }
 
@@ -432,7 +451,7 @@ namespace DawnOfPlay.HitMaster
 
         void KeepCheats()
         {
-            if (!match.InMatch || !match.MatchLive || Tutorial.Running || NetGame.Online) return;
+            if (!match.InMatch || !(match.MatchLive || match.Mode == MatchMode.Brawl) || Tutorial.Running || NetGame.Online) return;
             var me = match.player;
             if (_cantDie && me.IsAlive) me.SetNetworkHealth(me.maxHealth);
             if (_endless && me.IsAlive) me.SetNetworkAmmo(me.maxAmmo);
@@ -449,7 +468,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>The enemy bots go on where they stopped.</summary>
         void Wake()
         {
-            if (match.Mode != MatchMode.Bot && match.Mode != MatchMode.TeamBots) return;
+            if (match.Mode != MatchMode.Bot && match.Mode != MatchMode.TeamBots && match.Mode != MatchMode.Brawl) return;
             foreach (var f in Fighter.All)
                 if (f.team == Team.Enemy && f.TryGetComponent<EnemyAI>(out var bot)) bot.enabled = true;
         }

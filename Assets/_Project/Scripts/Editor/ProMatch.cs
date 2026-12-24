@@ -461,7 +461,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             notice.gameObject.SetActive(false);
             match.notice = notice;
 
-            // 2v2: the word beside the respawns (the round lamps under the bars)
+            // 2v2: the word beside the respawns (the round lamps under the bars), on their outer side
             TMP_Text Lives(string name, float x, TextAlignmentOptions align)
             {
                 Clear(hud, name);
@@ -469,8 +469,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 word.gameObject.SetActive(false);
                 return word;
             }
-            match.playerLives = Lives("Lives_Player", -178, Left);
-            match.enemyLives = Lives("Lives_Enemy", 138, TextAlignmentOptions.Right);
+            match.playerLives = Lives("Lives_Player", -283, TextAlignmentOptions.Right);
+            match.enemyLives = Lives("Lives_Enemy", 283, Left);
 
             // ---- over a fallen fighter: a clock until they are back
             Clear(hud, "Returns");

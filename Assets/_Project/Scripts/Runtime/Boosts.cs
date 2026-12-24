@@ -54,6 +54,27 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Beam: seconds to a full charge, walking speed while charging, and a second beam with this share of the damage (0 = none).</summary>
         public float charge, chargeWalk, echo;
 
+        /// <summary>Puts another set of changes on top of this one: factors multiply, extras add up. (Arena mode, where one hero collects many.)</summary>
+        public void Add(BoostMods o)
+        {
+            ammo += o.ammo;
+            reload *= o.reload; health *= o.health; speed *= o.speed; size *= o.size;
+            healOnHit += o.healOnHit; thorns += o.thorns; lifeSteal += o.lifeSteal; ultiCharge *= o.ultiCharge;
+            damage *= o.damage; shotSize *= o.shotSize; shotSpeed *= o.shotSpeed; boxDamage *= o.boxDamage; stunDamage *= o.stunDamage;
+            if (o.freeThrowEvery > 0) freeThrowEvery = freeThrowEvery > 0 ? UnityEngine.Mathf.Min(freeThrowEvery, o.freeThrowEvery) : o.freeThrowEvery;
+            moreBoxes += o.moreBoxes; boostTime *= o.boostTime;
+            patchSize *= o.patchSize; patchTime *= o.patchTime; burn *= o.burn; iceSpeed *= o.iceSpeed;
+            alwaysIce |= o.alwaysIce; pierce |= o.pierce; starburst |= o.starburst; bouncy |= o.bouncy;
+            returnDamage *= o.returnDamage; catchAmmo *= o.catchAmmo; trapTime += o.trapTime;
+            shardDelay *= o.shardDelay; shardSize *= o.shardSize; shardDamage *= o.shardDamage;
+            flight *= o.flight; blast *= o.blast; holePull *= o.holePull; holeSize *= o.holeSize;
+            extraQuills += o.extraQuills; fullHand += o.fullHand;
+            spread *= o.spread; turn *= o.turn; grow *= o.grow; charge *= o.charge;
+            hitSlow = UnityEngine.Mathf.Max(hitSlow, o.hitSlow);
+            chargeWalk = UnityEngine.Mathf.Max(chargeWalk, o.chargeWalk);
+            echo = UnityEngine.Mathf.Max(echo, o.echo);
+        }
+
         public static BoostMods None => new BoostMods
         {
             reload = 1f, health = 1f, speed = 1f, size = 1f, damage = 1f, shotSize = 1f, shotSpeed = 1f, boxDamage = 1f, stunDamage = 1f, boostTime = 1f,

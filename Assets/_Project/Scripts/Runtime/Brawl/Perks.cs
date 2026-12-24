@@ -21,6 +21,8 @@ namespace DawnOfPlay.HitMaster
         public PerkKind kind;
         /// <summary>Its number at each strength. 0 = it doesn't exist there.</summary>
         public float[] v;
+        /// <summary>Its own way to say it, instead of 'text'.</summary>
+        public Func<float, string> say;
         /// <summary>The second number of the text, made from the first.</summary>
         public Func<float, float> also;
         public Act act;
@@ -38,6 +40,7 @@ namespace DawnOfPlay.HitMaster
         public string Text(PerkTier tier)
         {
             float a = v[(int)tier];
+            if (say != null) return say(a);
             return string.Format(text, Number(a), also != null ? Number(also(a)) : "");
         }
         static string Number(float x) => Mathf.Abs(x - Mathf.Round(x)) < 0.05f ? Mathf.RoundToInt(x).ToString() : x.ToString("0.#");
@@ -94,13 +97,13 @@ namespace DawnOfPlay.HitMaster
 
             // ---- another body, another way to play
             var giant = P(PerkKind.Body, "giant", "BIG BOY", "Icon_Food_Meat", 18, 30, 50, "{0}% more health, but you are {1}% bigger.", (ref BoostMods m, float v) => { m.health *= 1 + v * .01f; m.size *= 1 + v * .0045f; });
-            giant.also = v => v * .45f;
+            giant.also = v => Mathf.Round(v * .45f);
             list.Add(giant);
             var tiny = P(PerkKind.Body, "tiny", "SMALL FRY", "Icon_Egg", 9, 14, 22, "{0}% smaller and {1}% faster.", (ref BoostMods m, float v) => { m.size *= 1 - v * .01f; m.speed *= 1 + v * .006f; });
-            tiny.also = v => v * .6f;
+            tiny.also = v => Mathf.Round(v * .6f);
             list.Add(tiny);
             var glass = P(PerkKind.Body, "glass", "GLASS CANNON", "Icon_Bomb_Dynamite", 18, 30, 50, "{0}% more damage, but {1}% less health.", (ref BoostMods m, float v) => { m.damage *= 1 + v * .01f; m.shardDamage *= 1 + v * .01f; m.health *= 1 - v * .004f; });
-            glass.also = v => v * .4f;
+            glass.also = v => Mathf.Round(v * .4f);
             list.Add(glass);
             var thorns = P(PerkKind.Body, "thorns", "THORNS", "Icon_GearWheels", 18, 30, 50, "Whoever hits you takes {0}% of it too.", (ref BoostMods m, float v) => m.thorns += v * .01f);
             thorns.most = 2;
@@ -110,20 +113,33 @@ namespace DawnOfPlay.HitMaster
             list.Add(last);
             var pockets = P(PerkKind.Body, "ammo", "FULL POCKETS", "Icon_Bag", 0, 1, 2, "Carry {0} more in your hand.", (ref BoostMods m, float v) => m.ammo += Mathf.RoundToInt(v));
             pockets.most = 2;
+            pockets.say = v => v < 2 ? "Carry one more throw in your hand." : "Carry two more throws in your hand.";
             list.Add(pockets);
             var lucky = P(PerkKind.Body, "free", "LUCKY THROW", "Icon_Dice", 6, 4, 3, "A free throw follows every {0}. one.", (ref BoostMods m, float v) => m.freeThrowEvery = m.freeThrowEvery > 0 ? Mathf.Min(m.freeThrowEvery, Mathf.RoundToInt(v)) : Mathf.RoundToInt(v));
             lucky.most = 1;
+            lucky.say = v => "A free throw follows every " + (v > 5 ? "6th" : v > 3 ? "4th" : "3rd") + " one.";
             list.Add(lucky);
             var second = P(PerkKind.Body, "phoenix", "SECOND LIFE", "Icon_Potion01_Red", 0, 30, 60, "Once a fight you get up again with {0}% health.");
             second.most = 1;
             list.Add(second);
 
+            var bubble = P(PerkKind.Body, "bubble", "BUBBLE", "Icon_Gem_Pearl", 0, 1, 2, "");
+            bubble.most = 2;
+            bubble.say = v => v < 2 ? "The first hit of every fight does nothing to you." : "The first two hits of every fight do nothing to you.";
+            list.Add(bubble);
+            var hunter = P(PerkKind.Body, "hunter", "TROPHY HUNTER", "Icon_Trophy", 3, 5, 9, "Every K.O. makes you {0}% stronger until the match is over.");
+            hunter.most = 1;
+            list.Add(hunter);
+
             // ---- what falls from the sky. Nothing does until somebody picks it.
             list.Add(P(PerkKind.Boxes, "boxes", "BOX DROP", "PU_LuckyBox", 13, 9, 6, "A boost box falls on your side every {0} s."));
             list.Add(P(PerkKind.Boxes, "traps", "TRAPPER", "Icon_Bomb_LandMine", 13, 9, 6, "A trap opens on their side every {0} s."));
-            list.Add(P(PerkKind.Boxes, "long", "LONG BOOSTS", "Icon_Hourglass", 35, 60, 110, "Boosts from boxes last {0}% longer.", (ref BoostMods m, float v) => m.boostTime *= 1 + v * .01f));
+            var longer = P(PerkKind.Boxes, "long", "LONG BOOSTS", "Icon_Hourglass", 35, 60, 110, "Boosts from boxes last {0}% longer.", (ref BoostMods m, float v) => m.boostTime *= 1 + v * .01f);
+            longer.when = h => h.team.Has("boxes") || h.team.Has("head");      // no use without boosts
+            list.Add(longer);
             var head = P(PerkKind.Boxes, "head", "HEAD START", "Icon_Gift", 1, 2, 3, "Begin every fight with {0} random boost(s).");
             head.most = 1;
+            head.say = v => v < 2 ? "Begin every fight with a random boost." : "Begin every fight with " + v + " random boosts.";
             list.Add(head);
             var bank = P(PerkKind.Boxes, "bank", "PIGGY BANK", "Icon_Golds", 30, 55, 95, "{0} more tokens after every round.");
             bank.most = 2;
@@ -152,6 +168,14 @@ namespace DawnOfPlay.HitMaster
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Fresh() => _own.Clear();
 
+        /// <summary>A hero's own boosts set their numbers, because he normally has one per step. Here they come on top of everything else.</summary>
+        static Perk.Act OnTop(BoostOption o) => (ref BoostMods m, float v) =>
+        {
+            var own = BoostMods.None;
+            o.tweak(ref own);
+            m.Add(own);
+        };
+
         public static Perk[] Own(int hero)
         {
             var def = Champions.Get(hero);
@@ -169,13 +193,13 @@ namespace DawnOfPlay.HitMaster
                         // the first one is there with the ulti; Quill has none, his is a boost like the others
                         if (i > 0) continue;
                         list.Add(new Perk { kind = PerkKind.Hero, id = "ulti", name = o.name, icon = o.icon, text = def.noUlti ? o.text : "ULTI! " + o.text, v = new float[] { 0, 1, 0 }, most = 1, hero = def,
-                            ulti = !def.noUlti, price = 250, act = o.tweak == null ? (Perk.Act)null : (ref BoostMods m, float v) => o.tweak(ref m) });
+                            ulti = !def.noUlti, price = 250, act = o.tweak == null ? null : OnTop(o) });
                         continue;
                     }
                     if (o.tweak == null || Array.IndexOf(Everybodys, o.icon) >= 0) continue;
                     bool best = step == Boosts.Steps - 1;
                     list.Add(new Perk { kind = PerkKind.Hero, id = "own" + step + i, name = o.name, icon = o.icon, text = o.text, v = best ? new float[] { 0, 0, 1 } : new float[] { 0, 1, 0 }, most = 1, hero = def,
-                        act = (ref BoostMods m, float v) => o.tweak(ref m) });
+                        act = OnTop(o) });
                 }
             }
             return _own[def] = list.ToArray();
@@ -214,8 +238,6 @@ namespace DawnOfPlay.HitMaster
                             // the ulti is what everybody waits for
                             if (p.ulti) { pool.Add(p); if (only == PerkKind.Hero) { pool.Add(p); pool.Add(p); } }
                         }
-                if (only == PerkKind.Prism)
-                    foreach (var p in All) if (p.kind == PerkKind.Prism && !there.Contains(p) && Open(h, p)) pool.Add(p);   // twice as often
                 if (pool.Count > 0) return new PerkOffer { perk = pool[Random.Range(0, pool.Count)], tier = tier };
             }
             // a hero has everything of this kind: anything else
@@ -225,8 +247,34 @@ namespace DawnOfPlay.HitMaster
         public static PerkOffer[] Deal(BrawlHero h, PerkKind? only, int round)
         {
             var three = new PerkOffer[3];
-            for (int i = 0; i < 3; i++) three[i] = Draw(h, only, round, three);
+            // in the round of the boxes there is always a box and a trap to choose, in the prism round always one that exists only there
+            int big = only == PerkKind.Prism ? Random.Range(0, 3) : -1;
+            if (big >= 0) three[big] = Big(h);
+            for (int i = 0; i < 3; i++)
+            {
+                if (three[i] != null) continue;
+                string sure = only != PerkKind.Boxes ? null : i == 0 ? "boxes" : i == 1 ? "traps" : null;
+                three[i] = (sure != null ? One(h, sure, round) : null) ?? Draw(h, only, round, three);
+            }
             return three;
+        }
+
+        static PerkOffer Big(BrawlHero h)
+        {
+            var pool = new List<Perk>();
+            foreach (var p in All) if (p.kind == PerkKind.Prism && Open(h, p)) pool.Add(p);
+            return pool.Count > 0 ? new PerkOffer { perk = pool[Random.Range(0, pool.Count)], tier = PerkTier.Prism } : null;
+        }
+
+        static PerkOffer One(BrawlHero h, string id, int round)
+        {
+            foreach (var p in All)
+            {
+                if (p.id != id || !Open(h, p)) continue;
+                var tier = DrawTier(round);
+                return new PerkOffer { perk = p, tier = p.In(tier) ? tier : PerkTier.Rare };
+            }
+            return null;
         }
 
         // ---- bots
@@ -237,7 +285,6 @@ namespace DawnOfPlay.HitMaster
             float worth = o.tier == PerkTier.Common ? 1f : o.tier == PerkTier.Rare ? 1.7f : 2.7f;
             if (o.perk.ulti) worth *= 1.5f;
             if (o.perk.hero != null) worth *= 1.15f;
-            if (o.perk.id == "beast") worth *= 0.7f;
             return worth * Random.Range(0.7f, 1.35f);
         }
     }

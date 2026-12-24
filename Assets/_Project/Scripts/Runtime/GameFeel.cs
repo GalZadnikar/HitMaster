@@ -112,7 +112,12 @@ namespace DawnOfPlay.HitMaster
         /// </summary>
         [System.NonSerialized] public Vector3 focus;
 
-        public bool Far(Vector3 p)
+        /// <summary>Places that can be seen but are none of the player's business: sparks yes, but no numbers and no shaking (the other parts of the base).</summary>
+        [System.NonSerialized] public System.Func<Vector3, bool> mute;
+
+        public bool Far(Vector3 p) => Away(p) || (mute != null && mute(p));
+
+        bool Away(Vector3 p)
         {
             p -= focus;
             return p.x * p.x + p.z * p.z > 900f;
@@ -149,7 +154,11 @@ namespace DawnOfPlay.HitMaster
 
         public void PlayHit(Fighter victim, Fighter attacker, Vector3 point, Vector3 direction, float damage, int volley = 0)
         {
-            if (Far(point)) return;
+            if (Far(point))
+            {
+                if (attacker != null) Spawn(hitVfx, point, Quaternion.LookRotation(direction), ColorOf(attacker.team));
+                return;
+            }
             bool lethal = !victim.IsAlive;
             Color color = ColorOf(attacker.team);
             float hard = lethal ? 1f : victim.HitWeight;    // small hits shake less, and a fan of quills only once
@@ -540,7 +549,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Spawns a particle prefab. Systems whose name starts with "Tint" take the given colour.</summary>
         public GameObject Spawn(GameObject prefab, Vector3 position, Quaternion rotation, Color tint)
         {
-            if (prefab == null || Far(position)) return null;
+            if (prefab == null || Away(position)) return null;
             var go = Instantiate(prefab, position, rotation, dynamicRoot);
             foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
             {

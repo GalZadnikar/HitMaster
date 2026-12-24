@@ -178,6 +178,8 @@ namespace DawnOfPlay.HitMaster
         [NonSerialized] public BoostOption.Tweak perks;
         /// <summary>Nothing can hurt it.</summary>
         [NonSerialized] public bool safe;
+        /// <summary>Its shots end after this many metres, so nobody throws into the next team's part of the base. 0 = they fly as far as they can.</summary>
+        [NonSerialized] public float leash;
         /// <summary>It can be hit, but it can't walk, throw or be pushed.</summary>
         [NonSerialized] public bool chained;
         /// <summary>For this fight only: how big it is, how hard it hits, how much of a hit gets through.</summary>
@@ -186,6 +188,22 @@ namespace DawnOfPlay.HitMaster
         [NonSerialized] public bool rises;
         /// <summary>Once a fight: it falls and is back with this share of its health.</summary>
         [NonSerialized] public float secondWind;
+        /// <summary>So many hits of this fight do nothing at all.</summary>
+        [NonSerialized] public int bubbles;
+        float _bubbleAt = -10f;
+        public event Action<Fighter> Blocked;
+
+        /// <summary>A bubble takes the hit. Five quills of one throw are one hit.</summary>
+        bool InBubble()
+        {
+            if (Time.time - _bubbleAt < 0.2f) return true;
+            if (bubbles <= 0) return false;
+            bubbles--;
+            _bubbleAt = Time.time;
+            Punch(0.15f, 0.3f);
+            Blocked?.Invoke(this);
+            return true;
+        }
         /// <summary>One of the two above happened.</summary>
         public event Action<Fighter> Rose;
         /// <summary>Who hit it last, and what its own hits did altogether.</summary>
@@ -1040,7 +1058,7 @@ namespace DawnOfPlay.HitMaster
                 direction = dir,
                 origin = transform.position + dir * ShotAhead + Vector3.up * throwHeight,
                 speed = projectileSpeed,
-                range = Charges ? _beamReach : range,
+                range = leash > 0f ? Mathf.Min(leash, Charges ? _beamReach : range) : Charges ? _beamReach : range,
                 damage = Tenth(damage * DamageScale * (ulti ? UltiFactor : 1f) * (Charges ? _beamPower : 1f)),
                 power = power,
                 ulti = ulti,
@@ -1317,7 +1335,7 @@ namespace DawnOfPlay.HitMaster
 
         public void TakeHit(float amount, Vector3 direction, Fighter attacker)
         {
-            if (!IsAlive || IsInvulnerable) return;
+            if (!IsAlive || IsInvulnerable || InBubble()) return;
             float left = HealthAfter(amount);
             amount = Mathf.Min(amount, Health);   // a finishing blow only counts for the health that was left
             Health = left;
@@ -1503,6 +1521,8 @@ namespace DawnOfPlay.HitMaster
             swell = might = armour = 1f;
             chained = false;
             secondWind = 0f;
+            bubbles = 0;
+            _bubbleAt = -10f;
             lastHitBy = null;
             Health = maxHealth;
             Ammo = maxAmmo;
@@ -1521,7 +1541,7 @@ namespace DawnOfPlay.HitMaster
 
             position.y = 0f;
             transform.SetPositionAndRotation(position, Quaternion.LookRotation(Arena.Forward(team)));
-            if (animator != null)
+            if (animator != null && animator.isActiveAndEnabled)
             {
                 animator.Play("Locomotion", 0, 0f);
                 animator.Play("Empty", 1, 0f);

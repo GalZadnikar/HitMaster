@@ -20,6 +20,8 @@ namespace DawnOfPlay.HitMaster
         TeamBots,
         /// <summary>The first lesson: the Tutorial decides what happens; no rank, no rewards, one K.O. wins.</summary>
         Tutorial,
+        /// <summary>The Arena mode, four teams of two: BrawlMatch runs all of it, this class only holds still.</summary>
+        Brawl,
     }
 
     /// <summary>
@@ -291,6 +293,35 @@ namespace DawnOfPlay.HitMaster
             // how a match is won, in the first two of a new player
             else if (Ranked && PlayerProfile.Matches < 2) ShowBanner("FIGHT!", Color.white, 2.4f, Teams ? "LAST TEAM STANDING WINS" : "FIRST TO " + roundsToWin + " K.O.s WINS");
             else ShowBanner("FIGHT!", Color.white, 0.9f);
+        }
+
+        /// <summary>The Arena mode takes over. It has its own fights, score and screens (BrawlMatch); StopMatch ends it like any other match.</summary>
+        public void BeginBrawl()
+        {
+            BookRank(false);
+            Ranked = false;
+            StopAllCoroutines();
+            _banner = null;
+            if (court) court.Close(this);
+            Mode = MatchMode.Brawl;
+            Teams = false;
+            MatchLive = Starting = false;
+            MatchId++;
+            _playerScore = _enemyScore = 0;
+            _gaveUp = false;
+            LastReward = default;
+            ForgetFallen();
+            ClearArena();
+            enemy.isRemote = false;
+            enemy.extraWindup = player.extraWindup = 0f;
+            if (enemyAI != null) enemyAI.enabled = false;
+            if (playerController != null) playerController.enabled = true;
+            if (Banner != null) Banner.gameObject.SetActive(false);
+            if (notice != null) notice.gameObject.SetActive(false);
+            if (victory != null) victory.Hide();
+            if (respawnPicker != null) respawnPicker.Hide();
+            if (GameFeel.Instance != null) { GameFeel.Instance.ResetTime(); GameFeel.Instance.ClearStreak(); }
+            if (stats != null) stats.ResetAll();
         }
 
         /// <summary>Back to the menu: nothing moves, nothing spawns, no HUD.</summary>

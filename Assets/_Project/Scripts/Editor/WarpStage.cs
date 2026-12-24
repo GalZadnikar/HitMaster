@@ -119,7 +119,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         static Color Rgb(int r, int g, int b) => new Color(r / 255f, g / 255f, b / 255f);
 
-        static Material Material(string name, string shader)
+        internal static Material Material(string name, string shader)
         {
             string path = Folder + name + ".mat";
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -171,7 +171,7 @@ ENDHLSL } } }", true));
         }
 
         /// <summary>Saves the mesh under its name; an existing one is overwritten so references stay.</summary>
-        static Mesh Keep(string name, Mesh made)
+        internal static Mesh Keep(string name, Mesh made)
         {
             string path = Folder + name + ".asset";
             made.name = name;
@@ -302,7 +302,7 @@ ENDHLSL } } }", true));
 
         // ------------------------------------------------------------------ what stands and floats around them (metres)
 
-        static void Prism(ForestStage.Sculpt m, Vector3 foot, Vector3 top, float r0, float r1, int sides, Color low, Color high, bool lid = true, float turn = .3927f)
+        internal static void Prism(ForestStage.Sculpt m, Vector3 foot, Vector3 top, float r0, float r1, int sides, Color low, Color high, bool lid = true, float turn = .3927f)
         {
             Vector3 Ring(Vector3 c, float r, int i) { float a = turn + i * Mathf.PI * 2 / sides; return c + new Vector3(Mathf.Sin(a) * r, 0, Mathf.Cos(a) * r); }
             for (int i = 0; i < sides; i++)

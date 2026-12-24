@@ -119,7 +119,7 @@ namespace DawnOfPlay.HitMaster
 
         void Awake()
         {
-            _mode = Mathf.Clamp(PlayerPrefs.GetInt(TeamsKey, 0), Duel, Special);
+            _mode = Mathf.Clamp(PlayerPrefs.GetInt(TeamsKey, 0), Duel, Four);
             BuildRoster();
             Click("Top/Profile", OpenPlayer);
             Click("Top/Back", GoBack);
@@ -381,10 +381,11 @@ namespace DawnOfPlay.HitMaster
             Txt("Home/Invite/Label", together ? "PARTY " + _partySize + "/" + NetSession.MaxTeamPlayers : open ? "ROOM OPEN" : "INVITE");
             var label = T("Home/Invite/Label");
             if (label) label.GetComponent<TMP_Text>().fontSize = together || open ? 40 : 52;
-            bool crew = Playing == Crew, special = Playing == Special;
+            bool crew = Playing == Crew, special = Playing == Special, four = Playing == Four;
             PaintEvent(special, together);
-            Txt("Home/Mode/Name", special ? GameEvent.Name : crew ? "CREW BATTLE" : "QUICK DUEL");
-            Txt("Home/Mode/Note", (crew ? "2v2" : "1v1") + "  \u00b7  " + ArenaName + (ArenaName == "RANDOM" ? " ARENA" : ""));
+            Txt("Home/Mode/Name", special ? GameEvent.Name : four ? "ARENA" : crew ? "CREW BATTLE" : "QUICK DUEL");
+            Txt("Home/Mode/Note", four ? "2v2v2v2  \u00b7  LAST TEAM STANDING" : (crew ? "2v2" : "1v1") + "  \u00b7  " + ArenaName + (ArenaName == "RANDOM" ? " MAP" : ""));
+            if (arenaIcon != null && duelIcon != null) Pic("Home/Mode/Icon", four ? arenaIcon : duelIcon);
             // the friends in the back row have their names where the side buttons are otherwise
             foreach (string tile in SideTiles)
                 if (T("Home/" + tile) is RectTransform side)
@@ -392,8 +393,8 @@ namespace DawnOfPlay.HitMaster
                     if (!_sideRest.ContainsKey(tile)) _sideRest[tile] = side.anchoredPosition;
                     side.anchoredPosition = _sideRest[tile] + Vector2.up * (_partySize > 1 ? 76f : 0f);
                 }
-            Show("Home/Mode/Trophy", !together);
-            Txt("Home/Mode/Reward", together ? (guest ? "HOST PICKS" : "FRIENDLY") : "+" + PlayerRank.WinTrophies(crew));
+            Show("Home/Mode/Trophy", !together && !four);
+            Txt("Home/Mode/Reward", together ? (guest ? "HOST PICKS" : "FRIENDLY") : four ? "" : "+" + PlayerRank.WinTrophies(crew));
             for (int i = 0; i < 2; i++)
             {
                 Show("Modes/Panel/M" + i + "/Trophy", !together);
@@ -401,7 +402,10 @@ namespace DawnOfPlay.HitMaster
                 Txt("Modes/Panel/M" + i + "/Reward", "+" + PlayerRank.WinTrophies(i == 1));
             }
             Show("Home/Mode/Change", !guest);
-            Show("Modes/Panel/M0/On", !crew && !special);
+            Show("Modes/Panel/M0/On", !crew && !special && !four);
+            Show("Modes/Panel/M2/On", four);
+            Tint("Modes/Panel/M2/Edge", four ? Chosen : new Color(1f, 0.79f, 0.24f));
+            Show("Modes/Panel/M2/Closed", together);
             Show("Modes/Panel/M1/On", crew);
             Txt("Modes/Panel/M0/Note", together ? "1v1 against your friend" : "1v1  \u00b7  first to 2 K.O.s");
             Txt("Modes/Panel/M1/Note", !together ? "2v2 with a bot, 2 respawns per team" : _partySize == 2 ? "You two against 2 bots" : "2v2, teams are mixed");
@@ -602,6 +606,13 @@ namespace DawnOfPlay.HitMaster
                 Refresh();
                 Toast(GameEvent.Name + " is over");
                 return false;
+            }
+            if (Playing == Four)
+            {
+                // its own loading screen lies over the gates, which are not needed any more
+                bool open = lobby.PlayBrawl();
+                if (open && lobby.match.intro != null) lobby.match.intro.Hide();
+                return open;
             }
             lobby.SetTeams(Playing == Crew);
             lobby.PlayBot();

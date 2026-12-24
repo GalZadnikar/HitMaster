@@ -179,6 +179,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             MenuPass(Stretch(meta, "Pass"));
             MenuTop(Stretch(meta, "Top"));
             MenuModes(Stretch(meta, "Modes"));
+            MenuPrizes(Stretch(meta, "Prizes"));
             MenuBoost(Stretch(meta, "Boost"));
             MenuBox(Stretch(meta, "Box"));
             MenuSkins(Stretch(meta, "Skins"));
@@ -977,7 +978,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Sunburst(gift.Find("Window"), 0, 0, 520, new Color(.8f, 1, .8f, .4f));
             var box = Img(gift, "Icon", "IconMisc/Icon_ImageIcon_Gift_Blue", Middle, 0, 168, 224, 224);
             Glints(gift, 0, 168, 250, 210, 6, 24, new Color(1, 1, .8f));
-            Get(gift, 336, coin, PlayerProfile.GiftCoins.ToString());
+            Get(gift, 336, coin, "25");     // another one every day, see PlayerProfile.Gifts
             var take = PriceTag(gift, 336, "FREE", null, "Yellow");
             // the box hops while it waits, and the button breathes
             var wants = take.gameObject.AddComponent<UiAlive>();

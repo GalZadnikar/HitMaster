@@ -8,8 +8,8 @@ namespace DawnOfPlay.HitMaster
     /// <summary>
     /// The first thing players see: evening on the Breakwater beach, the heroes run at the camera, and behind them Bombo
     /// rides a giant bomb with a burning fuse. When everything is loaded the bomb goes off and the main menu is there.
-    /// It sits in the small Opening scene, loads the game behind itself and shows every hero once out of sight, so the
-    /// first look at each one in the menu doesn't stutter.
+    /// It sits in the small Opening scene, loads the game behind itself and shows every hero, page, shot and effect once out of
+    /// sight (WarmUp), so neither the first look at a hero nor the first throw stutters.
     /// Built by HitMaster > Build Opening Scene; its parts are found by name.
     /// </summary>
     public class OpeningScreen : UiView
@@ -34,13 +34,6 @@ namespace DawnOfPlay.HitMaster
         RectTransform _scene, _bomb, _logo;
         readonly RectTransform[] _clouds = new RectTransform[4];
         Vector2 _bombRest;
-
-        void Awake()
-        {
-#if !UNITY_WEBGL || UNITY_EDITOR
-            Application.targetFrameRate = 60; // phones start at 30; the match sets the same later on
-#endif
-        }
 
         IEnumerator Start()
         {
@@ -69,7 +62,7 @@ namespace DawnOfPlay.HitMaster
             {
                 if (!Champions.Visible(i)) continue;
                 match.player.SetChampion(i);
-                _goal = 0.7f + 0.3f * (i + 1) / Champions.Count;
+                _goal = 0.7f + 0.16f * (i + 1) / Champions.Count;
                 for (int frame = 0; frame < 3; frame++)
                 {
                     Paint();
@@ -77,6 +70,23 @@ namespace DawnOfPlay.HitMaster
                 }
             }
             if (match != null) match.player.SetChampion(Skins.Mine);
+            // the pages of the menu, and everything a fight brings: shots, hits, traps
+            var menu = FindFirstObjectByType<MetaMenu>();
+            if (menu != null && menu.AtHome)
+            {
+                var pages = menu.EveryPage();
+                while (pages.MoveNext())
+                {
+                    Paint();
+                    yield return null;
+                }
+            }
+            var warm = WarmUp.Run(match, transform, part => _goal = 0.86f + 0.14f * part);
+            while (warm.MoveNext())
+            {
+                Paint();
+                yield return null;
+            }
             _goal = 1f;
             while (_shown < 0.999f)
             {

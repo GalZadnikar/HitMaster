@@ -164,7 +164,7 @@ namespace DawnOfPlay.HitMaster
             if (!CanSend || !Valid(kind, index)) return false;
             _nextSend = Time.unscaledTime + sendCooldown;
             Say(match.player, kind, index);
-            if (botReplyChance > 0f && UnityEngine.Random.value < botReplyChance) BotReply();
+            if (botReplyChance > 0f) BotReply(kind, index);
             return true;
         }
 
@@ -219,30 +219,59 @@ namespace DawnOfPlay.HitMaster
             if (!InMatch || botReactChance <= 0f) return;
             foreach (var f in _hooked)
             {
-                if (!IsBot(f) || UnityEngine.Random.value > botReactChance) continue;
+                if (!IsBot(f) || UnityEngine.Random.value > botReactChance * Talks(f)) continue;
                 int[] pool = f == loser ? botOnDeath : f.team != loser.team ? botOnKill : null;
                 if (pool == null || pool.Length == 0) continue;
-                StartCoroutine(BotSay(f, pool[UnityEngine.Random.Range(0, pool.Length)]));
+                StartCoroutine(BotSay(f, ChatKind.Emote, pool[UnityEngine.Random.Range(0, pool.Length)]));
             }
         }
 
-        void BotReply()
+        // the phrases bots use, by their place in the catalogue
+        const int GoodLuck = 0, WellPlayed = 1, Thanks = 3, GoodGame = 4;
+
+        /// <summary>Some talk more than others.</summary>
+        static float Talks(Fighter f) => f.TryGetComponent<EnemyAI>(out var bot) && bot.person != null ? bot.person.Talks : 1f;
+
+        /// <summary>The opponent answers now and then: a polite word with a polite word, everything else with an emote.</summary>
+        void BotReply(ChatKind kind, int index)
         {
+            bool polite = kind == ChatKind.Phrase && (index == GoodLuck || index == WellPlayed || index == GoodGame);
             foreach (var f in _hooked)
             {
-                if (!IsBot(f) || !f.IsAlive || f.team == match.player.team || emotes.Count == 0) continue;
-                StartCoroutine(BotSay(f, UnityEngine.Random.Range(0, emotes.Count)));
+                if (!IsBot(f) || f.team == match.player.team || emotes.Count == 0) continue;
+                if (UnityEngine.Random.value > (polite ? 0.5f : botReplyChance * Talks(f))) return;
+                if (polite) StartCoroutine(BotSay(f, ChatKind.Phrase, index == GoodLuck || UnityEngine.Random.value < 0.4f ? index : Thanks));
+                else if (f.IsAlive) StartCoroutine(BotSay(f, ChatKind.Emote, UnityEngine.Random.Range(0, emotes.Count)));
                 return;
             }
         }
 
-        IEnumerator BotSay(Fighter bot, int emote)
+        /// <summary>Everybody has landed: some wish good luck.</summary>
+        public void BotsGreet()
+        {
+            foreach (var f in _hooked)
+                if (IsBot(f) && UnityEngine.Random.value < 0.16f * Talks(f)) StartCoroutine(BotSay(f, ChatKind.Phrase, GoodLuck));
+        }
+
+        /// <summary>It is decided: a good loser, or somebody who enjoys it.</summary>
+        public void BotsGoodbye(bool playerWon)
+        {
+            foreach (var f in _hooked)
+            {
+                if (!IsBot(f) || UnityEngine.Random.value > 0.3f * Talks(f)) continue;
+                bool lost = playerWon == (f.team != match.player.team);
+                if (lost || UnityEngine.Random.value < 0.5f) StartCoroutine(BotSay(f, ChatKind.Phrase, UnityEngine.Random.value < 0.6f ? GoodGame : WellPlayed));
+                else if (botOnKill.Length > 0) StartCoroutine(BotSay(f, ChatKind.Emote, botOnKill[UnityEngine.Random.Range(0, botOnKill.Length)]));
+            }
+        }
+
+        IEnumerator BotSay(Fighter bot, ChatKind kind, int index)
         {
             int matchId = match.MatchId;
             float until = Time.unscaledTime + UnityEngine.Random.Range(botDelay.x, botDelay.y);
             while (Time.unscaledTime < until) yield return null;
-            if (!InMatch || match.MatchId != matchId || !IsBot(bot) || !Valid(ChatKind.Emote, emote)) yield break;
-            Say(bot, ChatKind.Emote, emote);
+            if (!InMatch || match.MatchId != matchId || !IsBot(bot) || !Valid(kind, index)) yield break;
+            Say(bot, kind, index);
         }
     }
 }

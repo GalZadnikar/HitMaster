@@ -121,18 +121,19 @@ namespace DawnOfPlay.HitMaster
                 bool own = i == 0 || PlayerProfile.SkinOwned(skins[i - 1]);
                 Show(card + "/Selected", look == _tryLook);
                 Show(card + "/Check", look == worn);
-                bool prize = !own && Season.IsPrize(skins[i - 1]); // comes with the premium pass, not for gems
+                bool won = !own && GameEvent.IsPrize(skins[i - 1]);          // the last prize of the event
+                bool prize = won || (!own && Season.IsPrize(skins[i - 1])); // comes with the premium pass, not for gems
                 Show(card + "/Price", !own && !prize);
                 Show(card + "/Mine", own || prize);
-                Txt(card + "/Mine", prize ? "<color=#FFD63A>SEASON PASS</color>" : look == worn ? "<color=#5CF07A>WORN</color>" : "YOURS");
+                Txt(card + "/Mine", prize ? "<color=#FFD63A>" + (won ? GameEvent.Name : "SEASON PASS") + "</color>" : look == worn ? "<color=#5CF07A>WORN</color>" : "YOURS");
                 if (!own) Txt(card + "/Price/Amount", skins[i - 1].Price.ToString());
             }
 
             // ---- one button: wear it, or get it first
             bool mine = PlayerProfile.SkinOwned(tried), on = _tryLook == worn, hero = PlayerProfile.Owned(_viewed);
             bool rich = tickets > 0 || tried == null || PlayerProfile.Gems >= tried.Price;
-            bool season = !mine && Season.IsPrize(tried);
-            Txt("Skins/Wear/Label", season ? "IN THE PREMIUM PASS" : !hero ? "UNLOCK " + def.displayName.ToUpperInvariant() + " FIRST" : on ? "WORN" : mine ? "WEAR IT" : "GET IT");
+            bool only = !mine && GameEvent.IsPrize(tried), season = only || (!mine && Season.IsPrize(tried));
+            Txt("Skins/Wear/Label", only ? "WIN IT IN " + GameEvent.Name : season ? "IN THE PREMIUM PASS" : !hero ? "UNLOCK " + def.displayName.ToUpperInvariant() + " FIRST" : on ? "WORN" : mine ? "WEAR IT" : "GET IT");
             bool price = hero && !mine && !season;
             Show("Skins/Wear/Gems", price);
             var label = T("Skins/Wear/Label") as RectTransform;
@@ -149,6 +150,12 @@ namespace DawnOfPlay.HitMaster
         void WearTried()
         {
             var skin = Skins.Get(_tryLook);
+            if (!PlayerProfile.SkinOwned(skin) && GameEvent.IsPrize(skin))
+            {
+                if (GameEvent.Open) HowToWinIt();
+                else Refuse("Skins/Wear", GameEvent.Name + " is back in " + GameEvent.Clock);
+                return;
+            }
             if (!PlayerProfile.SkinOwned(skin) && Season.IsPrize(skin))
             {
                 ShowTab(Pass);

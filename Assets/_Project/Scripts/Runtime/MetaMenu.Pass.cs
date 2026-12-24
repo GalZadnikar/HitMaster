@@ -218,7 +218,7 @@ namespace DawnOfPlay.HitMaster
             Txt("Pass/Banner/Title", Season.Current.name);
             Txt("Pass/Banner/Tier/Number", tier.ToString());
             Bar("Pass/Banner/Bar/Fill", PlayerProfile.PassProgress01);
-            Txt("Pass/Banner/Bar/Count", all ? "COMPLETE" : PlayerProfile.PassHave + " / " + PlayerProfile.PassNeed + " XP");
+            Txt("Pass/Banner/Bar/Count", (all ? "BONUS PACK:  " : "") + PlayerProfile.PassHave.ToString("N0") + " / " + PlayerProfile.PassNeed.ToString("N0") + " XP");
             Pic("Pass/Banner/Hero", HeroArt(prize));
             PaintSeasonClock();
 

@@ -70,30 +70,33 @@ namespace DawnOfPlay.HitMaster
         /// <summary>For finishing all quests of a day.</summary>
         public const int DailyBonusGems = 5;
 
+        // The first two are done after one or two duels: there is always something to claim early. The others take four to six duels,
+        // so the whole day is about a quarter of an hour.
         static readonly Quest[] DailyPool =
         {
             new Quest(QuestGoal.Duels, 2, PassRewardKind.Pack, 1),
             new Quest(QuestGoal.Hits, 8, PassRewardKind.Coins, 50),
-            new Quest(QuestGoal.Wins, 2, PassRewardKind.Gems, 2),
-            new Quest(QuestGoal.Knockouts, 4, PassRewardKind.Cards, 3),
-            new Quest(QuestGoal.Damage, 400, PassRewardKind.Coins, 40),
-            new Quest(QuestGoal.Bonuses, 3, PassRewardKind.Coins, 40),
-            new Quest(QuestGoal.Breaks, 2, PassRewardKind.Coins, 30),
-            new Quest(QuestGoal.Clean, 1, PassRewardKind.Gems, 2),
-            new Quest(QuestGoal.Crew, 1, PassRewardKind.Cards, 3),
-            new Quest(QuestGoal.Ultis, 2, PassRewardKind.Coins, 40),
+            new Quest(QuestGoal.Wins, 3, PassRewardKind.Gems, 3),
+            new Quest(QuestGoal.Knockouts, 6, PassRewardKind.Cards, 4),
+            new Quest(QuestGoal.Damage, 800, PassRewardKind.Coins, 50),
+            new Quest(QuestGoal.Bonuses, 3, PassRewardKind.Coins, 50),
+            new Quest(QuestGoal.Breaks, 2, PassRewardKind.Coins, 40),
+            new Quest(QuestGoal.Clean, 2, PassRewardKind.Gems, 3),
+            new Quest(QuestGoal.Crew, 1, PassRewardKind.Cards, 4),
+            new Quest(QuestGoal.Ultis, 3, PassRewardKind.Coins, 50),
             new Quest(QuestGoal.Hero, 1, PassRewardKind.Cards, 4),
         };
+        // About 25 duels: four or five days for most, the whole week for somebody who plays four a day.
         static readonly Quest[] WeeklyPool =
         {
-            new Quest(QuestGoal.Duels, 10, PassRewardKind.Pack, 2),
-            new Quest(QuestGoal.Wins, 6, PassRewardKind.Gems, 10),
-            new Quest(QuestGoal.Hits, 80, PassRewardKind.Coins, 150),
-            new Quest(QuestGoal.Knockouts, 20, PassRewardKind.Cards, 10),
-            new Quest(QuestGoal.Damage, 2500, PassRewardKind.Coins, 150),
-            new Quest(QuestGoal.Bonuses, 15, PassRewardKind.Coins, 120),
-            new Quest(QuestGoal.Crew, 4, PassRewardKind.Cards, 10),
-            new Quest(QuestGoal.Clean, 4, PassRewardKind.Gems, 8),
+            new Quest(QuestGoal.Duels, 25, PassRewardKind.Pack, 3),
+            new Quest(QuestGoal.Wins, 14, PassRewardKind.Gems, 12),
+            new Quest(QuestGoal.Hits, 250, PassRewardKind.Coins, 300),
+            new Quest(QuestGoal.Knockouts, 35, PassRewardKind.Cards, 15),
+            new Quest(QuestGoal.Damage, 6000, PassRewardKind.Coins, 300),
+            new Quest(QuestGoal.Bonuses, 18, PassRewardKind.Coins, 250),
+            new Quest(QuestGoal.Crew, 6, PassRewardKind.Cards, 15),
+            new Quest(QuestGoal.Clean, 14, PassRewardKind.Gems, 10),
         };
 
         static readonly int Goals = Enum.GetValues(typeof(QuestGoal)).Length;

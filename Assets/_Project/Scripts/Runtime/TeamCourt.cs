@@ -10,6 +10,8 @@ namespace DawnOfPlay.HitMaster
         public GameObject extras;
         public FighterHud allyHud, rivalHud, home, away;
         public TMP_Text blue, red;
+        /// <summary>What stands over the other side's bar when it has no name.</summary>
+        public const string Foe = "ENEMY";
         public Transform[] scenery;
         public Renderer[] courts;
         public StageSelector stages;
@@ -58,7 +60,13 @@ namespace DawnOfPlay.HitMaster
 
         void AddBot(Fighter bot,Fighter lead,FighterHud hud,float x,bool online)
         {
-            if (!online) bot.SetChampion(Skins.ForBot(Champions.RandomForBot(lead.ChampionIndex)));
+            if (!online)
+            {
+                var who = bot.GetComponent<EnemyAI>().person;
+                int look = who != null ? who.LookOf(who.First(lead.ChampionIndex)) : Skins.ForBot(Champions.RandomForBot(lead.ChampionIndex));
+                _match.SetPower(bot, Skins.HeroIn(look));
+                bot.SetChampion(look);
+            }
             bot.extraWindup = 0f;
             bot.ResetForRound(Arena.Instance.ZoneCenter(bot.team) + Vector3.right*x);
             var ai = bot.GetComponent<EnemyAI>();

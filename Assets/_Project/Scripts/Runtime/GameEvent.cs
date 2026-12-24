@@ -12,6 +12,16 @@ namespace DawnOfPlay.HitMaster
     public static class GameEvent
     {
         public const string Name = "WARP DUEL", Line = "Throw backwards, hit from behind!";
+        /// <summary>The skin that only its prizes bring (HeroSkin.id, see PlayerProfile.Event).</summary>
+        public const string Skin = "boomer_astro";
+        public static bool IsPrize(HeroSkin skin) => skin != null && skin.id == Skin;
+
+        /// <summary>Somebody can have won it by now (the first time it takes a few days).</summary>
+        public static bool PrizeAround => (DateTime.UtcNow - First).TotalDays > 2.5;
+
+        /// <summary>A new player learns the ordinary duel first: it opens after this many.</summary>
+        public const int FromDuels = 5;
+        public static bool Unlocked => PlayerProfile.Matches >= FromDuels;
 
         /// <summary>The first time it opens, how long it stays open, and how long it is away after that (0 = it never is).</summary>
         static readonly DateTime First = new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc);
@@ -44,6 +54,9 @@ namespace DawnOfPlay.HitMaster
                 return days < 0 ? 0 : 1 + (int)(days / (OpenDays + AwayDays));
             }
         }
+
+        /// <summary>Which opening the stars and prizes of a player belong to.</summary>
+        public static int Number => Mathf.Max(1, Times);
 
         static DateTime Opened => First.AddDays((Times - 1) * (OpenDays + AwayDays));
 
@@ -87,7 +100,7 @@ namespace DawnOfPlay.HitMaster
         public static bool Ending => Open && Left.TotalHours < 24;
 
         /// <summary>It opened and the player has not looked at it in the mode window yet.</summary>
-        public static bool News => Open && PlayerPrefs.GetInt(SeenKey, 0) != Mathf.Max(1, Times);
+        public static bool News => Open && Unlocked && PlayerPrefs.GetInt(SeenKey, 0) != Mathf.Max(1, Times);
         public static void Seen() => PlayerPrefs.SetInt(SeenKey, Mathf.Max(1, Times));
         public static void Unsee()
         {

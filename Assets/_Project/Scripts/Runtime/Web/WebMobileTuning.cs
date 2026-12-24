@@ -9,7 +9,7 @@ namespace DawnOfPlay.HitMaster
 {
     /// <summary>
     /// Picture quality and smooth play in the web build. Compiled for the web player only: Android, iOS, desktop builds
-    /// and the editor never run it (they keep their own quality levels, and MatchManager keeps its 60 fps setting there).
+    /// and the editor never run it (they keep their own quality levels; phones have PhoneTuning).
     ///  - Quality level (Project Settings > Quality, used by the web build only): computers get 'Web' (4x MSAA, soft
     ///    2048 px shadows, ambient occlusion), phones and tablets get 'Web Phone' (4x MSAA, soft shadows, no AO).
     ///  - Computers: on ordinary (1x) screens the 3D is drawn at up to 2x and scaled down (sharper edges and textures),

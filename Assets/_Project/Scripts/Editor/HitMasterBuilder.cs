@@ -150,10 +150,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 var dst = Mat("M_Monster_" + n, "Universal Render Pipeline/Lit");
                 dst.SetTexture("_BaseMap", src.GetTexture("_MainTex"));
                 dst.SetColor("_BaseColor", Color.white);
-                var metallic = src.GetTexture("_MetallicGlossMap");
-                if (metallic != null) { dst.SetTexture("_MetallicGlossMap", metallic); dst.EnableKeyword("_METALLICSPECGLOSSMAP"); }
-                var occlusion = src.GetTexture("_OcclusionMap");
-                if (occlusion != null) { dst.SetTexture("_OcclusionMap", occlusion); dst.EnableKeyword("_OCCLUSIONMAP"); }
+                // no metal and shade pictures: heroes wear their own materials, these are never seen, and the pictures would be 16 MB in every build
                 dst.SetFloat("_Smoothness", 0.55f);
                 EditorUtility.SetDirty(dst);
                 monsterMats[src] = dst;

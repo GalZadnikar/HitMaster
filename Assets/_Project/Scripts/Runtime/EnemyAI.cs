@@ -24,7 +24,8 @@ namespace DawnOfPlay.HitMaster
     /// traps and fire, and throws with imperfect leading. It plays whatever champion its fighter is: it lands lobbed shots on
     /// the predicted spot and splits splitter bolts when they line up. How often it throws comes from the hero's own ammo.
     /// Two things decide how it plays: its skill (0 = beginner, 1 = master, see PlayerRank.BotSkill) and its style.
-    /// The skill also goes up and down a little during a match, like a person's concentration.
+    /// The skill also goes up and down a little during a match, like a person's concentration, and with the score: many take the
+    /// first round lightly and try hard after the first K.O. (BotPerson.FormAt).
     /// </summary>
     public class EnemyAI : MonoBehaviour
     {
@@ -82,8 +83,42 @@ namespace DawnOfPlay.HitMaster
         public BotStyle Character { get; private set; }
         /// <summary>Its hero's level in this match, and the rank it shows.</summary>
         [System.NonSerialized] public int level = 1, trophies;
+        /// <summary>Who plays here, in matches that count for rank. null = just a bot.</summary>
+        [System.NonSerialized] public BotPerson person;
+        /// <summary>What the score does to its skill: where that goes, and where it is.</summary>
+        float _formTo, _form;
+        public float Form => _formTo;
+        int _own, _theirs;
 
-        /// <summary>Who this bot is for the next match.</summary>
+        /// <summary>Somebody else sits down here for the next match.</summary>
+        public void Meet(BotPerson who, float skill)
+        {
+            person = who;
+            if (who == null) { Become(skill, RandomStyle()); }
+            else
+            {
+                Become(skill + who.talent, who.style);
+                level = who.level;
+                trophies = who.trophies;
+            }
+            Score(0, 0);
+            _form = _formTo;
+        }
+
+        /// <summary>A K.O.: K.O.s his team has made, and those it has taken.</summary>
+        public void Score(int own, int theirs)
+        {
+            _own = own;
+            _theirs = theirs;
+            float to = person != null ? person.FormAt(own, theirs) : 0f;
+            // nobody tries that hard against a beginner
+            _formTo = to > 0f && PlayerRank.Best < PlayerRank.SafeTrophies ? to * 0.4f : to;
+        }
+
+        /// <summary>He was just knocked out and takes it seriously now.</summary>
+        public bool Serious => person != null && person.form != BotForm.Nervous && _own <= _theirs;
+
+        /// <summary>How this bot plays in the next match.</summary>
         public void Become(float skill, BotStyle style)
         {
             Skill = Mathf.Clamp01(skill);
@@ -96,14 +131,14 @@ namespace DawnOfPlay.HitMaster
 
         float _moodStart, _moodPace = 12f;
         /// <summary>Skill right now.</summary>
-        float Now => Mathf.Clamp01(Skill + mood * Mathf.Sin((Time.time + _moodStart) * Mathf.PI * 2f / _moodPace));
+        float Now => Mathf.Clamp01(Skill + _form + mood * Mathf.Sin((Time.time + _moodStart) * Mathf.PI * 2f / _moodPace));
         float Of(Vector2 range) => Mathf.Lerp(range.x, range.y, Now);
         Style My => Styles[(int)Character];
         float DodgeChance => Mathf.Clamp(Of(dodge) * My.dodge, 0f, 0.95f);
-        float ThinkTime => Random.Range(Of(thinkShort), Of(thinkLong)) * My.think;
+        float ThinkTime => Random.Range(Of(thinkShort), Of(thinkLong)) * My.think * Mathf.Clamp(1f - 1.4f * _form, 0.8f, 1.25f);
 
         Vector3 _wanderTarget;
-        float _nextWander, _nextThrow;
+        float _nextWander, _nextThrow, _standUntil;
         /// <summary>It threw and waits until it can again; only then it starts to think.</summary>
         bool _reloading;
         /// <summary>There were more throws in the hand after the last one.</summary>
@@ -116,8 +151,8 @@ namespace DawnOfPlay.HitMaster
 
         public void ResetTimers()
         {
-            _nextThrow = Time.time + firstThrowDelay;
-            _nextWander = 0f;
+            _nextThrow = Time.time + firstThrowDelay * Random.Range(0.6f, 1.5f);
+            _nextWander = _standUntil = 0f;
             _reloading = false;
             _dodging = null;
             _splitting = null;
@@ -136,6 +171,7 @@ namespace DawnOfPlay.HitMaster
                 return;
             }
             fighter.extraWindup = Of(tell);
+            _form = Mathf.MoveTowards(_form, _formTo, 0.08f * Time.deltaTime);
 
             Vector3 pos = fighter.transform.position;
             Vector3 move = Vector3.zero;
@@ -186,12 +222,15 @@ namespace DawnOfPlay.HitMaster
             {
                 if (Time.time >= _nextWander || (pos - _wanderTarget).sqrMagnitude < 0.16f || StandingInFire(pos))
                 {
+                    // people stop for a moment now and then, the less practised ones more often
+                    bool rest = Random.value < Mathf.Lerp(0.32f, 0.06f, Now) && !StandingInFire(pos);
+                    _standUntil = rest ? Time.time + Random.Range(0.18f, 0.5f) : 0f;
                     _wanderTarget = PickWanderTarget(pos);
-                    _nextWander = Time.time + Random.Range(wanderInterval.x, wanderInterval.y);
+                    _nextWander = Mathf.Max(Time.time, _standUntil) + Random.Range(wanderInterval.x, wanderInterval.y);
                 }
                 Vector3 to = _wanderTarget - pos;
                 to.y = 0f;
-                if (to.sqrMagnitude > 0.04f) move = to.normalized;
+                if (to.sqrMagnitude > 0.04f && Time.time >= _standUntil) move = to.normalized;
             }
 
             if (_dodging == null && Time.time >= _beamFrom && Time.time < _beamUntil) move = _beamAway;

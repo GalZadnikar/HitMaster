@@ -67,13 +67,19 @@ namespace DawnOfPlay.HitMaster
             return tier;
         }
 
+        /// <summary>After the last tier the season goes on: a pack for every this many XP (17 to 25 duels).</summary>
+        public const int PassExtraXp = 1000;
+        /// <summary>Packs earned that way so far this season.</summary>
+        static int PassExtras => Mathf.Max(0, D.passXp - PassXpAt(PassTiers)) / PassExtraXp;
+        public static bool PassDone => PassTier >= PassTiers;
+
         public static int PassXp => D.passXp;
         /// <summary>Tiers reached so far (0..PassTiers).</summary>
         public static int PassTier => TierAt(D.passXp);
         /// <summary>XP inside the running tier, and what it needs.</summary>
-        public static int PassHave => D.passXp - PassXpAt(PassTier);
-        public static int PassNeed => TierXp(Mathf.Min(PassTier + 1, PassTiers));
-        public static float PassProgress01 => PassTier >= PassTiers ? 1f : PassHave / (float)PassNeed;
+        public static int PassHave => PassDone ? (_d.passXp - PassXpAt(PassTiers)) % PassExtraXp : D.passXp - PassXpAt(PassTier);
+        public static int PassNeed => PassDone ? PassExtraXp : TierXp(PassTier + 1);
+        public static float PassProgress01 => PassHave / (float)PassNeed;
 
         /// <summary>The player owns this season's premium pass.</summary>
         public static bool PremiumPass => D.premium;

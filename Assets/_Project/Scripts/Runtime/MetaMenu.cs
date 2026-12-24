@@ -160,6 +160,7 @@ namespace DawnOfPlay.HitMaster
             BuildRoad();
             WirePass();
             WireModes();
+            WirePrizes();
             Click("Popup/Dim", () => { _popupOk = null; ClosePopup(); }); // tapping outside only closes
             Click("Popup/Panel/Ok", ClosePopup);
         }
@@ -237,6 +238,7 @@ namespace DawnOfPlay.HitMaster
             Show("Player", false);
             Show("Flags", false);
             Show("Offer", false);
+            Show("Prizes", false);
             Show("Popup", false);
             Show("Toast", false);
             if (Hero != null) ShowHero(Selected); // a match may have left other boosts on it
@@ -436,6 +438,18 @@ namespace DawnOfPlay.HitMaster
 
         // ------------------------------------------------------------------ actions
 
+        /// <summary>Every page once, a page a frame, then the home screen again. Behind the opening screen: a page that was built before opens at once.</summary>
+        public System.Collections.IEnumerator EveryPage()
+        {
+            for (int i = 0; i < Pages.Length; i++)
+            {
+                if (!isActiveAndEnabled) yield break;
+                ShowTab(i);
+                yield return null;
+            }
+            if (isActiveAndEnabled) ShowTab(Home);
+        }
+
         public void ShowTab(int tab)
         {
             CloseSkins(false);
@@ -475,6 +489,7 @@ namespace DawnOfPlay.HitMaster
             else if (Open("Invite")) invite.Close();
             else if (Open("Flags")) Show("Flags", false);
             else if (Open("Player")) Show("Player", false);
+            else if (Open("Prizes")) ClosePrizes();
             else if (Open("Modes")) CloseModes();
             else if (Open("Boost")) CloseBoost();
             else if (Open("Box")) CloseBox();
@@ -845,6 +860,11 @@ namespace DawnOfPlay.HitMaster
                 PlayerProfile.LateSeason = 0;
                 Toast("A new season! Your unclaimed rewards were added");
             }
+            if (PlayerProfile.LateEvent > 0)
+            {
+                PlayerProfile.LateEvent = 0;
+                Toast(GameEvent.Name + " is over. Your unclaimed prizes were added");
+            }
             PaintRank(trophies);
             PaintPass();
         }
@@ -860,7 +880,7 @@ namespace DawnOfPlay.HitMaster
             // ---- the season badge
             int waiting = PlayerProfile.PassToClaim;
             bool gold = waiting > 0;
-            Txt("Home/Season/Bar/Tier", "TIER " + PlayerProfile.PassTier);
+            Txt("Home/Season/Bar/Tier", PlayerProfile.PassDone ? "BONUS" : "TIER " + PlayerProfile.PassTier);
             Bar("Home/Season/Bar/Fill", PlayerProfile.PassProgress01);
             Alert("Home/Season/Alert", gold ? waiting.ToString() : null);
             Pic("Home/Season", gold ? seasonGold : seasonFrame);

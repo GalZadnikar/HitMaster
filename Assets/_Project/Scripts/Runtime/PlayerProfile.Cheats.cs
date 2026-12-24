@@ -13,7 +13,7 @@ namespace DawnOfPlay.HitMaster
         {
             _d = null;
             Changed = null;
-            LateRewards = LateSeason = 0;
+            LateRewards = LateSeason = LateEvent = 0;
             _silent = false;
         }
 
@@ -125,6 +125,18 @@ namespace DawnOfPlay.HitMaster
                 Save();
             }
 
+            /// <summary>Stars of the event; 0 = the prizes start over.</summary>
+            public static void EventStars(int stars)
+            {
+                D.eventStars = stars == 0 ? 0 : _d.eventStars + stars;
+                if (stars == 0)
+                {
+                    _d.eventTaken = 0;
+                    _d.eventDay = "";
+                }
+                Save();
+            }
+
             public static void RoadAgain()
             {
                 D.roadTaken = 0;
@@ -133,7 +145,7 @@ namespace DawnOfPlay.HitMaster
 
             // ---- the whole save
             const string AsideKey = "hm.test.aside";
-            static readonly string[] TextKeys = { Key };
+            static readonly string[] TextKeys = { Key, BotPeople.Key };
             static readonly string[] NumberKeys = { "hm.trophies", "hm.trophiesBest", "hm.streak", "hm.losses", "hm.champion", "hm.introGroup3" };
 
             [Serializable]
@@ -184,6 +196,7 @@ namespace DawnOfPlay.HitMaster
             static void Reread()
             {
                 _d = null;
+                BotPeople.Reread();
                 Changed?.Invoke();
             }
         }

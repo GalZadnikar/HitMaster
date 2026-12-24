@@ -43,7 +43,12 @@ namespace DawnOfPlay.HitMaster
             Txt(Shelf + "Starter/I3/Amount", hasStar ? "x" + PlayerProfile.CardAmount(PlayerProfile.StarterCards, PlayerProfile.StarterHero) : "HERO");
             for (int i = 0; i < GemPiles.Length; i++) Txt(Shelf + "GemRow/Gems" + i + "/Price/Amount", GemPrices[i]);
 
+            // seven gifts, a better one every day; after today's is taken the card shows tomorrow's
             bool gift = PlayerProfile.GiftReady;
+            PlayerProfile.GiftReward(PlayerProfile.GiftStep, out var what, out int many);
+            Pic(Shelf + "Daily/Gift/Get/Icon", Icon(what));
+            Txt(Shelf + "Daily/Gift/Get/Amount", what == PassRewardKind.Pack ? "x" + many : many.ToString());
+            Txt(Shelf + "Daily/Gift/Tag/Label", "DAY " + (PlayerProfile.GiftStep + 1) + " OF " + PlayerProfile.GiftDays);
             Offer("Daily/Gift", gift, gift ? "FREE" : "TOMORROW", true);
             if (T(Shelf + "Daily/Gift/Price") is Transform wants && wants.TryGetComponent<UiAlive>(out var eager)) eager.on = gift;
             Show(Shelf + "Daily/Gift/Glints", gift);
@@ -138,7 +143,8 @@ namespace DawnOfPlay.HitMaster
 
         void TakeGift()
         {
-            if (PlayerProfile.GiftReady) Claim(Shelf + "Daily/Gift", PassRewardKind.Coins, PlayerProfile.GiftCoins, PlayerProfile.TakeGift);
+            PlayerProfile.GiftReward(PlayerProfile.GiftStep, out var kind, out int amount);
+            if (PlayerProfile.GiftReady) Claim(Shelf + "Daily/Gift", kind, amount, PlayerProfile.TakeGift);
             else Refuse(Shelf + "Daily/Gift", "Next gift in " + PlayerProfile.UntilTomorrow.Hours + "h " + PlayerProfile.UntilTomorrow.Minutes + "m");
         }
 

@@ -122,6 +122,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             view.gemIcon = Spr("UI_Etc/ResourceBar_Icon_Gem_Purple");
             view.packIcon = Spr(PackArt);
             view.cardIcon = Spr("Icon_ItemIcons/128/Icon_Cards");
+            AsSprite(WarpStar);
+            view.starIcon = Spr(WarpStar);
             Rays(panel, "Back", Hex("2168ff")).raycastTarget = true;
             var page = SafePage(panel, 1880);
 

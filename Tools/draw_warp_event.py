@@ -1,5 +1,5 @@
-"""Draws the two pictures of the event mode (WARP DUEL): the cleaver that flies through the gates on its card, and the event's
-icon (a cleaver coming out of a warp gate). Needs cairocffi.   python3 draw_warp_event.py <output folder>"""
+"""Draws the pictures of the event mode (WARP DUEL): the cleaver that flies through the gates on its card, the event's icon (a
+cleaver coming out of a warp gate) and the star its prizes are won with. Needs cairocffi.   python3 draw_warp_event.py <output folder>"""
 import math, sys
 import cairocffi as cairo
 
@@ -114,5 +114,45 @@ def icon(c, n):
     c.restore()
 
 
+def star(c, n):
+    """Violet, so nobody takes it for the yellow star of XP."""
+    c.translate(n / 2, n / 2 + 6 * n / 256)
+    c.scale(n / 256, n / 256)
+    points = []
+    for i in range(10):
+        a, r = i * math.pi / 5, 100 if i % 2 == 0 else 56
+        points.append((math.sin(a) * r, -math.cos(a) * r))
+
+    def path(grow=1., soft=20):
+        """The same star with round points."""
+        ps = [(x * grow, y * grow) for x, y in points]
+        for i in range(10):
+            (ax, ay), (bx, by), (cx, cy) = ps[i - 1], ps[i], ps[(i + 1) % 10]
+            k = soft if i % 2 == 0 else 9
+            la, lc = math.hypot(ax - bx, ay - by), math.hypot(cx - bx, cy - by)
+            p0 = (bx + (ax - bx) * k / la, by + (ay - by) * k / la)
+            p1 = (bx + (cx - bx) * k / lc, by + (cy - by) * k / lc)
+            (c.move_to if i == 0 else c.line_to)(*p0)
+            c.curve_to(p0[0] + (bx - p0[0]) * .62, p0[1] + (by - p0[1]) * .62, p1[0] + (bx - p1[0]) * .62, p1[1] + (by - p1[1]) * .62, *p1)
+        c.close_path()
+
+    path(); c.set_source_rgb(*INK); c.set_line_width(26); c.set_line_join(cairo.LINE_JOIN_ROUND); c.stroke_preserve(); c.fill()
+    g = cairo.LinearGradient(0, -100, 0, 90)
+    for at, col in ((0, "ff9df2"), (.42, "d95bff"), (1, "7a2bff")):
+        g.add_color_stop_rgb(at, *rgb(col))
+    path(); c.set_source(g); c.fill()
+    # the lower half in the shade, a face of light above
+    path(); c.save(); c.clip()
+    c.rectangle(-120, 26, 240, 120); c.set_source_rgba(*rgb("5a14d8"), .42); c.fill()
+    c.restore()
+    c.save(); c.translate(0, -4); path(.72, 16); c.restore()
+    g = cairo.LinearGradient(0, -80, 0, 60)
+    g.add_color_stop_rgba(0, 1, .86, 1, .95); g.add_color_stop_rgba(.55, .93, .5, 1, .75); g.add_color_stop_rgba(1, .6, .3, 1, .2)
+    c.set_source(g); c.fill()
+    c.new_path(); c.move_to(-26, -34); c.curve_to(-20, -52, -10, -64, -4, -70)
+    c.set_source_rgba(1, 1, 1, .95); c.set_line_width(11); c.set_line_cap(cairo.LINE_CAP_ROUND); c.stroke()
+
+
+save("WarpStar.png", 256, star)
 save("WarpShot.png", 256, shot)
 save("WarpIcon.png", 256, icon)

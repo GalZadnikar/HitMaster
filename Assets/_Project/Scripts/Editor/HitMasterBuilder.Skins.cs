@@ -58,7 +58,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             // ---- Chopper: one of each kind
             CoolChopper(), GrannyChopper(), InkChopper(), BossChopper(),
             // ---- Boomer
-            PunkBoomer(), BananaBoomer(),
+            PunkBoomer(), BananaBoomer(), AstroBoomer(),
             // ---- Bombo, Frost
             SantaBombo(), SnowmanFrost(),
             // ---- Blaze, Prism

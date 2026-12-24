@@ -45,6 +45,8 @@ namespace DawnOfPlay.HitMaster
         [Tooltip("The match camera.")]
         public Transform matchCamera;
         public Sprite allyCard, enemyCard;
+        [Tooltip("The word BOT on the loading cards in matches that count. Off = the opponents look like players. With friends it always shows, so nobody takes a bot for a friend.")]
+        public bool botSign;
 
         /// <summary>The version shown last ('A', 'B' or 'C'), to send along with analytics.</summary>
         public static char Shown { get; private set; } = '-';
@@ -243,13 +245,15 @@ namespace DawnOfPlay.HitMaster
                 var p = _players[i];
                 if (p.bot)
                 {
-                    // bots play at about the player's rank (see MatchManager.InviteBots), so that's what they show
-                    p.name = BotNames[(name + i) % BotNames.Length];
-                    p.trophies = match.Ranked && p.fighter != null && p.fighter.TryGetComponent<EnemyAI>(out var bot) ? bot.trophies
-                        : Mathf.Max(0, match.RankBefore + Random.Range(-4, 5) * 10);
+                    // in a match that counts each of them is somebody (BotPeople)
+                    var who = match.Ranked && p.fighter != null && p.fighter.TryGetComponent<EnemyAI>(out var bot) ? bot.person : null;
+                    p.name = who != null ? who.name : BotNames[(name + i) % BotNames.Length];
+                    p.flag = who != null ? who.flag : "";
+                    p.trophies = who != null ? who.trophies : Mathf.Max(0, match.RankBefore + Random.Range(-4, 5) * 10);
                 }
                 p.speed = p.you ? Random.Range(1.25f, 1.6f) : Random.Range(1.02f, 1.6f);
                 if (p.fighter != null && p.fighter.visual != null) p.rest = p.fighter.visual.localPosition;
+                if (!p.myTeam && !match.Teams && match.court != null && p.name.Length > 0) match.court.red.text = Short(p.name, 14); // over his bar
             }
         }
 
@@ -357,7 +361,7 @@ namespace DawnOfPlay.HitMaster
             HeroPop.On(card, def);
             Set(card, "Name", p.you && p.name == PlayerProfile.DefaultName ? "YOU" : Short(p.name, small ? 9 : 14));
             Set(card, "Hero", def.displayName.ToUpperInvariant());
-            card.Find("Bot").gameObject.SetActive(p.bot);
+            card.Find("Bot").gameObject.SetActive(p.bot && (botSign || !match.Ranked));
             Flags.Paint(card.Find("Flag").GetComponent<RawImage>(), p.flag);
             // rank left, power right
             int league = PlayerRank.LeagueIndex(p.trophies);

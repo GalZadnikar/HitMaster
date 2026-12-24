@@ -133,6 +133,33 @@ namespace DawnOfPlay.HitMaster.EditorTools
             return this;
         }
 
+        /// <summary>
+        /// A ball with holes: only where 'there' says so (the direction in degrees: 0 = front, 90 = his right; up = 90). It has an
+        /// inside in a second colour, so one can look into it.
+        /// </summary>
+        public SkinClay Shell(Vector3 centre, float r, string hex, string inside, Func<float, float, bool> there, int sides = 28, int rows = 16, float thick = .03f)
+        {
+            foreach (bool outer in new[] { true, false })
+            {
+                var ids = new Dictionary<int, int>();
+                int Corner(int s, int k)
+                {
+                    s %= sides;
+                    if (ids.TryGetValue(k * sides + s, out int id)) return id;
+                    float a = s * Mathf.PI * 2 / sides, up = Mathf.PI * (k / (float)rows - .5f), far = outer ? r : r - thick;
+                    return ids[k * sides + s] = Add(centre + new Vector3(Mathf.Sin(a) * Mathf.Cos(up), Mathf.Sin(up), Mathf.Cos(a) * Mathf.Cos(up)) * far, outer ? hex : inside);
+                }
+                for (int s = 0; s < sides; s++)
+                    for (int k = 0; k < rows; k++)
+                    {
+                        if (!there((s + .5f) * 360 / sides, 180 * ((k + .5f) / rows - .5f))) continue;
+                        if (outer) Quad(Corner(s, k), Corner(s + 1, k), Corner(s + 1, k + 1), Corner(s, k + 1));
+                        else Quad(Corner(s, k), Corner(s, k + 1), Corner(s + 1, k + 1), Corner(s + 1, k));
+                    }
+            }
+            return this;
+        }
+
         public SkinClay Ball(Matrix4x4 at, Vector3 radius, string hex, int sides = 10, int rows = 6)
         {
             var profile = new float[(rows + 1) * 2];

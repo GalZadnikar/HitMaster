@@ -40,6 +40,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 floor.SetFloat("_Back", Cut);
             }
             var space = Material("Warp Space", "HitMaster/Warp Space");
+            space.SetTexture("_Noise", Noise());
             var curtain = Material("Warp Gate", "HitMaster/Warp Gate");
             curtain.SetFloat("_Half", GateHalf);
             curtain.SetFloat("_Height", GateHeight);
@@ -94,6 +95,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             selector.stages = list.ToArray();
             var bed = arena.transform.Find("Seabed");
             selector.seabed = bed ? bed.gameObject : null;
+            if (bed) bed.GetComponent<Renderer>().enabled = false; // the water hides all of it: nothing to draw
             foreach (var part in parts) part.SetActive(false);
 
             var team = Object.FindFirstObjectByType<TeamCourt>(FindObjectsInactive.Include);
@@ -125,6 +127,47 @@ namespace DawnOfPlay.HitMaster.EditorTools
             mat.shader = Shader.Find(shader);
             EditorUtility.SetDirty(mat);
             return mat;
+        }
+
+        /// <summary>
+        /// The nebula's random greys. The shader used to work out four of them for every pixel and layer; now it looks them up, which a
+        /// phone does many times faster. They are the same numbers (cell -48 to 79), so the nebula looks as before.
+        /// </summary>
+        static Texture2D Noise()
+        {
+            const string path = Folder + "WarpNoise.png";
+            if (!System.IO.File.Exists(path))
+            {
+                var paint = new Material(ShaderUtil.CreateShaderAsset(@"Shader ""Hidden/Warp Noise"" { SubShader { Pass { ZTest Always ZWrite Off Cull Off HLSLPROGRAM
+#pragma vertex vert_img
+#pragma fragment frag
+#include ""UnityCG.cginc""
+float Hash(float2 p) { p = frac(p*float2(123.34,456.21)); p += dot(p,p+45.32); return frac(p.x*p.y); }
+float4 frag(v2f_img i) : SV_Target { float2 cell = floor(i.uv*128); cell -= 128*step(80,cell); return float4(Hash(cell).xxx,1); }
+ENDHLSL } } }", true));
+                var target = RenderTexture.GetTemporary(128, 128, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+                Graphics.Blit(Texture2D.whiteTexture, target, paint);
+                RenderTexture.active = target;
+                var made = new Texture2D(128, 128, TextureFormat.RGB24, false, true);
+                made.ReadPixels(new Rect(0, 0, 128, 128), 0, 0);
+                RenderTexture.active = null;
+                RenderTexture.ReleaseTemporary(target);
+                System.IO.File.WriteAllBytes(path, made.EncodeToPNG());
+                AssetDatabase.ImportAsset(path);
+            }
+            var import = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (import.sRGBTexture || import.mipmapEnabled || import.wrapMode != TextureWrapMode.Repeat)
+            {
+                import.sRGBTexture = false;
+                import.mipmapEnabled = false;
+                import.wrapMode = TextureWrapMode.Repeat;
+                import.filterMode = FilterMode.Bilinear;
+                var set = import.GetDefaultPlatformTextureSettings();
+                set.format = TextureImporterFormat.R8;
+                import.SetPlatformTextureSettings(set);
+                import.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
         /// <summary>Saves the mesh under its name; an existing one is overwritten so references stay.</summary>

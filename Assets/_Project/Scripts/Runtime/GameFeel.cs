@@ -92,7 +92,7 @@ namespace DawnOfPlay.HitMaster
         {
             _streak = _lastVolley = 0;
             _nextNearMiss = 0;
-            if (_callout) Destroy(_callout.gameObject);
+            if (_callout) _callout.Rest();
         }
 
         public Color damageDealtColor = new Color(1f, 0.92f, 0.3f);
@@ -221,8 +221,8 @@ namespace DawnOfPlay.HitMaster
         {
             if (!popupPrefab || !popupLayer) return;
             _nextNearMiss = Time.unscaledTime + .95f;
-            if (_callout) Destroy(_callout.gameObject);
-            _callout = Instantiate(popupPrefab, popupLayer);
+            if (_callout) _callout.Rest();
+            _callout = NewPopup();
             _callout.lifetime = .72f;
             _callout.riseDistance = 84;
             _callout.sideJitter = 0;
@@ -452,8 +452,43 @@ namespace DawnOfPlay.HitMaster
         public void Popup(string text, Vector3 worldPosition, Color color, float scale)
         {
             if (popupPrefab == null || popupLayer == null) return;
-            var popup = Instantiate(popupPrefab, popupLayer);
-            popup.Show(text, worldPosition, color, scale, cam);
+            NewPopup().Show(text, worldPosition, color, scale, cam);
+        }
+
+        readonly System.Collections.Generic.Stack<DamagePopup> _spare = new System.Collections.Generic.Stack<DamagePopup>();
+
+        /// <summary>One that is done, or a new one. In front of the others, with the prefab's timing.</summary>
+        DamagePopup NewPopup()
+        {
+            DamagePopup popup = null;
+            while (popup == null && _spare.Count > 0) popup = _spare.Pop();
+            if (popup == null)
+            {
+                popup = Instantiate(popupPrefab, popupLayer);
+                popup.done = p =>
+                {
+                    if (p == _callout) _callout = null;
+                    _spare.Push(p);
+                };
+            }
+            popup.lifetime = popupPrefab.lifetime;
+            popup.riseDistance = popupPrefab.riseDistance;
+            popup.sideJitter = popupPrefab.sideJitter;
+            popup.transform.SetAsLastSibling();
+            return popup;
+        }
+
+        /// <summary>A few numbers ready before the first fight (OpeningScreen).</summary>
+        public void Prepare(int popups)
+        {
+            if (popupPrefab == null || popupLayer == null) return;
+            var made = new System.Collections.Generic.List<DamagePopup>();
+            for (int i = _spare.Count; i < popups; i++) made.Add(NewPopup());
+            foreach (var popup in made)
+            {
+                popup.Show("0123456789", Vector3.zero, Color.white, 1f, cam);
+                popup.Rest();
+            }
         }
 
         /// <summary>Spawns a particle prefab. Systems whose name starts with "Tint" take the given colour.</summary>

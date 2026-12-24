@@ -4,6 +4,7 @@ Shader "HitMaster/Warp Space" {
  Properties {
     _Planet ("Planet: x, z, radius", Vector) = (-10.2,9.4,4.3,0)
     _Moon ("Moon: x, z, radius", Vector) = (11.8,17.5,1.5,0)
+    [NoScaleOffset] _Noise ("Random greys, 128 x 128 (made by WarpStage.cs)", 2D) = "gray" {}
  }
  SubShader {
  Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
@@ -15,6 +16,8 @@ Shader "HitMaster/Warp Space" {
  CBUFFER_START(UnityPerMaterial)
     float4 _Planet, _Moon;
  CBUFFER_END
+ TEXTURE2D(_Noise);
+ SAMPLER(sampler_Noise);
  struct Varyings { float4 positionCS : SV_POSITION; float3 world : TEXCOORD0; };
  Varyings vert(float3 positionOS : POSITION) {
     Varyings o;
@@ -23,10 +26,11 @@ Shader "HitMaster/Warp Space" {
     return o;
  }
  float Hash(float2 p) { p = frac(p*float2(123.34,456.21)); p += dot(p,p+45.32); return frac(p.x*p.y); }
+ // one look at the picture instead of four numbers worked out: the smoothing between its dots is the filter's
  float Noise(float2 p) {
     float2 i = floor(p), f = frac(p);
     f = f*f*(3-2*f);
-    return lerp(lerp(Hash(i),Hash(i+float2(1,0)),f.x),lerp(Hash(i+float2(0,1)),Hash(i+1),f.x),f.y);
+    return SAMPLE_TEXTURE2D_LOD(_Noise,sampler_Noise,(i+f+.5)/128,0).r;
  }
  float Cloud(float2 p) { return Noise(p)*.64+Noise(p*2.3+5.1)*.36; }
  // four-pointed stars, one per cell at most

@@ -16,7 +16,7 @@ namespace DawnOfPlay.HitMaster
         static readonly int[] OpensAt = { 1, 1, 1, 1, 4, 7 };
         /// <summary>How many choices are open from the first level.</summary>
         public const int AtStart = 4;
-        const int Most = 6;
+        public const int Most = 6;
 
         /// <summary>
         /// Everything this hero can choose from, in the order it opens (the order of ChampionDef.bonuses; the special and healing

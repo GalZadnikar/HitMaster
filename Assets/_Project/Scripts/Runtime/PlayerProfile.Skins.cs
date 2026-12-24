@@ -35,7 +35,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Buys a skin with a ticket from the season pass, or for gems.</summary>
         public static bool BuySkin(HeroSkin skin)
         {
-            if (skin == null || SkinOwned(skin) || Season.IsPrize(skin) || (SkinTickets <= 0 && Gems < skin.Price)) return false;
+            if (skin == null || SkinOwned(skin) || Season.IsPrize(skin) || GameEvent.IsPrize(skin) || (SkinTickets <= 0 && Gems < skin.Price)) return false;
             if (_d.passSkins > 0) _d.passSkins--;
             else _d.gems -= skin.Price;
             AddSkin(skin);
@@ -65,7 +65,7 @@ namespace DawnOfPlay.HitMaster
                         var list = Skins.Of(hero);
                         for (int i = 0; i < list.Length; i++)
                         {
-                            if (SkinOwned(list[i]) || Season.IsPrize(list[i])) continue;
+                            if (SkinOwned(list[i]) || Season.IsPrize(list[i]) || GameEvent.IsPrize(list[i])) continue;
                             if (turn == 0) { n++; continue; }
                             if (at-- > 0) continue;
                             _d.daySkin = list[i].id;    // kept with the next save

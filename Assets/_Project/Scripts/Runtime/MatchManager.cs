@@ -63,9 +63,7 @@ namespace DawnOfPlay.HitMaster
         public float respawnInvulnerability = 2f;
         [Tooltip("Seconds between the last K.O. and the result screen.")]
         public float victoryDelay = 2.4f;
-        [Tooltip("How far a bot's skill may be from what the player's rank asks for: some opponents are easier, some harder.")]
-        [Range(0f, 0.3f)] public float botSpread = 0.12f;
-        [Tooltip("Chance the bot comes back as a different champion.")]
+        [Tooltip("Chance a bot comes back as a different champion, in matches that don't count (in the others see BotPerson.Next).")]
         [Range(0f, 1f)] public float botSwitchChance = 0.5f;
 
         [Header("Score pips (one per K.O. needed; extra ones are hidden)")]
@@ -151,10 +149,7 @@ namespace DawnOfPlay.HitMaster
 
         void Awake()
         {
-#if !UNITY_WEBGL || UNITY_EDITOR
             Fighter.HoldFire = false;
-            Application.targetFrameRate = 60; // the web build follows the browser's frame loop instead (WebMobileTuning)
-#endif
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
         }
 
@@ -234,8 +229,10 @@ namespace DawnOfPlay.HitMaster
             LastReward = default;
             // the player's own hero and boosts; every bot is somebody with a skill, a style and a level of its own
             if (bots) InviteBots(hero);
+            var foe = Ranked && enemyAI != null ? enemyAI.person : null;
+            int foeLook = enemyChampion >= 0 ? enemyChampion : foe != null ? foe.LookOf(foe.First()) : Skins.ForBot(Champions.RandomForBot());
             SetPower(player, hero);
-            SetPower(enemy, 0);
+            SetPower(enemy, Skins.HeroIn(foeLook));
             if (court)
             {
                 SetPower(court.ally, 0);
@@ -244,11 +241,12 @@ namespace DawnOfPlay.HitMaster
             if (Champions.Count > 0)
             {
                 player.SetChampion(Skins.Worn(hero));
-                enemy.SetChampion(enemyChampion >= 0 ? enemyChampion : Skins.ForBot(Champions.RandomForBot()));
+                enemy.SetChampion(foeLook);
             }
             ResetFighters();
             ResetUltis();
             if (Teams) court.Open(this, online);
+            else if (court) court.red.text = TeamCourt.Foe; // the intro knows his name
             UpdateScore();
             if (GameFeel.Instance) GameFeel.Instance.ClearStreak();
             if (stats != null) stats.ResetAll();
@@ -267,7 +265,7 @@ namespace DawnOfPlay.HitMaster
         {
             bool done = false, walk = false;
             SetGameUi(false);
-            StartCoroutine(intro.Play(() => SetGameUi(true), () => { walk = true; Fighter.HoldFire = true; }, () => done = true));
+            StartCoroutine(intro.Play(() => SetGameUi(true), () => { walk = true; Fighter.HoldFire = true; if (Ranked && EmoteChat.Instance != null) EmoteChat.Instance.BotsGreet(); }, () => done = true));
             while (!done)
             {
                 foreach (var f in Fighter.All) f.controlLocked = !walk;
@@ -349,33 +347,42 @@ namespace DawnOfPlay.HitMaster
         }
 
         /// <summary>
-        /// Who the bots of this match are. Their skill follows the player's rank with some chance in it, and so does the rank they
-        /// show: a stronger one also looks stronger. The style is anybody's guess.
+        /// Who the bots of this match are. In a match that counts each is somebody (BotPeople): about as good as the player's rank asks
+        /// for, with the heroes, levels and skins one has by then. Everywhere else they are just bots.
         /// </summary>
         void InviteBots(int hero)
         {
-            foreach (var f in new[] { enemy, court ? court.ally : null, court ? court.rival : null })
-            {
-                if (f == null || !f.TryGetComponent<EnemyAI>(out var bot)) continue;
-                float form = Random.value + Random.value - 1f; // -1 to 1, mostly around 0
-                bot.Become(PlayerRank.BotSkill + form * botSpread, EnemyAI.RandomStyle());
-                bot.level = PlayerRank.BotLevel(PlayerProfile.Level(hero));
-                bot.trophies = Mathf.Max(0, RankBefore + Mathf.RoundToInt(form * 6f + Random.Range(-1f, 1f)) * 10);
-            }
+            var seats = new[] { enemy, court ? court.ally : null, court ? court.rival : null };
+            var people = Ranked ? BotPeople.Invite(Teams ? 3 : 1, RankBefore, PlayerProfile.Level(hero), Arena.Instance != null && Arena.Instance.Warps) : new BotPerson[0];
+            for (int i = 0; i < seats.Length; i++)
+                if (seats[i] != null && seats[i].TryGetComponent<EnemyAI>(out var bot)) bot.Meet(i < people.Length ? people[i] : null, PlayerRank.BotSkill);
+        }
+
+        /// <summary>The name of whoever plays this fighter, null when it has none to show.</summary>
+        public static string NameOf(Fighter f) => f != null && f.TryGetComponent<EnemyAI>(out var bot) && bot.person != null ? bot.person.name : null;
+
+        /// <summary>The bots hear how it stands.</summary>
+        void TellBots()
+        {
+            foreach (var f in Fighter.All)
+                if (f != player && f.TryGetComponent<EnemyAI>(out var bot))
+                    if (f.team == Team.Player) bot.Score(_playerScore, _enemyScore);
+                    else bot.Score(_enemyScore, _playerScore);
         }
 
         /// <summary>
         /// Level and boosts for a fighter about to take a champion. Matches that count (against bots for now) use what the player
         /// has and what the bot was given. Matches with friends are even: level 1 for everyone, with all boost steps open.
         /// </summary>
-        void SetPower(Fighter f, int champion)
+        internal void SetPower(Fighter f, int champion)
         {
             if (f == null) return;
             var with = Loadout.Basic; // the tutorial: nothing extra
             if (Ranked)
             {
                 if (f == player) with = PlayerProfile.LoadoutOf(champion);
-                else with = new Loadout { level = f.TryGetComponent<EnemyAI>(out var bot) ? bot.level : 1, picks = Boosts.RandomPicks(), boxes = BoxBonuses.RandomCode() };
+                else if (f.TryGetComponent<EnemyAI>(out var bot) && bot.person != null) with = bot.person.LoadoutOf(champion);
+                else with = new Loadout { level = bot != null ? bot.level : 1, picks = Boosts.RandomPicks(), boxes = BoxBonuses.RandomCode() };
             }
             else if (Mode != MatchMode.Tutorial)
             {
@@ -407,6 +414,7 @@ namespace DawnOfPlay.HitMaster
             if (playerScored) _playerScore++; else _enemyScore++;
             if (stats != null) stats.AddKill(playerScored ? Team.Player : Team.Enemy);
             UpdateScore();
+            TellBots();
 
             if (_playerScore >= Goal || _enemyScore >= Goal)
             {
@@ -469,18 +477,20 @@ namespace DawnOfPlay.HitMaster
             if (!MatchLive) yield break;
 
             int champion = f.ChampionIndex;
+            var bot = !human && f.TryGetComponent<EnemyAI>(out var brain) && brain.enabled ? brain : null;
+            var person = bot != null ? bot.person : null;
             if (respawnChampionOverride != null) champion = respawnChampionOverride(f);
             else if (human && respawnPicker != null) champion = respawnPicker.Choice;
-            else if (!human && f.TryGetComponent<EnemyAI>(out var bot) && bot.enabled && Champions.Count > 1 && Random.value < botSwitchChance)
-                champion = Champions.RandomForBot();
+            else if (person != null) champion = person.Next(champion, bot.Serious);
+            else if (bot != null && Champions.Count > 1 && Random.value < botSwitchChance) champion = Champions.RandomForBot();
             if (f == player) Champions.Selected = champion;
-            int look = f == player ? Skins.Worn(champion) : champion == f.ChampionIndex ? f.Look : Skins.ForBot(champion);
+            int look = f == player ? Skins.Worn(champion) : champion == f.ChampionIndex ? f.Look : person != null ? person.LookOf(champion) : Skins.ForBot(champion);
 
             Vector3 position = FindRespawnSpot(f.team);
             SetPower(f, champion);
             f.Respawn(position, look, respawnInvulnerability);
             FighterRespawned?.Invoke(f, position);
-            if (f.TryGetComponent<EnemyAI>(out var ai) && ai.enabled) ai.ResetTimers();
+            if (bot != null) bot.ResetTimers();
         }
 
         /// <summary>A fighter another phone controls came back (position already in this phone's world).</summary>
@@ -606,7 +616,7 @@ namespace DawnOfPlay.HitMaster
         void EndMatch(bool playerWon, string under = null)
         {
             // a finished match that counts also pays coins, XP and pack progress, win or lose (leaving early pays nothing)
-            if (BookRank(playerWon) && !_gaveUp) LastReward = PlayerProfile.GrantMatch(playerWon, stats, Teams, player.ChampionIndex);
+            if (BookRank(playerWon) && !_gaveUp) LastReward = PlayerProfile.GrantMatch(playerWon, stats, Teams, player.ChampionIndex, Arena.Instance != null && Arena.Instance.Warps);
             MatchLive = false;
             _resultPlayerWon = playerWon;
             if (director != null) director.StopRound();
@@ -616,6 +626,7 @@ namespace DawnOfPlay.HitMaster
             float show = _gaveUp ? victoryDelay * 0.55f : victoryDelay;
             ShowBanner(playerWon ? "VICTORY!" : _gaveUp ? "SURRENDER" : "DEFEAT", playerWon ? new Color(1f, 0.85f, 0.2f) : new Color(1f, 0.35f, 0.3f), show, under);
             if (Mode != MatchMode.Client) MatchEnded?.Invoke(playerWon, _playerScore, _enemyScore);
+            if (Ranked && !_gaveUp && EmoteChat.Instance != null) EmoteChat.Instance.BotsGoodbye(playerWon);
             StartCoroutine(VictoryRoutine(show));
         }
 
@@ -642,6 +653,7 @@ namespace DawnOfPlay.HitMaster
             for (int i = Projectile.Active.Count - 1; i >= 0; i--) Projectile.Active[i].Despawn();
             BlackHole.ClearAll();
             if (Mode == MatchMode.Tutorial) yield break; // it goes on to the name and the first hero
+            if (victory != null && victory.view != null) victory.view.Called(Teams ? NameOf(court.ally) : null, NameOf(enemy), Teams ? NameOf(court.rival) : null);
             if (victory != null) victory.Show(_resultPlayerWon, _playerScore, _enemyScore, stats, player.Champion, enemy.Champion, Teams ? court : null, Ranked, RankBefore, RankDelta, LastReward);
         }
 

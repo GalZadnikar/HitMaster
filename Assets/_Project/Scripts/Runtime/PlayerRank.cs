@@ -148,15 +148,10 @@ namespace DawnOfPlay.HitMaster
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Fresh() => Changed = null;
 
-        // ---- who the bots are at this rank. X = trophies, Y = value; in between it goes up evenly.
+        // ---- how good the bots are at this rank. X = trophies, Y = value; in between it goes up evenly. Who they are: BotPeople.
 
         /// <summary>How well they play, 0 (beginner) .. 1 (master). A league is worth about 0.15 to 0.2.</summary>
         static readonly Vector2[] SkillAt = { new Vector2(0, 0.04f), new Vector2(60, 0.12f), new Vector2(150, 0.25f), new Vector2(400, 0.4f), new Vector2(800, 0.58f), new Vector2(1300, 0.76f), new Vector2(2000, 0.95f) };
-        /// <summary>The hero level that belongs to this rank.</summary>
-        static readonly Vector2[] LevelAt = { new Vector2(0, 1), new Vector2(150, 3), new Vector2(400, 5), new Vector2(800, 7), new Vector2(1300, 9), new Vector2(2000, 10) };
-        /// <summary>No bot is further than this from the player's own hero level, so an upgrade helps but never decides.</summary>
-        const int MostLevelsApart = 2;
-
         static float Along(Vector2[] curve, float x)
         {
             for (int i = 1; i < curve.Length; i++)
@@ -177,15 +172,5 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
-        /// <summary>
-        /// Hero level for a bot against a hero of level 'mine': between that level and what this rank asks for, one more or less
-        /// by chance. So an upgrade makes the next matches easier, and a higher rank brings stronger heroes.
-        /// </summary>
-        public static int BotLevel(int mine)
-        {
-            int level = Mathf.RoundToInt((mine + Along(LevelAt, Trophies)) * 0.5f) + UnityEngine.Random.Range(-1, 2);
-            int most = Trophies < SafeTrophies ? mine : mine + MostLevelsApart;
-            return Mathf.Clamp(Mathf.Clamp(level, mine - MostLevelsApart, most), 1, PlayerProfile.MaxLevel);
-        }
     }
 }

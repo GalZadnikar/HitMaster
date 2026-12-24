@@ -22,7 +22,7 @@ MonoBehaviour:
     color: {r: 0.13333334, g: 0.72156864, b: 0.6509804, a: 1}
     portrait: {fileID: 21300000, guid: 10b94c81170bb39468cef511ae11a7c1, type: 3}
     cardArt: {fileID: 21300000, guid: cc60d5f3074d9dd4b8800eb16233fe8d, type: 3}
-    cardHead: 0.8222656
+    cardHead: 0.86328125
     lookParts:
     - MainBody02
     - Mouth08
@@ -49,7 +49,7 @@ MonoBehaviour:
     color: {r: 1, g: 0.5411765, b: 0.23921569, a: 1}
     portrait: {fileID: 21300000, guid: 6556bbd613d91b74cb6e739e4e0b7975, type: 3}
     cardArt: {fileID: 21300000, guid: ff513487b8c58a54b97ed3dfc0abbf79, type: 3}
-    cardHead: 0.9453125
+    cardHead: 0.9628906
     lookParts:
     - MainBody02
     - Mouth01
@@ -76,7 +76,7 @@ MonoBehaviour:
     color: {r: 0.8784314, g: 0.14901961, b: 0.23529412, a: 1}
     portrait: {fileID: 21300000, guid: 7e33f8b91b64d5b4d8c0b47e08385bf0, type: 3}
     cardArt: {fileID: 21300000, guid: 97b03b4130488764eb19503e129194b2, type: 3}
-    cardHead: 0.7832031
+    cardHead: 0.8261719
     lookParts: []
     body: {fileID: 2100000, guid: d2bfa63fbe5633e4a86286625252ed28, type: 2}
     detail: {fileID: 2100000, guid: a4945555b3f17504080c8fe046cf166b, type: 2}
@@ -99,7 +99,7 @@ MonoBehaviour:
     color: {r: 0.20784314, g: 0.7019608, b: 0.2901961, a: 1}
     portrait: {fileID: 21300000, guid: b22788e2482cc1544ae7eef6e2c3a054, type: 3}
     cardArt: {fileID: 21300000, guid: 9d6db479eba5edf4f89669890d845383, type: 3}
-    cardHead: 0.8691406
+    cardHead: 0.9355469
     lookParts:
     - MainBody02
     - Ear02
@@ -154,7 +154,7 @@ MonoBehaviour:
     color: {r: 0.12941177, g: 0.7058824, b: 0.9098039, a: 1}
     portrait: {fileID: 21300000, guid: b849699a05511e245a973a2a35c11595, type: 3}
     cardArt: {fileID: 21300000, guid: 2b08fb3c51531b9408a3d8ca51ac2468, type: 3}
-    cardHead: 0.9453125
+    cardHead: 0.953125
     lookParts:
     - MainBody03
     - Eye09
@@ -172,6 +172,33 @@ MonoBehaviour:
     shotEnemy: {fileID: 0}
     shards: {fileID: 0}
     ulti: {fileID: 0}
+  - id: boomer_astro
+    hero: Boomer
+    displayName: Astro
+    tier: 3
+    gems: 0
+    note: One small throw for a man. It comes back, too.
+    color: {r: 0.41568628, g: 0.23137255, b: 1, a: 1}
+    portrait: {fileID: 21300000, guid: 09614af5775474e728f464d92eff2c9f, type: 3}
+    cardArt: {fileID: 21300000, guid: 395819b1b936f458a9f6ab39fee55dc0, type: 3}
+    cardHead: 0.9433594
+    lookParts:
+    - MainBody03
+    - Eye09
+    - Mouth09
+    - Ear03
+    body: {fileID: 2100000, guid: 86b77d653dddc4b50a73c3d136bbe234, type: 2}
+    detail: {fileID: 0}
+    horns: {fileID: 0}
+    meshes: []
+    extras: {fileID: 4948250046841243362, guid: 82288b555120b4d66a55afa7d5c99f92, type: 3}
+    animations: {fileID: 0}
+    held: {fileID: 6625993561320170752, guid: 07cfd3b8f1e6a44ab9e9ce578bbbd106, type: 3}
+    hold: 2
+    shot: {fileID: 1936234989943683154, guid: b3259a911c5f44d01a1dc401a2276ed1, type: 3}
+    shotEnemy: {fileID: 0}
+    shards: {fileID: 0}
+    ulti: {fileID: 0}
   - id: bombo_santa
     hero: Bombo
     displayName: Santa
@@ -181,7 +208,7 @@ MonoBehaviour:
     color: {r: 0.12156863, g: 0.61960787, b: 0.3882353, a: 1}
     portrait: {fileID: 21300000, guid: 6b52097cbe4f98549a308a7374360568, type: 3}
     cardArt: {fileID: 21300000, guid: 8f0a0decdc8788545a285d88c5bedc62, type: 3}
-    cardHead: 0.9472656
+    cardHead: 0.9453125
     lookParts:
     - MainBody05
     - Eye12
@@ -206,7 +233,7 @@ MonoBehaviour:
     color: {r: 0.24705882, g: 0.5529412, b: 1, a: 1}
     portrait: {fileID: 21300000, guid: 7753b79884901d04bb9af3965c48f500, type: 3}
     cardArt: {fileID: 21300000, guid: dc5a93377e874ed4cba2e43f13d53d9f, type: 3}
-    cardHead: 0.9765625
+    cardHead: 0.9785156
     lookParts:
     - MainBody01
     - Eye01
@@ -231,7 +258,7 @@ MonoBehaviour:
     color: {r: 1, g: 0.2901961, b: 0.101960786, a: 1}
     portrait: {fileID: 21300000, guid: 2c6027c641890b9408d528140fc376e2, type: 3}
     cardArt: {fileID: 21300000, guid: d58508773bd464f45a84dc51bfd88f6f, type: 3}
-    cardHead: 0.9589844
+    cardHead: 0.9824219
     lookParts:
     - MainBody06
     - Eye05
@@ -260,7 +287,7 @@ MonoBehaviour:
     color: {r: 0.41568628, g: 0.16862746, b: 1, a: 1}
     portrait: {fileID: 21300000, guid: 37bd1757a20ead54f9f77ce30d45d99a, type: 3}
     cardArt: {fileID: 21300000, guid: c1b0d2d0ae7586e4fa6958237127b04b, type: 3}
-    cardHead: 0.9042969
+    cardHead: 0.90234375
     lookParts:
     - MainBody04
     - Bodypart08
@@ -293,7 +320,7 @@ MonoBehaviour:
     color: {r: 0.47843137, g: 0.3019608, b: 1, a: 1}
     portrait: {fileID: 21300000, guid: 630d9d95947e3413bb1eb4ef776e8a88, type: 3}
     cardArt: {fileID: 21300000, guid: 522a35c1486a24dbbb4e04c2d251ad26, type: 3}
-    cardHead: 0.8535156
+    cardHead: 0.859375
     lookParts:
     - MainBody03
     body: {fileID: 2100000, guid: dccee7ef132ee49d98e3a490142b37cb, type: 2}
@@ -317,7 +344,7 @@ MonoBehaviour:
     color: {r: 1, g: 0.24705882, b: 0.68235296, a: 1}
     portrait: {fileID: 21300000, guid: 546525a460831407283e1e6e3d7fe297, type: 3}
     cardArt: {fileID: 21300000, guid: 5875306386f4a48dbb902d8b0a66652c, type: 3}
-    cardHead: 0.98046875
+    cardHead: 0.9824219
     lookParts:
     - MainBody04
     body: {fileID: 2100000, guid: 92e97ef3b3ece4ebca15a5a3a6af2710, type: 2}
@@ -341,7 +368,7 @@ MonoBehaviour:
     color: {r: 0.07058824, g: 0.64705884, b: 0.627451, a: 1}
     portrait: {fileID: 21300000, guid: a6b34e01a534b47a18793d167ba2b90d, type: 3}
     cardArt: {fileID: 21300000, guid: c2fa4915fbc014775ad6b4dd9e60e05c, type: 3}
-    cardHead: 0.9628906
+    cardHead: 0.96484375
     lookParts:
     - MainBody05
     body: {fileID: 2100000, guid: df6089a80736144e7928096d50a3445b, type: 2}
@@ -389,7 +416,7 @@ MonoBehaviour:
     color: {r: 0.039215688, g: 0.56078434, b: 0.6901961, a: 1}
     portrait: {fileID: 21300000, guid: b7047021161d64500861dc52d90b6e9e, type: 3}
     cardArt: {fileID: 21300000, guid: b49554640273b4aaeb82a9e2e598c194, type: 3}
-    cardHead: 0.8925781
+    cardHead: 0.88671875
     lookParts:
     - MainBody06
     - Mouth15
@@ -439,7 +466,7 @@ MonoBehaviour:
     color: {r: 0.5411765, g: 0.36078432, b: 1, a: 1}
     portrait: {fileID: 21300000, guid: 0737606c10d944d65a95e8f7031c53ce, type: 3}
     cardArt: {fileID: 21300000, guid: ab53a26f518834b88b9ffdfa0b567b5d, type: 3}
-    cardHead: 0.9160156
+    cardHead: 0.91796875
     lookParts:
     - MainBody06
     - Eye02

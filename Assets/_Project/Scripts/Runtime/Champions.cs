@@ -53,16 +53,19 @@ namespace DawnOfPlay.HitMaster
             public int weight;
         }
 
+        // Up to level 8 it goes quickly: a power-up on the first day, the ulti on the second, the last power-up within a week or two.
+        // The last two steps only make the hero stronger. They are the long way, so that there is something left to do after a month.
+        // What a player has after so many days: HitMaster > Balance > Progression report.
         static readonly Info[] All =
         {
             new Info { name = "COMMON", color = new Color(0.22f, 0.92f, 0.63f), dark = new Color(0.05f, 0.42f, 0.33f), unlock = 300, packCards = 6, weight = 8,
-                cards = new[] { 5, 10, 15, 20, 30, 40, 60, 80, 100 } },     // 360
+                cards = new[] { 5, 10, 15, 20, 30, 50, 90, 200, 400 } },    // 820
             new Info { name = "RARE", color = new Color(0.16f, 0.75f, 1f), dark = new Color(0.05f, 0.3f, 0.7f), unlock = 900, packCards = 4, weight = 5,
-                cards = new[] { 4, 8, 12, 16, 23, 31, 46, 62, 78 } },       // 280
+                cards = new[] { 4, 8, 12, 16, 23, 39, 70, 156, 312 } },     // 640
             new Info { name = "EPIC", color = new Color(0.82f, 0.35f, 1f), dark = new Color(0.36f, 0.1f, 0.62f), unlock = 2000, packCards = 2, weight = 3,
-                cards = new[] { 2, 4, 6, 9, 13, 18, 27, 36, 45 } },         // 160
-            new Info { name = "LEGENDARY", color = new Color(1f, 0.76f, 0.16f), dark = new Color(0.72f, 0.24f, 0.05f), unlock = 4500, packCards = 1, weight = 1,
-                cards = new[] { 1, 2, 4, 5, 8, 11, 17, 22, 30 } },          // 100
+                cards = new[] { 2, 4, 6, 9, 13, 22, 40, 89, 178 } },        // 363
+            new Info { name = "LEGENDARY", color = new Color(1f, 0.76f, 0.16f), dark = new Color(0.72f, 0.24f, 0.05f), unlock = 6000, packCards = 1, weight = 1,
+                cards = new[] { 1, 2, 4, 5, 8, 14, 25, 56, 112 } },         // 227
         };
 
         public static Info Of(Rarity rarity) => All[Mathf.Clamp((int)rarity, 0, All.Length - 1)];

@@ -5,7 +5,7 @@ namespace DawnOfPlay.HitMaster
 {
     /// <summary>
     /// Floating number / word that pops over a world position and drifts up. In the same lettering as every other word of the
-    /// game (made by HitMaster > Build Match Controls).
+    /// game (made by HitMaster > Build Match Controls). When it is over it waits, out of sight, for its next number (GameFeel).
     /// </summary>
     public class DamagePopup : MonoBehaviour
     {
@@ -21,6 +21,8 @@ namespace DawnOfPlay.HitMaster
         float _age, _scale = 1f;
         Color _color;
         bool _callout;
+        /// <summary>It is over.</summary>
+        [System.NonSerialized] public System.Action<DamagePopup> done;
 
         public void Show(string text, Vector3 world, Color color, float scale, Camera cam, bool callout = false)
         {
@@ -31,6 +33,8 @@ namespace DawnOfPlay.HitMaster
             _scale = scale;
             _callout = callout;
             _color = color;
+            _age = 0f;
+            enabled = true;
             _drift = new Vector2(Random.Range(-sideJitter, sideJitter), riseDistance);
             label.text = text;
             label.color = color;
@@ -41,8 +45,17 @@ namespace DawnOfPlay.HitMaster
         {
             _age += Time.unscaledDeltaTime;
             float n = _age / lifetime;
-            if (n >= 1f) { Destroy(gameObject); return; }
+            if (n >= 1f) { Rest(); return; }
             Apply(n);
+        }
+
+        /// <summary>Out of sight at once. No SetActive: letters that are switched on again are built again.</summary>
+        public void Rest()
+        {
+            if (!enabled) return;
+            enabled = false;
+            transform.localScale = Vector3.zero;
+            done?.Invoke(this);
         }
 
         void Apply(float n)

@@ -978,7 +978,7 @@ namespace DawnOfPlay.HitMaster
                         ai.enabled = bot;
                         if (bot)
                         {
-                            ai.Become(PlayerRank.BotSkill, EnemyAI.RandomStyle());
+                            ai.Meet(null, PlayerRank.BotSkill);
                             ai.ResetTimers();
                         }
                     }

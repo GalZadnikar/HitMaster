@@ -253,14 +253,21 @@ namespace DawnOfPlay.HitMaster.EditorTools
             }
             Word("VsText", "VS", 64, 0, -84, 140, TextAlignmentOptions.Center, Yellow);
             match.court.blue = Word("YouLabel", "YOU", 38, -430, -142, 120, Left, Color.white);
-            match.court.red = Word("EnemyLabel", "ENEMY", 38, 420, -142, 140, TextAlignmentOptions.Right, Color.white);
+            // in a duel the opponent's name stands here
+            match.court.red = Word("EnemyLabel", TeamCourt.Foe, 38, 350, -142, 280, TextAlignmentOptions.Right, Color.white);
+            match.court.red.enableAutoSizing = true;
+            match.court.red.fontSizeMin = 24;
+            match.court.red.fontSizeMax = 38;
             EditorUtility.SetDirty(match.court);
 
             // the round lamps: a dark setting around the light, instead of a thin white line
             foreach (var pips in new[] { match.playerPips, match.enemyPips })
-                foreach (var pip in pips)
+                for (int i = 0; i < pips.Length; i++)
                 {
+                    var pip = pips[i];
                     if (!pip) continue;
+                    // next to MENU, from there outwards: the names get the room to the edge
+                    pip.rectTransform.anchoredPosition = new Vector2((pips == match.playerPips ? -1 : 1) * (120 + i * 48), -142);
                     pip.sprite = Spr("Frame/BasicFrame_Circle77");
                     pip.rectTransform.sizeDelta = new Vector2(34, 34);
                     var rim = pip.transform.Find("Rim");

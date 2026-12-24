@@ -319,6 +319,9 @@ namespace DawnOfPlay.HitMaster
             Row(B("+1 TIER", () => PlayerProfile.Cheat.PassTiers(1)), B("ALL TIERS", () => PlayerProfile.Cheat.PassTiers(PlayerProfile.PassTiers)), B("START OVER", PlayerProfile.Cheat.PassAgain, Look.Red));
             Row(B("LAST MINUTE", () => { Season.Pretend(true); PlayerProfile.Cheat.Give(); Said("This season ends in a minute, then the next one starts"); }),
                 B("REAL DATE", () => { Season.Pretend(false); PlayerProfile.Cheat.Give(); Said("The season follows the calendar again"); }));
+            Head("EVENT PRIZES");
+            Note(() => PlayerProfile.EventStars + " stars, " + PlayerProfile.EventToClaim + " to claim. All prizes need " + PlayerProfile.EventNeed(PlayerProfile.EventSteps - 1) + ".");
+            Row(B("+10 STARS", () => PlayerProfile.Cheat.EventStars(10)), B("ALL OF THEM", () => PlayerProfile.Cheat.EventStars(PlayerProfile.EventNeed(PlayerProfile.EventSteps - 1))), B("START OVER", () => PlayerProfile.Cheat.EventStars(0), Look.Red));
         }
 
         static Knob Streak(int wins) => Choice(wins.ToString(), () => PlayerRank.Streak == wins, () => PlayerRank.ForceStreak(wins));
@@ -343,6 +346,10 @@ namespace DawnOfPlay.HitMaster
                 foes.Add(B("ANYBODY", () => Fight(-1, false), Look.Green));
                 Rows(4, foes);
                 Row(B("2v2 WITH BOTS", () => Fight(-1, true), Look.Green));
+                Head("WHO COMES IN THE NEXT DUELS");
+                var kinds = new List<Knob> { Choice("ANYBODY", () => BotPeople.Only < 0, () => BotPeople.Only = -1) };
+                foreach (BotKind kind in System.Enum.GetValues(typeof(BotKind))) { int k = (int)kind; kinds.Add(Choice(kind.ToString().ToUpperInvariant(), () => BotPeople.Only == k, () => BotPeople.Only = k)); }
+                Rows(4, kinds);
                 var arena = Arena.Instance != null ? Arena.Instance.GetComponent<StageSelector>() : null;
                 if (arena == null) return;
                 Head("ARENA");
@@ -381,7 +388,8 @@ namespace DawnOfPlay.HitMaster
             if (match.enemyAI == null) return;
             Head("WHO HE IS");
             var bot = match.enemyAI;
-            Note(() => bot.Character + ", skill " + Mathf.RoundToInt(bot.Skill * 100f) + "%, hero level " + match.enemy.powerLevel + ".  Your rank asks for " + Mathf.RoundToInt(PlayerRank.BotSkill * 100f) + "%.");
+            Note(() => (bot.person != null ? bot.person.name + ", " + bot.person.kind + ", " + bot.person.form + ".  " : "") + bot.Character + ", skill " + Mathf.RoundToInt(bot.Skill * 100f) + "%" + (Mathf.Abs(bot.Form) > 0.005f ? (bot.Form > 0f ? " +" : " ") + Mathf.RoundToInt(bot.Form * 100f) : "")
+                + ", hero level " + match.enemy.powerLevel + ".  Your rank asks for " + Mathf.RoundToInt(PlayerRank.BotSkill * 100f) + "%.", 2);
             var styles = new List<Knob>();
             foreach (BotStyle style in System.Enum.GetValues(typeof(BotStyle))) { var s = style; styles.Add(Choice(s.ToString().ToUpperInvariant(), () => bot.Character == s, () => bot.Become(bot.Skill, s))); }
             Rows(3, styles);
@@ -460,7 +468,10 @@ namespace DawnOfPlay.HitMaster
                 + "\n" + SystemInfo.deviceModel + ", " + SystemInfo.operatingSystem
                 + "\n" + Screen.width + " x " + Screen.height + ", quality " + QualitySettings.names[QualitySettings.GetQualityLevel()] + ", " + _frames + " fps", 3);
             Head("PICTURE (to compare two phones)");
-            Note(Picture, 4);
+            Note(Picture, 5);
+            var steps = new List<Knob>();
+            for (int i = 0; i < PhoneTuning.Count; i++) { int step = i; steps.Add(Choice(PhoneTuning.NameOf(i).ToUpperInvariant(), () => PhoneTuning.Now == step, () => { PhoneTuning.Set(step); Said("Picture: " + PhoneTuning.NameOf(step)); })); }
+            Rows(4, steps);
         }
 
         void NewPlayer()
@@ -494,7 +505,8 @@ namespace DawnOfPlay.HitMaster
             return "Draws " + Mathf.RoundToInt(Screen.width * scale) + " x " + Mathf.RoundToInt(Screen.height * scale) + ", edges smoothed " + (rp != null ? rp.msaaSampleCount : 1) + "x, screen " + Mathf.RoundToInt(Screen.dpi) + " dpi"
                 + "\nScreen " + Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value) + " Hz, game asks for " + Application.targetFrameRate + " fps"
                 + "\nLast 5 seconds: " + _average.ToString("0.0") + " fps, slowest frame " + _slowest.ToString("0") + " ms, " + _late + " late frames"
-                + "\n" + SystemInfo.graphicsDeviceName + ", " + SystemInfo.graphicsDeviceType;
+                + "\n" + SystemInfo.graphicsDeviceName + ", " + SystemInfo.graphicsDeviceType
+                + "\nPicture '" + PhoneTuning.NameOf(PhoneTuning.Now) + "'" + (PhoneTuning.Watching ? ", gets lighter by itself when it is slow" : "") + (PhoneTuning.Story.Length > 0 ? " (" + PhoneTuning.Story + ")" : "");
         }
 
         // the last five seconds, frame by frame: the average hides the hitches a player feels

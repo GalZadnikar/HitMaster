@@ -25,7 +25,7 @@ namespace DawnOfPlay.HitMaster
 
         /// <summary>What PLAY starts right now. A party of two may duel, more always play 2v2.</summary>
         int Playing => InParty ? (Net.PartyCrew || _partySize > 2 ? Crew : Net.PartyEvent ? Special : Duel)
-            : _mode == Special && !GameEvent.Open ? Duel : _mode;
+            : _mode == Special && !(GameEvent.Open && GameEvent.Unlocked) ? Duel : _mode;
 
         void WireModes()
         {
@@ -65,6 +65,7 @@ namespace DawnOfPlay.HitMaster
                 Toast(GameEvent.Name + " is back in " + GameEvent.Clock);
                 return;
             }
+            if (!GameEvent.Unlocked) { Refuse(EventCard, LockedEvent); return; }
             if (InParty && _partySize > 2) { Toast(GameEvent.Name + " is for two players"); return; }
             Keep(Special);
             StartCoroutine(Jump());
@@ -123,14 +124,14 @@ namespace DawnOfPlay.HitMaster
 
         // ------------------------------------------------------------------ the window
 
-        static readonly string[] Rows = { "Event", "M0", "M1", "Arena" };
+        static readonly string[] Rows = { "Event", "Stars", "M0", "M1", "Arena" };
         readonly System.Collections.Generic.Dictionary<string, Vector2> _rowRest = new System.Collections.Generic.Dictionary<string, Vector2>();
 
         void OpenModes()
         {
             if (_jumping) return;
             Show("Modes", true);
-            GameEvent.Seen();
+            if (GameEvent.Unlocked) GameEvent.Seen();
             PaintParty();
             if (_unfold != null) StopCoroutine(_unfold);
             _unfold = StartCoroutine(Unfold());
@@ -187,7 +188,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>The event's card and the bar on the home screen; the arena follows what is chosen.</summary>
         void PaintEvent(bool chosen, bool together)
         {
-            bool open = GameEvent.Open;
+            bool open = GameEvent.Open, locked = open && !GameEvent.Unlocked;
             var stages = Stages;
             if (stages != null) stages.SetEvent(chosen);
             if (stage != null) stage.EventSky = chosen;
@@ -200,6 +201,7 @@ namespace DawnOfPlay.HitMaster
             Show(Bar1 + "New", !chosen && GameEvent.News && !Guest);
             Txt(Bar1 + "Clock/Label", "ENDS IN " + GameEvent.Clock);
             PaintClock(Bar1 + "Clock");
+            PaintPrizes();
             if (!IsOn("Modes")) return;
 
             // ---- the card
@@ -208,7 +210,8 @@ namespace DawnOfPlay.HitMaster
             Show(EventCard + "/On", chosen);
             Tint(EventCard + "/Edge", chosen ? Chosen : Resting);
             Show(EventCard + "/Glow", open);
-            Show(EventCard + "/Closed", !open);
+            Show(EventCard + "/Closed", !open || locked);
+            Txt(EventCard + "/Closed/Why", locked ? "AFTER " + GameEvent.FromDuels + " DUELS" : "");
             Txt(EventCard + "/Note", together ? "1v1 against your friend" : "1v1  \u00b7  first to 2 K.O.s");
             Show(EventCard + "/Trophy", !together && open);
             Show(EventCard + "/Reward", !together && open);
@@ -216,7 +219,7 @@ namespace DawnOfPlay.HitMaster
             var loop = T(EventCard + "/Loop");
             if (loop != null && loop.TryGetComponent<UiWarpLoop>(out var show))
             {
-                show.enabled = open;
+                show.enabled = open && !locked;
                 show.Dress(Skins.Dress(Skins.Mine), Champions.Get(Selected == 0 ? 1 : 0));
             }
             // the event has its own arena: nothing to pick

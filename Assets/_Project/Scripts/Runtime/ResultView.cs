@@ -13,7 +13,7 @@ namespace DawnOfPlay.HitMaster
     public class ResultView : UiView
     {
         public Color winBack = new Color(0.13f, 0.42f, 1f), loseBack = new Color(0.42f, 0.2f, 0.52f);
-        public Sprite coinIcon, gemIcon, packIcon, cardIcon;
+        public Sprite coinIcon, gemIcon, packIcon, cardIcon, starIcon;
         [Tooltip("How fast the whole screen builds up. 1 = the first version (about 6 s for a ranked win), 1.6 = about 4 s. The order stays the same.")]
         public float pace = 1.6f;
         const string Page = "Safe/Page/";
@@ -25,6 +25,15 @@ namespace DawnOfPlay.HitMaster
         int _before, _after, _coins, _landed;
         bool _won, _ranked, _hot, _skip;
         readonly Vector2[] _rest = new Vector2[4];
+        string _mate, _foe, _second;
+
+        /// <summary>The names of the others, for the next Show. null = there is none to show.</summary>
+        public void Called(string mate, string foe, string second)
+        {
+            _mate = mate;
+            _foe = foe;
+            _second = second;
+        }
 
         public void Show(bool won, int mine, int theirs, MatchStats stats, ChampionDef me, ChampionDef foe, TeamCourt teams,
                          bool ranked, int before, int delta, MatchReward reward)
@@ -49,9 +58,9 @@ namespace DawnOfPlay.HitMaster
 
             bool pair = teams != null;
             Hero("Me0", me, "YOU", pair ? -404f : -262f, pair, won);
-            Hero("Me1", pair ? teams.ally.Champion : null, "TEAMMATE", -142f, pair, won);
-            Hero("Foe0", foe, "ENEMY", pair ? 142f : 262f, pair, !won);
-            Hero("Foe1", pair ? teams.rival.Champion : null, "ENEMY", 404f, pair, !won);
+            Hero("Me1", pair ? teams.ally.Champion : null, _mate ?? "TEAMMATE", -142f, pair, won);
+            Hero("Foe0", foe, _foe ?? "ENEMY", pair ? 142f : 262f, pair, !won);
+            Hero("Foe1", pair ? teams.rival.Champion : null, _second ?? "ENEMY", 404f, pair, !won);
             for (int i = 0; i < Heroes.Length; i++) _rest[i] = R(Page + Heroes[i]).anchoredPosition;
             // four cards leave no room between them: the score goes underneath
             R(Page + "Score").anchoredPosition = new Vector2(0f, pair ? -618f : -462f);
@@ -109,7 +118,7 @@ namespace DawnOfPlay.HitMaster
 
         static int IndexOf(ChampionDef def) => def.look;
 
-        Sprite Icon(PassRewardKind kind) => kind == PassRewardKind.Coins ? coinIcon : kind == PassRewardKind.Gems ? gemIcon : kind == PassRewardKind.Pack ? packIcon : cardIcon;
+        Sprite Icon(PassRewardKind kind) => kind == PassRewardKind.Coins ? coinIcon : kind == PassRewardKind.Gems ? gemIcon : kind == PassRewardKind.Pack ? packIcon : kind == PassRewardKind.Stars ? starIcon : cardIcon;
 
         // ------------------------------------------------------------------ the show
 

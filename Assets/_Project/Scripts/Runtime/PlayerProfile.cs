@@ -10,7 +10,7 @@ namespace DawnOfPlay.HitMaster
         public int coins, xp, passXp;
         /// <summary>Finishes towards the next pack after this match (0..PackEvery-1) and packs earned by it.</summary>
         public int packProgress, packsEarned;
-        /// <summary>What came on top of the match: daily wins (already paid) and finished quests (to claim), one line each.</summary>
+        /// <summary>What came on top of the match: daily wins (already paid), stars of the event and finished quests (to claim), one line each.</summary>
         public RewardLine[] bonus;
         /// <summary>The daily win of this match, ready to show ("Daily win 2: +2 cards").</summary>
         public string goals;
@@ -34,6 +34,8 @@ namespace DawnOfPlay.HitMaster
         Hero,
         /// <summary>One certain skin: the amount is the look (see Skins).</summary>
         Look,
+        /// <summary>Stars of the event: they are counted, not given (see PlayerProfile.Event).</summary>
+        Stars,
     }
 
     /// <summary>
@@ -55,6 +57,8 @@ namespace DawnOfPlay.HitMaster
             public string day = "", week = "";
             public int bundlesBought, dayWins;
             public bool giftTaken;
+            /// <summary>Which of the seven daily gifts comes next.</summary>
+            public int giftStep;
             // the three goals from before there were quests: only read once, to carry their progress over
             public int dayFinishes, dayHits, weekFinishes;
             public bool dayFinishPaid, dayHitsPaid, weekPaid;
@@ -63,6 +67,9 @@ namespace DawnOfPlay.HitMaster
             public bool premium;
             /// <summary>The season that the pass numbers above belong to. 0 = from before there were seasons.</summary>
             public int season;
+            /// <summary>The event: which opening of it these stars belong to, how many there are, a bit per claimed prize, and the day of the last first win.</summary>
+            public int eventNumber, eventStars, eventTaken;
+            public string eventDay = "";
             public string flag = "";
             /// <summary>Hero whose picture the player shows (-1 = the one they play).</summary>
             public int avatar = -1;
@@ -95,11 +102,11 @@ namespace DawnOfPlay.HitMaster
         /// </summary>
         public const float StatPerLevel = 0.05f;
         /// <summary>Coins for each step from level 1 to 10, the same for every rarity. (Cards per step depend on it, see Rarities.)</summary>
-        static readonly int[] CoinCosts = { 50, 100, 150, 200, 300, 400, 600, 800, 1000 };
+        static readonly int[] CoinCosts = { 50, 100, 150, 200, 300, 500, 900, 2000, 4000 };
         /// <summary>Cards of their first hero a new player starts with: enough for the first upgrade.</summary>
         public const int FirstCards = 5;
         public const int FinishCoins = 30, WinCoins = 15, FinishXp = 40, WinXp = 20;
-        public const int PackEvery = 3, PackCards = 10, SpareCardCoins = 10;
+        public const int PackEvery = 3, PackCards = 10, SpareCardCoins = 5;
         /// <summary>Every pack also has some coins: usually a few, now and then a pile. About 22 on average.</summary>
         const int PackCoinsFrom = 10, PackCoinsTo = 28, PackPileFrom = 45, PackPileTo = 60;
         const float PackPileChance = 0.1f;
@@ -107,12 +114,14 @@ namespace DawnOfPlay.HitMaster
         static readonly int[] LockedCards = { 10, 25, 30, 25, 10 };
         /// <summary>A locked hero saves up cards for this level at most, so a new hero has a good start but not a finished one.</summary>
         public const int SavedLevel = 5;
-        public const int BundleCards = 5, BundleCoins = 100, BundlesPerDay = 2, GiftCoins = 25;
+        public const int BundleCards = 5, BundleCoins = 100, BundlesPerDay = 2;
         public const int PackGems = 30, CoinPileGems = 40, CoinPile = 500;
         public const int XpPerLevel = 250;
 
         const string Key = "hm.profile";
         static Data _d;
+        /// <summary>The frame in which the date was looked at. A page reads the profile a few hundred times: once is enough.</summary>
+        static int _rolled = -1;
         public static event Action Changed;
 
         static Data D
@@ -126,6 +135,7 @@ namespace DawnOfPlay.HitMaster
                     if (_d.daily == null) _d.daily = new QuestSheet();
                     if (_d.weekly == null) _d.weekly = new QuestSheet();
                     if (_d.skins == null) _d.skins = new string[0];
+                    _rolled = -1;
                 }
                 int n = Mathf.Max(1, Champions.Count);
                 if (_d.heroLevel.Length < n) Array.Resize(ref _d.heroLevel, n);
@@ -142,7 +152,11 @@ namespace DawnOfPlay.HitMaster
                     _d.tutorialDone = true;
                     _d.version = SaveVersion;
                 }
-                if (!_silent) Roll();
+                if (!_silent && (_rolled != Time.frameCount || string.IsNullOrEmpty(_d.day) || string.IsNullOrEmpty(_d.week)))
+                {
+                    _rolled = Time.frameCount;
+                    Roll();
+                }
                 return _d;
             }
         }
@@ -195,6 +209,7 @@ namespace DawnOfPlay.HitMaster
             }
             if (newDay || newWeek || _d.daily.quests.Length == 0 || _d.weekly.quests.Length == 0) RollQuests(newDay, newWeek);
             RollSeason();
+            RollEvent();
         }
 
         public static TimeSpan UntilTomorrow => DateTime.Now.Date.AddDays(1) - DateTime.Now;
@@ -591,8 +606,8 @@ namespace DawnOfPlay.HitMaster
         }
 
         // ---- matches
-        /// <summary>Books a finished match that counts (win or lose): coins, XP, pack progress, pass XP, the daily win and quests.</summary>
-        public static MatchReward GrantMatch(bool won, MatchStats stats, bool crew, int hero)
+        /// <summary>Books a finished match that counts (win or lose): coins, XP, pack progress, pass XP, the daily win, the event's stars and quests.</summary>
+        public static MatchReward GrantMatch(bool won, MatchStats stats, bool crew, int hero, bool inEvent = false)
         {
             var d = D;
             var r = new MatchReward { granted = true };
@@ -600,7 +615,8 @@ namespace DawnOfPlay.HitMaster
             r.xp = r.passXp = FinishXp + (won ? WinXp : 0);
             d.coins += r.coins;
             d.xp += r.xp;
-            d.passXp = Mathf.Min(d.passXp + r.passXp, PassXpAt(PassTiers));
+            int extras = PassExtras;
+            d.passXp += r.passXp;
             if (++d.packProgress >= PackEvery)
             {
                 d.packProgress = 0;
@@ -622,6 +638,13 @@ namespace DawnOfPlay.HitMaster
                 goals += "Daily win " + d.dayWins + ": " + RewardName(kind, amount) + "\n";
                 bonus.Add(new RewardLine { name = "DAILY WIN " + d.dayWins, kind = kind, amount = amount });
             }
+            if (inEvent) bonus.Add(AddStars(won));
+            extras = PassExtras - extras;
+            if (extras > 0)
+            {
+                d.packs += extras;
+                bonus.Add(new RewardLine { name = "SEASON BONUS", kind = PassRewardKind.Pack, amount = extras });
+            }
             CountQuests(won, stats, crew, hero, bonus);
             r.goals = goals.TrimEnd('\n');
             r.bonus = bonus.ToArray();
@@ -633,11 +656,28 @@ namespace DawnOfPlay.HitMaster
         public static int BundlesLeft => Mathf.Max(0, BundlesPerDay - D.bundlesBought);
         public static bool GiftReady => !D.giftTaken;
 
+        /// <summary>
+        /// The daily gifts get better for seven days, then they start again. Whoever misses a day goes on where he was: it is a reason
+        /// to come back tomorrow, not a punishment.
+        /// </summary>
+        static readonly Prize[] Gifts = { Coin(25), Card(4), Coin(50), Gem(3), Coin(75), Gem(5), Pack(2) };
+        public static int GiftDays => Gifts.Length;
+        /// <summary>The gift that waits (0 = the first day), or tomorrow's once today's is taken.</summary>
+        public static int GiftStep => D.giftStep % Gifts.Length;
+        public static void GiftReward(int step, out PassRewardKind kind, out int amount)
+        {
+            var gift = Gifts[(step % Gifts.Length + Gifts.Length) % Gifts.Length];
+            kind = gift.kind;
+            amount = kind == PassRewardKind.Cards ? CardAmount(gift.amount, FocusHero) : gift.amount;
+        }
+
         public static bool TakeGift()
         {
             if (!GiftReady) return false;
+            GiftReward(GiftStep, out var kind, out int amount);
             _d.giftTaken = true;
-            _d.coins += GiftCoins;
+            _d.giftStep = (GiftStep + 1) % Gifts.Length;
+            Give(kind, amount);
             Save();
             return true;
         }

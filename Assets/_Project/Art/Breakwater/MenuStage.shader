@@ -157,12 +157,20 @@ Shader "HitMaster/Menu Stage" {
                     // soft shadow: many taps in a disc, wider further from the feet, turned per pixel
                     float spread = .035 + .06 * saturate(r - .35);
                     float turn = frac(52.9829189 * frac(dot(i.positionCS.xy, float2(.06711056, .00583715)))) * 6.2831853;
+                    // first four just outside of it: where all of them say the same (nearly everywhere) that is the answer
                     half lit = 0;
-                    for (int k = 0; k < 16; k++) {
-                        float a = k * 2.3999632 + turn, d = sqrt((k + .5) / 16.0) * spread;
-                        lit += MainLightRealtimeShadow(TransformWorldToShadowCoord(i.world + float3(cos(a) * d, 0, sin(a) * d)));
+                    for (int e = 0; e < 4; e++) {
+                        float a = e * 1.5707963 + turn;
+                        lit += MainLightRealtimeShadow(TransformWorldToShadowCoord(i.world + float3(cos(a), 0, sin(a)) * spread * 1.15));
                     }
-                    lit /= 16;
+                    [branch] if (lit > .01 && lit < 3.99) {
+                        lit = 0;
+                        for (int k = 0; k < 16; k++) {
+                            float a = k * 2.3999632 + turn, d = sqrt((k + .5) / 16.0) * spread;
+                            lit += MainLightRealtimeShadow(TransformWorldToShadowCoord(i.world + float3(cos(a) * d, 0, sin(a) * d)));
+                        }
+                        lit /= 16;
+                    } else lit = step(2, lit);
                     col *= lerp(half3(.5,.52,.74), 1, lit);
                 }
                 return half4(col, 1);

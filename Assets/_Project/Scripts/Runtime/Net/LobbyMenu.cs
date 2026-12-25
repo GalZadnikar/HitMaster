@@ -143,6 +143,7 @@ namespace DawnOfPlay.HitMaster
             if (net != null)
             {
                 net.MatchBegan += OnMatchBegan;
+                net.ArenaBegan += OnArenaBegan;
                 net.Failed += OnFailed;
                 net.Ended += OnEnded;
                 net.LobbyChanged += OnLobbyChanged;
@@ -158,6 +159,7 @@ namespace DawnOfPlay.HitMaster
         {
             if (net == null) return;
             net.MatchBegan -= OnMatchBegan;
+            net.ArenaBegan -= OnArenaBegan;
             net.Failed -= OnFailed;
             net.Ended -= OnEnded;
             net.LobbyChanged -= OnLobbyChanged;
@@ -345,10 +347,10 @@ namespace DawnOfPlay.HitMaster
             if (leaveButton != null) leaveButton.gameObject.SetActive(true);
         }
 
-        /// <summary>The Arena mode: four teams of two. It runs by itself (BrawlMatch) and comes back with BackToMenu.</summary>
-        public bool PlayBrawl()
+        /// <summary>The Arena mode: four teams of two. It runs by itself (BrawlMatch) and comes back with BackToMenu. 'told' = the heroes, when a friend's phone picked them.</summary>
+        public bool PlayBrawl(List<NetSession.ArenaHero> told = null)
         {
-            if (!BrawlMatch.Open(this)) return false;
+            if (!BrawlMatch.Open(this, told)) return false;
             ShowPanel(null);
             root.SetActive(false);
             if (leaveButton != null) leaveButton.gameObject.SetActive(false);
@@ -438,6 +440,16 @@ namespace DawnOfPlay.HitMaster
             root.SetActive(false);
             Toast(null);
             if (leaveButton != null) leaveButton.gameObject.SetActive(true);
+        }
+
+        /// <summary>The Arena mode with a friend begins on both phones, for the first time or once more. 'heroes' = the host picked them, null = this is the host.</summary>
+        void OnArenaBegan(List<NetSession.ArenaHero> heroes)
+        {
+            if (BrawlMatch.Now != null) BrawlMatch.Now.Close();     // the result of the last one was still on the screen
+            else if (match.InMatch) match.StopMatch();
+            Toast(null);
+            if (!PlayBrawl(heroes)) { ShowMenu("The Arena can't start right now."); return; }
+            if (match.intro != null) match.intro.Hide();            // it has a loading screen of its own
         }
 
         void OnFailed(string reason)

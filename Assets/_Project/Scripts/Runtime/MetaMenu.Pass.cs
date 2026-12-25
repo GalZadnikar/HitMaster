@@ -215,6 +215,9 @@ namespace DawnOfPlay.HitMaster
             Tint("Pass/Banner/Clock/Label", colour);
         }
 
+        /// <summary>The left edge and the width of CLAIM ALL while GET PREMIUM is beside it.</summary>
+        Vector2? _claimHalf;
+
         void PaintPass()
         {
             int tier = PlayerProfile.PassTier, ready = PlayerProfile.PassToClaim, prize = Season.Hero;
@@ -254,8 +257,14 @@ namespace DawnOfPlay.HitMaster
             Txt("Pass/Claim/Label", ready > 0 ? "CLAIM ALL  (" + ready + ")" : "CLAIM ALL");
             Pic("Pass/Claim", ready > 0 ? upgradeReady : upgradeMissing);
             Show("Pass/Premium", !premium);
-            var claim = T("Pass/Claim") as RectTransform;
-            if (claim) claim.anchoredPosition = new Vector2(premium ? 0f : -262f, claim.anchoredPosition.y);
+            // the two keys share the row beside BACK. With nothing left to sell the claim key has all of it
+            if (T("Pass/Claim") is RectTransform claim && T("Pass/Premium") is RectTransform buy)
+            {
+                if (_claimHalf == null) _claimHalf = new Vector2(claim.anchoredPosition.x - claim.sizeDelta.x * 0.5f, claim.sizeDelta.x);
+                float left = _claimHalf.Value.x, wide = premium ? buy.anchoredPosition.x + buy.sizeDelta.x * 0.5f - left : _claimHalf.Value.y;
+                claim.sizeDelta = new Vector2(wide, claim.sizeDelta.y);
+                claim.anchoredPosition = new Vector2(left + wide * 0.5f, claim.anchoredPosition.y);
+            }
             PaintOffer();
         }
 

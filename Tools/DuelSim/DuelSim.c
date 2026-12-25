@@ -26,6 +26,9 @@ enum{B_DOUBLE,B_RAPID,B_HEAL,B_SPEED,B_TRIPLE,B_SPEC,B_DMG,B_GIANT,B_TINY,NB};
 #define DTIME 6
 #endif
 static float TRAPR=1.25f,TRAPSTUN=2.5f,TRAPARM=.35f,TRAPLIFE=12,TRAPDMG=0,TRAPFLY=.7f,BOOMR=3.2f,BOOMT=1.9f,BOOMEDGE=.6f;static int TRAPN=1;
+// Blaze: only the first shot of a full hand (and the ulti) sets the ground on fire. Frost: seconds his ulti freezes whoever it hits (the next hit breaks the ice),
+// and for how long he can't be frozen again after that.
+static float LOBR=1.6f;static int FIRST_FIRE=1;static float FREEZE=2.f,THAW=1.5f;static long nFrozen,nBroken;
 #define DT (1.f/60)
 typedef struct {
   int kind; float dmg,pspd,range,wind; int ammo; float reload,fint,move,hp,cdmg,cspd,crange,rad; int bon; // bon = bit mask
@@ -41,10 +44,10 @@ typedef struct {
   float ulti; int ultiOn; float bon[NB]; int team; int throws,hits; float dealt; int nth;
   // ai
   AI a0; float skill; int style; V wt; float nw,nt; int dg; float ds,dr; int holeId,holeMiss; float holeAt; float ph,per; int wait,left;
-  int chg,ctrack,lock,seen; float c,cang,creach,bR,bP,echoT; V cd,bd,eo,ed; float eR,eD; V bdir; float bfrom,buntil; int row,rowH; float rowT,rowD,shk,shb; V rowV; int gseen,gmiss; float gat;
+  int chg,ctrack,lock,seen; float c,cang,creach,bR,bP,echoT; V cd,bd,eo,ed; float eR,eD; V bdir; float bfrom,buntil; int row,rowH; float rowT,rowD,shk,shb; V rowV; int frozen;float thaw;int gseen,gmiss; float gat;
 } F;
 typedef struct {int on,own,kind,slot,power,ulti,ret,id,ice; V p,d,tgt,o; float spd,range,dmg,rad,blast,trav,life,delay,pt,lt,lf,base,bb; int hop,touched,eval;float sl;int bxm;float r0;} P;
-typedef struct {int on,own,ice; V p; float r,age,dur,tick,slow;} Pa;
+typedef struct {int on,own,ice; V p; float r,age,dur,tick,slow;int big;} Pa;
 typedef struct {int on,own,power,id,sw; V p; float age,dur,r,bite,dmg,pull;} Ho;
 typedef struct {int on,isl; V p; float hp,age,air; int type;} Bx;
 #define NP 96
@@ -105,7 +108,7 @@ typedef struct {int on,own,mood,hit; V p,d,w; float hp,life,mt,dmg,ph;} G;static
 static void hurtG(int own,float dm){G*g=&gd[own];if(!g->on)return;gAbs+=fminf(dm,g->hp);g->hp-=dm;F*a=&f[1-own];if(a->h.heal>0&&!a->dead)a->hp=fminf(a->h.hp,a->hp+a->h.heal);if(a->ultiOn&&a->ulti<1&&a->h.ucd<=0)a->ulti=fminf(1,a->ulti+GU*dm/a->h.ultiNeed);if(g->hp<.5f){g->on=0;gKill++;}}
 static P* spawn(int own,int slot,V o,V d,V tgt,float spd,float range,float dmg,int power,int ulti,int ice){
   for(int i=0;i<NP;i++)if(!pr[i].on){P*p=&pr[i];memset(p,0,sizeof*p);p->on=1;p->own=own;p->slot=slot;F*q=&f[own];p->kind=slot?STRAIGHT:q->h.kind;p->power=power;p->ulti=ulti;p->id=++ids;p->ice=ice;p->p=p->o=o;p->d=d;p->tgt=tgt;p->spd=spd;p->range=range;p->dmg=p->base=dmg;
-    p->rad=(slot?0.32f:q->h.rad)*q->h.shotSize;p->blast=1.7f*q->h.blast;if(power){if(p->kind==LOB)p->blast*=1.5f;else if(p->kind==STRAIGHT&&!slot)p->rad*=2.2f;else if(p->kind==BOOM)p->rad*=1.7f;}p->r0=p->rad;if(p->kind==ROLL&&q->h.gdist>0){float k=ulti?1:power?.5f:0;p->rad=p->r0*lp(1,q->h.grow,k);p->dmg=p->base*lp(1,q->h.gdmg,k);}p->bb=p->blast;if(slot){p->delay=.24f*q->h.sdelay;p->rad*=q->h.srad;}
+    p->rad=(slot?0.32f:q->h.rad)*q->h.shotSize;p->blast=LOBR*q->h.blast;if(power){if(p->kind==LOB)p->blast*=1.5f;else if(p->kind==STRAIGHT&&!slot)p->rad*=2.2f;else if(p->kind==BOOM)p->rad*=1.7f;}p->r0=p->rad;if(p->kind==ROLL&&q->h.gdist>0){float k=ulti?1:power?.5f:0;p->rad=p->r0*lp(1,q->h.grow,k);p->dmg=p->base*lp(1,q->h.gdmg,k);}p->bb=p->blast;if(slot){p->delay=.24f*q->h.sdelay;p->rad*=q->h.srad;}
     if(p->kind==LOB)p->lf=cl(len(sub(tgt,o))/fmaxf(1,spd),.6f,1.15f)*q->h.ptime;
     if(ulti&&q->h.ulk==1){p->kind=LOB;p->blast=TRAPR;p->lf=TRAPFLY;p->ret=0;}if(ulti&&q->h.ulk==2){p->blast=p->bb=BOOMR*q->h.blast;p->lf=BOOMT*q->h.ptime;p->hop=99;}if(ulti&&q->h.ulk>=3){p->kind=LOB;p->blast=p->bb=q->h.ubl*q->h.blast;p->lf=q->h.ulk==4?q->h.ufl:cl(len(sub(tgt,o))/15,q->h.ufl,1.1f);p->hop=99;}return p;}
   return 0;}
@@ -119,17 +122,19 @@ static void volley(int i,V d,float dist,int ulti,int ice){F*q=&f[i];q->throws++;
   int n=q->bon[B_TRIPLE]>0?3:1;for(int k=0;k<n;k++){V dd=k==0?d:rot(d,k==1?-18:18);V tg=add(q->p,mul(dd,cl(dist,4,q->h.range)));spawn(i,0,add(q->p,mul(dd,.6f)),dd,tg,q->h.pspd,q->h.range,dm,power,ulti,k==0&&ice);}}
 static int canThrow(F*q){return !q->dead&&!q->winding&&q->row<0&&!q->chg&&q->stun<=0&&q->fire<=0&&q->ammo>=1&&q->dbl<=0;}
 static int canUlti(F*q){return !q->dead&&!q->winding&&q->row<0&&!q->h.full&&q->stun<=0&&q->ultiOn&&q->ulti>=1&&q->dbl<=0;}
-static void startThrow(F*q,V d,float dist,int ulti){q->chg=0;q->lock++;q->winding=1;q->wind=(ulti&&q->h.uwind>0?q->h.uwind:q->h.wind)+q->a0.extra;q->wd=nrm(d);q->wdist=dist;q->wulti=ulti;q->wice=(q->h.kind==FROST)&&(ulti||q->ammo>=q->h.ammo||q->h.ice);}
-static void kill(F*q){q->hp=0;q->dead=1;q->down=5;q->winding=0;q->row=-1;q->chg=0;q->echoT=0;q->dbl=0;q->stun=0;memset(q->bon,0,sizeof q->bon);}
+static void startThrow(F*q,V d,float dist,int ulti){q->chg=0;q->lock++;q->winding=1;q->wind=(ulti&&q->h.uwind>0?q->h.uwind:q->h.wind)+q->a0.extra;q->wd=nrm(d);q->wdist=dist;q->wulti=ulti;q->wice=(q->h.kind==FROST&&(ulti||q->ammo>=q->h.ammo||q->h.ice))||(q->h.kind==FIRE&&(!FIRST_FIRE||ulti||q->ammo>=q->h.ammo-.001f));}
+static void kill(F*q){q->hp=0;q->dead=1;q->down=5;q->winding=0;q->row=-1;q->chg=0;q->echoT=0;q->dbl=0;q->stun=0;q->frozen=0;memset(q->bon,0,sizeof q->bon);}
 static void healF(F*q,float a){if(!q->dead)q->hp=fminf(q->h.hp,q->hp+a);}
-static void hit(int vi,float dm,V dir,int own){F*q=&f[vi];if(q->dead||q->inv>0)return;dm*=tough(q);if(q->stun>0)dm*=1+f[own].h.stunX;dm=fminf(dm,q->hp);q->hp-=dm;float hd=dm>=10?1:lp(.12f,.6f,dm/10);if(T-q->shk<.18f&&hd<=q->shb+.01f)hd=0;if(hd>0){q->shk=T;q->shb=hd;q->kn=mul(nrm(dir),6*hd);q->slowT=fmaxf(q->slowT,.25f*hd);}F*a=&f[own];a->hits++;a->dealt+=dm;if(a->h.heal>0)healF(a,a->h.heal);if(a->ultiOn&&a->ulti<1&&a->h.ucd<=0)a->ulti=fminf(1,a->ulti+dm/a->h.ultiNeed);if(q->hp<=1e-3f)kill(q);}
-static int PU;static void patch(int own,V p,int power,float scale,int ice){int o=1-own;if(!onI(o,p))return;for(int i=0;i<NPa;i++)if(!pa[i].on){Hero*h=&f[own].h;Pa*a=&pa[i];a->on=1;a->own=own;a->ice=ice;a->p=p;a->age=0;a->r=.85f*scale*h->psize;a->dur=(ice?3.5f:3)*h->ptime;if(power){a->r*=1.5f;a->dur*=1.6f;}a->tick=ice?0:h->burn*(PU?h->ultiDmg:1);a->slow=ice?h->slow:1;return;}}
+static void hit(int vi,float dm,V dir,int own){F*q=&f[vi];if(q->dead||q->inv>0)return;dm*=tough(q);if(q->stun>0)dm*=1+f[own].h.stunX;dm=fminf(dm,q->hp);q->hp-=dm;float hd=dm>=10?1:lp(.12f,.6f,dm/10);if(T-q->shk<.18f&&hd<=q->shb+.01f)hd=0;if(hd>0){q->shk=T;q->shb=hd;q->kn=mul(nrm(dir),6*hd);q->slowT=fmaxf(q->slowT,.25f*hd);}if(q->frozen&&q->stun>0){q->stun=0;q->frozen=0;q->thaw=T+THAW;nBroken++;}F*a=&f[own];a->hits++;a->dealt+=dm;if(a->h.heal>0)healF(a,a->h.heal);if(a->ultiOn&&a->ulti<1&&a->h.ucd<=0)a->ulti=fminf(1,a->ulti+dm/a->h.ultiNeed);if(q->hp<=1e-3f)kill(q);}
+static int PU,MAXFIRE=2;static void patch(int own,V p,int power,float scale,int ice){int o=1-own;if(!onI(o,p))return;
+  if(!ice&&!PU&&FIRST_FIRE){int n=0,old=-1;for(int i=0;i<NPa;i++)if(pa[i].on&&pa[i].own==own&&!pa[i].ice&&!pa[i].big){n++;if(old<0||pa[i].age>pa[old].age)old=i;}if(n>=MAXFIRE)pa[old].on=0;}
+  for(int i=0;i<NPa;i++)if(!pa[i].on){Hero*h=&f[own].h;Pa*a=&pa[i];a->on=1;a->own=own;a->ice=ice;a->big=PU;a->p=p;a->age=0;a->r=.85f*scale*h->psize;a->dur=(ice?3.5f:3)*h->ptime;if(power){a->r*=1.5f;a->dur*=1.6f;}a->tick=ice?0:h->burn*(PU?h->ultiDmg:1);a->slow=ice?h->slow:1;return;}}
 static void hole(int own,V p,int power,int ulti){for(int i=0;i<8;i++)if(!ho[i].on){Ho*h=&ho[i];Hero*q=&f[own].h;h->on=1;h->own=own;h->power=power;h->id=++ids;h->sw=0;h->p=p;h->age=0;h->dur=1.5f;h->r=2.08f*q->hsize;h->bite=1.44f*q->hsize;h->pull=2.3f*q->hpull;h->dmg=q->cdmg*dscale(&f[own])*(ulti?q->ultiDmg:1);if(power){h->dur*=1.6f;h->r*=1.4f;h->bite*=1.4f;}return;}}
 static void bonus(F*q,int t){if(!(q->h.bon>>t&1))t=B_SPEC;if(t==B_HEAL){healF(q,25*q->h.hp/100);return;}q->bon[t]=(t==B_RAPID?6:t==B_DMG?DTIME:8)*(1+q->h.longer);}
 static void boxHit(int b,float dm,int own){Bx*x=&bx[b];dm*=1+f[own].h.boxX;float was=x->hp;x->hp-=dm;F*a=&f[own];if(x->type==B_HEAL&&x->isl==own)healF(a,(was-fmaxf(0,x->hp))*.4f*a->h.hp/100);if(x->hp<=0){x->on=0;if(x->isl==own)bonus(a,x->type);}}
 static void splitP(P*p){F*q=&f[p->own];p->on=0;if(p->kind==VOID){hole(p->own,p->p,p->power,p->ulti);return;}
   static const float A2[]={-90,90},A4[]={-90,-45,45,90};int n=p->power?4:2;const float*A=p->power?A4:A2;V o=p->p,d=p->d;int own=p->own;float sd=q->h.cdmg*dscale(q)*(p->ulti?q->h.ultiDmg:1);if(q->h.fwd>1){n=2;A=A2;}for(int i=0;i<n;i++)spawn(own,1,o,rot(d,A[i]),o,q->h.cspd,q->h.crange,sd,0,0,0);if(q->h.fwd)spawn(own,1,o,d,o,q->h.cspd,q->h.crange,sd,0,0,0);if(q->h.star)spawn(own,1,o,rot(d,180),o,q->h.cspd,q->h.crange,sd,0,0,0);if(q->h.fwd>1){spawn(own,1,o,rot(d,-60),o,q->h.cspd,q->h.crange,sd,0,0,0);spawn(own,1,o,rot(d,60),o,q->h.cspd,q->h.crange,sd,0,0,0);}}
-static void endAt(P*p){if(p->kind==FIRE){PU=p->ulti;patch(p->own,p->p,p->power,1.6f,0);PU=0;}else if(p->kind==VOID)hole(p->own,p->p,p->power,p->ulti);p->on=0;}
+static void endAt(P*p){if(p->kind==FIRE){if(!p->ice&&FIRST_FIRE){p->on=0;return;}PU=p->ulti;patch(p->own,p->p,p->power,1.6f,0);PU=0;}else if(p->kind==VOID)hole(p->own,p->p,p->power,p->ulti);p->on=0;}
 static void explode(P*p){int own=p->own,vi=1-own;F*q=&f[vi];int any=0;V c=p->tgt;V o=sub(q->p,c);if(p->ulti&&f[own].h.ulk==1){if(onI(vi,c))for(int i=0;i<16;i++)if(!tr[i].on){tr[i]=(Tr){1,own,c,0};break;}p->on=0;return;}
   if(!q->dead&&q->inv<=0&&len(o)<=p->blast+.6f*sz(q)*.5f){hit(vi,p->dmg*(p->ulti&&f[own].h.ustr>0?1+f[own].h.ustr*f[own].rowH++:1)*(p->ulti&&f[own].h.ulk==2&&len(o)>p->blast*.55f?BOOMEDGE:1),len(o)>.1f?o:p->d,own);any=1;}
   if(gd[vi].on&&len(sub(gd[vi].p,c))<=p->blast+GB*.5f){hurtG(vi,p->dmg);any=1;}
@@ -145,19 +150,23 @@ static void stepP(P*p){float dt=DT;F*own=&f[p->own];if(p->delay>0){p->delay-=dt;
   float st=p->spd*(p->ret?1.25f:1)*dt;V a=p->p,b=add(a,mul(p->d,st));
   int thru=p->kind==FROST&&own->h.pierce,thrb=thru||(p->kind==ROLL&&p->ulti);if(!p->ret)for(int i=0;i<6;i++)if(bx[i].on&&bx[i].air<=0&&!(p->bxm>>i&1)){V c=clo(a,b,bx[i].p);if(len(sub(bx[i].p,c))<=p->rad+.6f){if(thrb){p->bxm|=1<<i;boxHit(i,p->dmg,p->own);continue;}p->p=c;boxHit(i,p->dmg,p->own);if(p->kind==BOOM){p->ret=1;p->touched=0;p->bxm&=~256;}else if(p->kind==SPLIT||p->kind==VOID)splitP(p);else endAt(p);return;}}
   int vi=1-p->own;if(gd[vi].on&&!(p->bxm>>8&1)){V c=clo(a,b,gd[vi].p);if(len(sub(gd[vi].p,c))<=p->rad+GB){p->bxm|=256;hurtG(vi,p->dmg*(p->ret?own->h.retMul:1));if(p->kind!=BOOM&&!thru){p->p=c;if(p->kind==SPLIT||p->kind==VOID)splitP(p);else endAt(p);return;}}}
-  F*q=&f[vi];if(!q->dead&&q->inv<=0&&!p->touched){V c=clo(a,b,q->p);if(len(sub(q->p,c))<=p->rad+.6f*sz(q)){p->touched=1;if(!thru)p->p=c;hit(vi,p->dmg*(p->ret?own->h.retMul:1),p->d,p->own);if(own->h.hslow>0&&p->kind==ROLL&&!q->dead){q->chM=.55f;q->chT=fmaxf(q->chT,own->h.hslow);}if(p->kind!=BOOM&&!thru){endAt(p);return;}}}
-  p->p=b;p->trav+=st;if(p->ice){p->pt+=st;while(p->pt>=.9f){p->pt-=.9f;patch(p->own,sub(p->p,mul(p->d,p->pt)),p->power,1,1);}}
+  F*q=&f[vi];if(!q->dead&&q->inv<=0&&!p->touched){V c=clo(a,b,q->p);if(len(sub(q->p,c))<=p->rad+.6f*sz(q)){p->touched=1;if(!thru)p->p=c;hit(vi,p->dmg*(p->ret?own->h.retMul:1),p->d,p->own);if(p->kind==FROST&&p->ulti&&FREEZE>0&&!q->dead&&T>=q->thaw){q->stun=fmaxf(q->stun,FREEZE);q->frozen=1;q->winding=0;q->row=-1;q->chg=0;q->dbl=0;nFrozen++;}if(own->h.hslow>0&&p->kind==ROLL&&!q->dead){q->chM=.55f;q->chT=fmaxf(q->chT,own->h.hslow);}if(p->kind!=BOOM&&!thru){endAt(p);return;}}}
+  p->p=b;p->trav+=st;if(p->ice&&p->kind==FROST){p->pt+=st;while(p->pt>=.9f){p->pt-=.9f;patch(p->own,sub(p->p,mul(p->d,p->pt)),p->power,1,1);}}
   if(p->ret)return;int out=fabsf(b.x)>8.4f||fabsf(b.z)>13.3f;if(p->trav<p->range&&!out)return;if(p->kind==BOOM){p->ret=1;p->touched=0;p->bxm&=~256;}else if(p->kind==SPLIT||p->kind==VOID)splitP(p);else endAt(p);}
 // ---- AI
+static float SPL0=.2f,SPL1=.55f;
 static AI mk(float t,int st){AI a;t=cl(t,0,1);
   if(!NEWAI){a.dodge=cl(.55f*lp(.5f,1.35f,t),0,1);a.react=.2f*lp(1.6f,.7f,t);a.err=5*lp(1.9f,.4f,t);float k=lp(1.3f,.85f,t);a.i0=1.3f*k;a.i1=2.4f*k;a.l0=lp(0,.45f,t);a.l1=lp(.55f,1,t);a.box=.45f;a.trap=.85f;a.split=.5f;a.extra=.18f;a.wa=.5f;a.wb=1.3f;a.depth=-1;a.burst=0;a.punish=0;a.think0=a.think1=0;return a;}
-  a.dodge=lp(D0,D1,t);a.react=lp(RT0,RT1,t);a.err=lp(E0,E1,t);a.l0=lp(0,.5f,t);a.l1=lp(.5f,1,t);a.box=.40f;a.trap=lp(.6f,.95f,t);a.split=.5f;a.extra=lp(X0,X1,t);a.wa=.5f;a.wb=1.3f;a.depth=-1;a.burst=lp(.25f,.6f,t);a.punish=lp(0,.7f,t);a.think0=lp(.55f,.08f,t);a.think1=lp(1.7f,.6f,t);a.i0=a.i1=0;
+  a.dodge=lp(D0,D1,t);a.react=lp(RT0,RT1,t);a.err=lp(E0,E1,t);a.l0=lp(0,.5f,t);a.l1=lp(.5f,1,t);a.box=.40f;a.trap=lp(.6f,.95f,t);a.split=lp(SPL0,SPL1,t);a.extra=lp(X0,X1,t);a.wa=.5f;a.wb=1.3f;a.depth=-1;a.burst=lp(.25f,.6f,t);a.punish=lp(0,.7f,t);a.think0=lp(.55f,.08f,t);a.think1=lp(1.7f,.6f,t);a.i0=a.i1=0;
   a.dodge*=ST[st][0];a.think0*=ST[st][1];a.think1*=ST[st][1];a.burst*=ST[st][2];a.box*=ST[st][3];a.err*=ST[st][4];a.depth=ST[st][5];a.dodge=cl(a.dodge,0,.95f);a.burst=cl(a.burst,0,1);a.box=cl(a.box,0,.9f);return a;}
 static int fireAt(V p,int team,float m,int end){for(int i=0;i<NPa;i++)if(pa[i].on&&pa[i].own!=team&&len(sub(pa[i].p,p))<pa[i].r+m)return 1;return 0;}
 static int trapWay(F*q,V b){for(int i=0;i<16;i++)if(tr[i].on&&tr[i].own!=q->team&&len(sub(clo(q->p,b,tr[i].p),tr[i].p))<TRAPR+.4f)return 1;return 0;}
 static V wander(F*q){V b=rnd(q->team);AI*a=&q->a0;for(int k=0;k<(a->depth>=0?2:0);k++){V c=rnd(q->team);float want=ctr(q->team).z+fw(q->team)*lp(-1.5f,5,a->depth);if(fabsf(c.z-want)<fabsf(b.z-want))b=c;}
   if(R()>a->trap)return b;for(int i=0;i<8&&(fireAt(b,q->team,.5f,1)||trapWay(q,b));i++)b=rnd(q->team);return b;}
 static int pickBox(F*q){int best=-1;float bd=1e9f;for(int i=0;i<6;i++)if(bx[i].on&&bx[i].air<=0){float d=len(sub(bx[i].p,q->p));if(d>=q->h.range-.5f)continue;if(d<bd){bd=d;best=i;}}return best;}
+// a bot whose first shot from a full hand is the special one often waits for that (chance: beginner, master)
+static float PAT0=.3f,PAT1=.85f;
+static int saves(F*q){return q->ammo<q->h.ammo&&((q->h.kind==FIRE&&FIRST_FIRE)||(q->h.full&&q->ultiOn));}
 static void ai(F*q){if(NEWAI&&q->nt>1e8f&&!q->wait)q->nt=T;F*t=&f[1-q->team];AI*a=&q->a0;
   if(NEWAI){float w=sinf((T+q->ph)*6.2832f/q->per)*WAVE;q->a0=mk(q->skill+w,q->style);}
   if(q->dead){q->mv=v(0,0);q->wait=0;q->nt=fmaxf(q->nt>1e8f?0:q->nt,T+.6f);return;}
@@ -177,6 +186,7 @@ static void ai(F*q){if(NEWAI&&q->nt>1e8f&&!q->wait)q->nt=T;F*t=&f[1-q->team];AI*
   int two=q->h.kind==SPLIT||q->h.kind==VOID;
   if(t->dead){if(T>=q->nt&&canThrow(q)&&!two){int b=pickBox(q);if(b>=0){V to=sub(bx[b].p,q->p);startThrow(q,to,len(to),0);if(NEWAI){q->wait=1;q->left=q->ammo>=2;q->nt=1e9f;}else q->nt=T+RR(a->i0,a->i1)*.6f;}}return;}
   if(two){int any=0;for(int i=0;i<NP;i++)if(pr[i].on&&pr[i].own==q->team&&pr[i].slot==0){any=1;P*b=&pr[i];float reach=q->h.kind==VOID?1.36f:q->h.crange;V r=sub(t->p,b->p);float al=dot(r,b->d),la=fabsf(r.x*b->d.z-r.z*b->d.x);if(!NEWAI){if(al<=.3f&&al>-1.5f&&la<=reach&&(q->h.kind==VOID||la>.9f)&&b->trav>=1.5f){splitP(b);return;}}else{if(b->sl==0&&al<=.3f&&al>-1.5f&&la<=reach&&(q->h.kind==VOID||la>.9f)&&b->trav>=1.5f)b->sl=T+RR(0,lp(SL0,SL1,cl(q->skill,0,1)));if(b->sl>0&&T>=b->sl){splitP(b);return;}}}if(any)return;}
+  if(NEWAI&&q->wait&&canThrow(q)&&saves(q)&&R()<lp(PAT0,PAT1,cl(q->skill,0,1))){q->wait=0;q->nt=T+fmaxf(0,(q->h.ammo-q->ammo)*q->h.reload*(q->bon[B_RAPID]>0?.35f:1))+RR(a->think0,a->think1)*.5f;}
   if(NEWAI&&q->wait&&canThrow(q)){q->wait=0;q->nt=T+(q->left?(R()<a->burst?RR(.03f,.25f):RR(a->think0,a->think1)+.4f):RR(a->think0,a->think1));}
   if(NEWAI&&q->nt>T&&q->ammo>=1&&(t->stun>0||t->chT>0||t->winding)&&R()<a->punish*DT*4)q->nt=T;
   if(T<q->nt||!(canThrow(q)||canUlti(q)))return;
@@ -188,7 +198,7 @@ static void ai(F*q){if(NEWAI&&q->nt>1e8f&&!q->wait)q->nt=T;F*t=&f[1-q->team];AI*
   if(!NEWAI)q->nt=T+RR(a->i0,a->i1);
   else if(ul)q->nt=T+q->wind+RR(.25f,.6f);else{q->wait=1;q->left=q->ammo>=2;q->nt=1e9f;}
 }
-static void stepF(F*q){float dt=DT;q->fire-=dt;q->slowT-=dt;q->chT-=dt;q->burnT-=dt;q->stun-=dt;q->inv-=dt;for(int i=0;i<NB;i++)q->bon[i]-=dt;
+static void stepF(F*q){float dt=DT;q->fire-=dt;q->slowT-=dt;q->chT-=dt;q->burnT-=dt;q->stun-=dt;q->inv-=dt;if(q->frozen&&q->stun<=0){q->frozen=0;q->thaw=T+THAW;}for(int i=0;i<NB;i++)q->bon[i]-=dt;
   if(q->dead){q->down-=dt;if(q->down<=0){int ulti=q->ultiOn;(void)ulti;q->dead=0;q->hp=q->h.hp;q->ammo=q->h.ammo;q->p=rnd(q->team);q->inv=2.7f;q->mv=q->kn=q->vel=v(0,0);q->nt=T+1.4f;q->fire=q->slowT=q->chT=q->stun=0;}return;}
   if(q->ammo<q->h.ammo)q->ammo=fminf(q->h.ammo,q->ammo+dt/(q->h.reload*(q->bon[B_RAPID]>0?.35f:1)));
   if(q->echoT>0){q->echoT-=dt;if(q->echoT<=0&&q->stun<=0)beam(q->team,q->eo,q->ed,q->eR,q->eD,q->h.rad*q->h.shotSize);}

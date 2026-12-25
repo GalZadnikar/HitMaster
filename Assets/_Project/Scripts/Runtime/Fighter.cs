@@ -23,7 +23,8 @@ namespace DawnOfPlay.HitMaster
         public bool ulti;
         /// <summary>First projectile of a throw (plays the throw feedback once).</summary>
         public bool volleyStart;
-        public bool iceTrail;
+        /// <summary>It leaves its mark on the ground: a line of ice (Frost) or a burning pool (Blaze).</summary>
+        public bool marksGround;
         public int localVolley;
     }
 
@@ -147,6 +148,8 @@ namespace DawnOfPlay.HitMaster
         public bool RenderersVisible => _renderersVisible;
         public Vector3 Velocity { get; private set; }
         public bool IceReady => Kind == ShotKind.Frost && (Ammo >= maxAmmo || (Mods.alwaysIce && Ammo >= 1f));
+        /// <summary>The next fireball sets the ground on fire: only the first one from a full hand does (and the ulti).</summary>
+        public bool FireReady => Kind == ShotKind.Fire && HandFull;
         /// <summary>0..maxAmmo, with the fraction showing how far the next one has reloaded.</summary>
         public float Ammo { get; private set; }
         /// <summary>Reload progress of the next shot when empty: 1 = just emptied, 0 = can throw.</summary>
@@ -204,6 +207,10 @@ namespace DawnOfPlay.HitMaster
             Blocked?.Invoke(this);
             return true;
         }
+        /// <summary>A hit right now would do nothing.</summary>
+        public bool WouldBlock => bubbles > 0 || Time.time - _bubbleAt < 0.2f;
+        /// <summary>The phone that plays him says that his bubble took a hit.</summary>
+        public void PopBubble() => InBubble();
         /// <summary>One of the two above happened.</summary>
         public event Action<Fighter> Rose;
         /// <summary>Who hit it last, and what its own hits did altogether.</summary>
@@ -510,6 +517,8 @@ namespace DawnOfPlay.HitMaster
             if (_stunTimer > 0f)
             {
                 _stunTimer -= dt;
+                // the blow still shakes him, then he is a statue
+                if (_frozen && animator != null) animator.speed = Time.time - _frozenAt < 0.08f ? 1f : 0f;
                 if (_stunTimer <= 0f) EndStun();
             }
             if (_invulnTimer > 0f)
@@ -733,7 +742,7 @@ namespace DawnOfPlay.HitMaster
         IEnumerator ThrowRoutine(Vector3 dir, float distance, bool ulti = false)
         {
             int id = ++_throwId;
-            bool ice = IceReady || (ulti && Kind == ShotKind.Frost);
+            bool marks = IceReady || FireReady || (ulti && (Kind == ShotKind.Frost || Kind == ShotKind.Fire));
             bool row = ulti && InARow, beam = Charges && !(ulti && OwnUlti);
             float wait = (ulti && Champion != null && Champion.ultiWindup > 0f ? Champion.ultiWindup : windup) + extraWindup;
             float reach = beam ? BeamReach(ulti) : 0f, power = beam && !ulti ? BeamPower : 1f;
@@ -772,7 +781,7 @@ namespace DawnOfPlay.HitMaster
                     if (_throwId == id) _throwRoutine = null;
                     yield break;
                 }
-                FireVolley(dir, distance, ice, ulti);
+                FireVolley(dir, distance, marks, ulti);
                 if (ulti)
                 {
                     UltiCharge = 0f;
@@ -1011,13 +1020,13 @@ namespace DawnOfPlay.HitMaster
             else if (Charge01 >= 1f && _chargeHeld > full + (Champion != null ? Champion.holdTime : 1.5f)) GoOff();
         }
 
-        /// <summary>One throw: a single projectile, or a three-way spread with the triple shot bonus.</summary>
-        void FireVolley(Vector3 dir, float distance, bool ice = false, bool ulti = false)
+        /// <summary>One throw: a single projectile, or a three-way spread with the triple shot bonus. Only the one in the middle can mark the ground.</summary>
+        void FireVolley(Vector3 dir, float distance, bool marks = false, bool ulti = false)
         {
             bool power = ulti || HasBonus(BonusType.Special);
             int more = Pellets(ulti);
             var first = MakeSpec(Quaternion.Euler(0f, PelletAngle(0, more, ulti), 0f) * dir, distance, power, true, ulti);
-            first.iceTrail = ice;
+            first.marksGround = marks;
             if (Charges) _lastBeam = first;
             SpawnLocal(first);
             for (int i = 1; i < more; i++) SpawnLocal(MakeSpec(Quaternion.Euler(0f, PelletAngle(i, more, ulti), 0f) * dir, distance, power, false, ulti));
@@ -1283,12 +1292,19 @@ namespace DawnOfPlay.HitMaster
             if (!IsAlive) return;
             // a finishing blow only counts for the health that was left
             if (healthAfter <= 0f) amount = Mathf.Min(amount, Health);
+            if (!light && IsFrozen && Time.time - _frozenAt > 0.15f) BreakIce();
             Health = Mathf.Clamp(healthAfter, 0f, maxHealth);
             Flash();
             if (!light) Shaken(amount);
             Damaged?.Invoke(this, amount, !light);
             if (Health <= 0f) Die();
             else if (!light) Stagger();
+        }
+
+        /// <summary>The phone that plays him says that he was beaten and is back. After a direct hit this one knows it already; a burn or the gas comes without a last hit.</summary>
+        public void RiseFromNetwork()
+        {
+            if (IsAlive && secondWind > 0f) Die();
         }
 
         /// <summary>Ammo reported by the other phone (it keeps reloading here between reports).</summary>
@@ -1336,6 +1352,7 @@ namespace DawnOfPlay.HitMaster
         public void TakeHit(float amount, Vector3 direction, Fighter attacker)
         {
             if (!IsAlive || IsInvulnerable || InBubble()) return;
+            if (IsFrozen && Time.time - _frozenAt > 0.15f) BreakIce();
             float left = HealthAfter(amount);
             amount = Mathf.Min(amount, Health);   // a finishing blow only counts for the health that was left
             Health = left;
@@ -1353,7 +1370,7 @@ namespace DawnOfPlay.HitMaster
             if (attacker != null && attacker != this) attacker.LandedHit(amount);
             Damaged?.Invoke(this, amount, true);
 
-            if (Mods.thorns > 0f && attacker != null && attacker != this) attacker.Prick(amount * Mods.thorns, this);
+            if (Mods.thorns > 0f && attacker != null && attacker != this) attacker.Prick(amount * Mods.thorns);
             if (Health <= 0f) Die();
             else Stagger();
         }
@@ -1385,9 +1402,14 @@ namespace DawnOfPlay.HitMaster
         }
 
         /// <summary>Thorns: a part of the own hit comes back. It doesn't push, and it never knocks anybody out.</summary>
-        void Prick(float amount, Fighter from)
+        public void Prick(float amount)
         {
             if (!IsAlive || IsInvulnerable) return;
+            if (isRemote)
+            {
+                if (NetGame.Online) NetGame.Session.OnLocalPrick(this, amount); // the phone that plays it knows how much is left
+                return;
+            }
             amount = Tenth(Mathf.Min(amount, Health - 1f));
             if (amount < 0.5f) return;
             Health -= amount;
@@ -1425,8 +1447,10 @@ namespace DawnOfPlay.HitMaster
             _drag += velocity;
         }
 
-        /// <summary>Freezes the fighter in place: no moving, no throwing (traps, and boxes that land on them).</summary>
-        public void Stun(float seconds, bool trap = true)
+        /// <summary>Holds the fighter in place: no moving, no throwing (traps, and boxes that land on them).</summary>
+        public void Stun(float seconds, bool trap = true) => Hold(seconds, trap, false);
+
+        void Hold(float seconds, bool trap, bool ice)
         {
             if (!IsAlive || controlLocked || IsInvulnerable) return;
             StunnedByTrap = trap;
@@ -1445,8 +1469,9 @@ namespace DawnOfPlay.HitMaster
                 }
             }
             _moveVelocity = Vector3.zero;
-            if (stunEffect != null) stunEffect.SetActive(true);
-            if (animator != null)
+            // (in ice there are no stars, and he stays the way he was caught)
+            if (stunEffect != null) stunEffect.SetActive(!ice && !_frozen);
+            if (animator != null && !ice && !_frozen)
             {
                 animator.CrossFadeInFixedTime("Dizzy", 0.08f, 0, 0f);
                 animator.CrossFadeInFixedTime("Empty", 0.05f, 1, 0f);
@@ -1455,8 +1480,50 @@ namespace DawnOfPlay.HitMaster
             Stunned?.Invoke(this);
         }
 
+        // ---- a block of ice (Frost's ulti)
+
+        /// <summary>After the ice is gone nobody is frozen again for this long.</summary>
+        const float FreezePause = 1.5f;
+        bool _frozen;
+        float _frozenAt, _freezeAgain;
+        IceBlock _ice;
+
+        /// <summary>In a block of ice: no moving and no throwing until it melts, or until the next hit breaks it.</summary>
+        public bool IsFrozen => _frozen;
+
+        /// <summary>Puts the fighter into a block of ice for so many seconds; the next hit breaks it. False when he can't be frozen right now.</summary>
+        public bool Freeze(float seconds)
+        {
+            if (seconds <= 0f || _frozen || !IsAlive || controlLocked || IsInvulnerable || Time.time < _freezeAgain) return false;
+            Hold(seconds, false, true);
+            _frozen = true;
+            _frozenAt = Time.time;
+            _ice = IceBlock.Around(this, _stunTimer);
+            if (GameFeel.Instance != null) GameFeel.Instance.PlayFreeze(this);
+            return true;
+        }
+
+        /// <summary>A hit: the ice bursts and he is free again.</summary>
+        void BreakIce()
+        {
+            if (!_frozen) return;
+            Thaw(true);
+            EndStun();
+        }
+
+        void Thaw(bool broken)
+        {
+            if (!_frozen) return;
+            _frozen = false;
+            _freezeAgain = Time.time + FreezePause;
+            if (animator != null) animator.speed = 1f;
+            if (_ice != null) _ice.Go(broken);
+            _ice = null;
+        }
+
         void EndStun()
         {
+            Thaw(false);
             _stunTimer = 0f;
             if (stunEffect != null) stunEffect.SetActive(false);
             if (IsAlive && animator != null) animator.CrossFadeInFixedTime("Locomotion", 0.15f, 0);
@@ -1469,11 +1536,12 @@ namespace DawnOfPlay.HitMaster
             {
                 Health = Mathf.Max(1f, maxHealth * (rises ? 1f : secondWind));
                 secondWind = 0f;
-                if (!rises) _invulnTimer = 1.4f;
+                if (!rises) ComeBack();
                 Rose?.Invoke(this);
                 return;
             }
             CancelThrow();
+            Thaw(true);
             _stunTimer = 0f;
             _invulnTimer = 0f;
             SetRenderersVisible(true);
@@ -1485,6 +1553,20 @@ namespace DawnOfPlay.HitMaster
                 animator.CrossFadeInFixedTime("Empty", 0.05f, 1, 0f);
             }
             Died?.Invoke(this);
+        }
+
+        /// <summary>Beaten, but not out (REVIVE): he is gone for a moment and drops out of the sky where he stood. Until then, and a little longer, nothing can hurt him.</summary>
+        void ComeBack()
+        {
+            CancelThrow();
+            if (_stunTimer > 0f) EndStun();
+            _moveVelocity = _knockVelocity = _drag = Vector3.zero;
+            _dropTimer = DropShadowTime + DropFallTime;
+            _invulnTimer = _dropTimer + 1.2f;
+            if (visual != null) visual.localPosition = _visualRest + Vector3.up * 90f;
+            if (GameFeel.Instance == null) return;
+            GameFeel.Instance.PlayGone(this);
+            SkyShadow.Show(transform.position, 2.4f, GameFeel.Instance.ColorOf(team), _dropTimer);
         }
 
         public void Celebrate()
@@ -1504,6 +1586,8 @@ namespace DawnOfPlay.HitMaster
         {
             StopAllCoroutines();
             _throwRoutine = _flashRoutine = _punchRoutine = null;
+            Thaw(false);
+            _freezeAgain = 0f;
             SetFlash(false);
             SetRenderersVisible(true);
             foreach (var r in _vanished) if (r != null) r.enabled = true;

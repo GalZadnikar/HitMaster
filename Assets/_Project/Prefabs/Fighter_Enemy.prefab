@@ -5025,6 +5025,7 @@ MonoBehaviour:
   hitSlowMultiplier: 0.35
   flashTime: 0.09
   squashAmount: 0.28
+  heavyHit: 10
   blinkRate: 9
   doubleThrowDuration: 8
   doubleThrowDelay: 0.16

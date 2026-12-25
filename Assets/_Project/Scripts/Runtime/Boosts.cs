@@ -258,7 +258,7 @@ namespace DawnOfPlay.HitMaster
                 Pick(new BoostOption("FAST SNOW", "PU_SnowFast", "Snowballs fly 10% faster.", (ref BoostMods m) => m.shotSpeed = 1.1f),
                      new BoostOption("COLD HANDS", Watch, "Reload 15% faster.", (ref BoostMods m) => m.reload = 0.85f)),
                 Only(new BoostOption("PIERCE", Pierce, "Snowballs fly right through heroes and boxes.", (ref BoostMods m) => m.pierce = true)),
-                Ulti("BLIZZARD", UltiSnow, "freeze a wide path across the island."),
+                Ulti("BLIZZARD", UltiSnow, "freeze a hero in a block of ice for 2 seconds. The next hit breaks it."),
                 Pick(new BoostOption("ICE AGE", Ice, "Every snowball leaves ice. It melts sooner.", (ref BoostMods m) => { m.alwaysIce = true; m.patchTime = 0.6f; }),
                      new BoostOption("DEEP FREEZE", Cold, "Ice slows more and stays 60% longer.", (ref BoostMods m) => { m.iceSpeed = 0.73f; m.patchTime = 1.6f; })),
             },

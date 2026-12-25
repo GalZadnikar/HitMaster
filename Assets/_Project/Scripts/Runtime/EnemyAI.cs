@@ -35,15 +35,17 @@ namespace DawnOfPlay.HitMaster
 
         [Header("From a beginner (X) to a master (Y)")]
         [Tooltip("Chance to see a shot coming.")]
-        public Vector2 dodge = new Vector2(0.28f, 0.72f);
+        public Vector2 dodge = new Vector2(0.26f, 0.78f);
         [Tooltip("Seconds before it starts to dodge.")]
-        public Vector2 reaction = new Vector2(0.34f, 0.16f);
+        public Vector2 reaction = new Vector2(0.34f, 0.14f);
         [Tooltip("Degrees it may aim to the side.")]
-        public Vector2 aimError = new Vector2(9f, 2f);
+        public Vector2 aimError = new Vector2(9.5f, 1.5f);
         [Tooltip("Shortest and longest time it thinks once it could throw.")]
         public Vector2 thinkShort = new Vector2(0.55f, 0.08f), thinkLong = new Vector2(1.7f, 0.6f);
         [Tooltip("Chance to throw the next one right after the last.")]
         public Vector2 burst = new Vector2(0.25f, 0.6f);
+        [Tooltip("Heroes whose first throw from a full hand is the good one (Blaze): chance to wait until the hand is full again.")]
+        public Vector2 patience = new Vector2(0.3f, 0.85f);
         [Tooltip("How quickly it uses a moment of weakness: you are stunned, slowed or busy throwing.")]
         public Vector2 punish = new Vector2(0f, 0.7f);
         [Tooltip("Extra wind-up in seconds, so its throws can be read.")]
@@ -59,12 +61,12 @@ namespace DawnOfPlay.HitMaster
         public float firstThrowDelay = 1.4f;
         [Tooltip("Chance that a throw goes at a bonus box instead of the player, when one is in range.")]
         [Range(0f, 1f)] public float boxInterest = 0.4f;
-        [Tooltip("Splitter champion: chance to aim beside the target and hit it with the split.")]
+        [Tooltip("Splitter champion: chance to aim beside the target and hit it with the split. (Beginners try it less than half as often.)")]
         [Range(0f, 1f)] public float splitShotChance = 0.5f;
         [Tooltip("Warp gates: chance that a throw goes backwards through its own gate into your back, for a beginner and a master.")]
         public Vector2 gateChance = new Vector2(0.18f, 0.4f);
         [Tooltip("How much the skill goes up and down during a match.")]
-        [Range(0f, 0.3f)] public float mood = 0.1f;
+        [Range(0f, 0.3f)] public float mood = 0.07f;
 
         /// <summary>What a style changes, as a factor of the numbers above. 'depth' = where it likes to stand: 0 far back, 1 at the shore, below 0 anywhere.</summary>
         struct Style { public float dodge, think, burst, box, aim, depth; }
@@ -254,6 +256,17 @@ namespace DawnOfPlay.HitMaster
                 move = away.normalized;
                 _nextWander = 0f;
             }
+            else if (_dodging == null)
+            {
+                // poison gas closes in: into the clear before it is here. The less practised ones only go once they are in it
+                Vector3 clear = BrawlGas.Free(pos, Mathf.Lerp(-0.5f, 0.9f, Now)) - pos;
+                clear.y = 0f;
+                if (clear.sqrMagnitude > 0.01f)
+                {
+                    move = clear.normalized;
+                    _nextWander = 0f;
+                }
+            }
 
             fighter.MoveInput = new Vector2(move.x, move.z);
 
@@ -283,6 +296,9 @@ namespace DawnOfPlay.HitMaster
         bool MayThrow => !_reloading && Time.time >= _nextThrow;
         float _nextUlti;
 
+        /// <summary>This hero's first throw from a full hand is better than the others: Blaze's sets the ground on fire, Quill's is a whole handful.</summary>
+        bool FullHandCounts => fighter.Kind == ShotKind.Fire || fighter.Mods.fullHand > 0;
+
         /// <summary>
         /// When the next throw comes. The clock starts once the hand is ready again, so a hero that reloads fast throws often,
         /// and one with several throws in hand sometimes empties it at once.
@@ -294,6 +310,12 @@ namespace DawnOfPlay.HitMaster
                 _reloading = false;
                 bool quick = _handFull && Random.value < Of(burst) * My.burst;
                 _nextThrow = Time.time + (quick ? Random.Range(0.03f, 0.25f) : ThinkTime + (_handFull ? 0.4f : 0f));
+                // the first throw from a full hand is the good one: many wait for it
+                if (FullHandCounts && !fighter.HandFull && Random.value < Of(patience))
+                {
+                    float reload = fighter.reloadTime * (fighter.HasBonus(BonusType.RapidFire) ? fighter.rapidFireCooldownMultiplier : 1f);
+                    _nextThrow = Time.time + (fighter.maxAmmo - fighter.Ammo) * reload + ThinkTime * 0.5f;
+                }
             }
             // a good moment doesn't last
             bool weak = target != null && target.IsAlive && (target.IsStunned || target.IsChilled || target.IsWindingUp);
@@ -403,9 +425,10 @@ namespace DawnOfPlay.HitMaster
                 Vector3 other = fighter.AnyPoint();
                 if (Mathf.Abs(Depth(other) - depth) < Mathf.Abs(Depth(target) - depth)) target = other;
             }
+            target = BrawlGas.Free(target, 1.2f);
             if (Random.value > Of(awareness)) return target;          // careless this time
             for (int i = 0; i < 8 && PathIsDangerous(from, target); i++)
-                target = fighter.AnyPoint();
+                target = BrawlGas.Free(fighter.AnyPoint(), 1.2f);
             return target;
         }
 
@@ -581,7 +604,7 @@ namespace DawnOfPlay.HitMaster
             dir = Quaternion.Euler(0f, Random.Range(-error, error), 0f) * dir;
 
             // splitter: sometimes aim beside the target and catch it with the split
-            if (fighter.Kind == ShotKind.Splitter && Random.value < splitShotChance && distance > 4f)
+            if (fighter.Kind == ShotKind.Splitter && Random.value < splitShotChance * Mathf.Lerp(0.4f, 1.1f, Now) && distance > 4f)
             {
                 Vector3 side = new Vector3(dir.z, 0f, -dir.x).normalized * (Random.value < 0.5f ? -1f : 1f);
                 dir = Seen(predicted) + side * Random.Range(2f, 4f) - pos;
@@ -595,7 +618,7 @@ namespace DawnOfPlay.HitMaster
             if (fighter.CanUlti && Time.time >= _nextUlti)
             {
                 _nextUlti = Time.time + 0.15f;
-                if (fighter.OwnUlti && !fighter.SecondUlti)
+                if (fighter.Lobs(true) && !fighter.SecondUlti)
                 {
                     // it lands on a spot: a trap a step ahead of them, a slow bomb where they are
                     moment |= Random.value < 0.5f;

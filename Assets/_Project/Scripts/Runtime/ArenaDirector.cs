@@ -301,15 +301,26 @@ namespace DawnOfPlay.HitMaster
             return n;
         }
 
-        /// <summary>One trap of this kind on this side, if there is room (Arena mode: somebody bought it).</summary>
-        public Trap DropTrap(Team side, Trap prefab, int most)
+        /// <summary>One trap on this side, if there is room (Arena mode: somebody bought it). Always the spikes, whatever the map has.</summary>
+        public Trap DropTrap(Team side, int most)
         {
-            if (prefab == null || Count(side, true) >= most || !FindSpot(side, minDistanceFromFighter, out Vector3 pos)) return null;
-            var trap = Instantiate(prefab, pos, Quaternion.identity, Parent);
-            trap.NetId = ++_nextId;
+            if (trapPrefab == null || Count(side, true) >= most || !FindSpot(side, minDistanceFromFighter, out Vector3 pos)) return null;
+            var trap = PutTrap(side, pos, ++_nextId);
+            TrapSpawned?.Invoke(trap);
+            return trap;
+        }
+
+        /// <summary>The same trap in this place (on a friend's phone, with the host's number).</summary>
+        public Trap PutTrap(Team side, Vector3 position, int id)
+        {
+            var trap = Instantiate(trapPrefab, position, Quaternion.identity, Parent);
+            trap.NetId = id;
             trap.Init(side);
             return trap;
         }
+
+        /// <summary>The numbers of this one's traps and boxes begin here, so two of them never use the same.</summary>
+        public void CountFrom(int id) => _nextId = id;
 
         bool FindSpot(Team team, float fromFighters, out Vector3 spot)
         {

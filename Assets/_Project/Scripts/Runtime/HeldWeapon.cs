@@ -128,7 +128,7 @@ namespace DawnOfPlay.HitMaster
             float now = Time.time;
             bool winding = now < _windEnd;
             if (_tool != null) _tool.Set(winding || fighter.Ammo >= 1f, fighter.IsCharging ? fighter.Charge01 : fighter.IsBeamLocked ? 1f : 0f);
-            bool want = _tool != null ? fighter.IsAlive && fighter.RenderersVisible : fighter.IsAlive && !fighter.IsStunned && fighter.RenderersVisible && now >= _hideUntil && (winding || fighter.Ammo >= 1f);
+            bool want = _tool != null ? fighter.IsAlive && fighter.RenderersVisible : fighter.IsAlive && (!fighter.IsStunned || fighter.IsFrozen) && fighter.RenderersVisible && now >= _hideUntil && (winding || fighter.Ammo >= 1f);
             _show = Mathf.MoveTowards(_show, want ? 1f : 0f, Time.deltaTime / (want ? Mathf.Max(0.01f, popTime) : 0.05f));
 
             // the claws open when there is nothing to hold

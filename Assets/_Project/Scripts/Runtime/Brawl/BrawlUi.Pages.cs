@@ -11,6 +11,7 @@ namespace DawnOfPlay.HitMaster
     {
         RectTransform _loading, _result, _leave;
         CanvasGroup _loadingGroup;
+        TMP_Text _leaveLine;
         class Bar { public RectTransform fill; public float speed, shown; }
         readonly List<Bar> _bars = new List<Bar>();
         bool _isLoading;
@@ -18,8 +19,11 @@ namespace DawnOfPlay.HitMaster
 
         void MakePages()
         {
-            // the small way out, under the team plates
-            _menu = Key(_safe, "Menu", K.skin.blue, 146f, 70f, 452f, -242f, "LEAVE", 30f, AskToLeave, Top);
+            // the small way out, beside the bar with the rounds
+            _menu = Key(_safe, "Menu", K.round, 84f, 84f, 486f, -246f, null, 0f, AskToLeave, Top);
+            _menu.color = new Color(0.16f, 0.3f, 0.72f);
+            Art(_menu.transform, "Cross", K.close, 40f, 40f, 0f, 0f, Color.white);
+            TwinStickInput.Blockers.Add(_menu.rectTransform);
 
             // ---- leaving
             _leave = Stretch(Box(_root, "Leave", 0f, 0f, 0f, 0f));
@@ -28,7 +32,7 @@ namespace DawnOfPlay.HitMaster
             Art(_leave, "Window", K.plate, 860f, 520f, 0f, 0f, _m.teams[0].color);
             Art(_leave, "Inner", K.plate, 848f, 508f, 0f, 0f, Navy);
             Letters(_leave, "LEAVE THE ARENA?", 66f, 0f, 160f, 780f, Color.white, null, 0f, 40f);
-            Letters(_leave, "Your partner goes with you, and there is no reward.", 36f, 0f, 50f, 740f, Soft, null, 100f, 26f);
+            _leaveLine = Letters(_leave, "", 36f, 0f, 50f, 740f, Soft, null, 100f, 26f);
             Key(_leave, "Stay", K.skin.green, 370f, 140f, -200f, -130f, "STAY", 56f, () => _leave.gameObject.SetActive(false));
             Key(_leave, "Go", K.red, 370f, 140f, 200f, -130f, "LEAVE", 56f, () => _m.Leave());
             _leave.gameObject.SetActive(false);
@@ -69,13 +73,17 @@ namespace DawnOfPlay.HitMaster
 
         static readonly string[] Tips =
         {
-            "Every hero starts at level 1. What counts is what you pick and buy here.",
+            "Every hero starts at level 1. What counts is the cards you take here.",
+            "The first card is free. After that every card has its price.",
+            "You can reroll every card once a round.",
+            "Hide the cards and practise at the dummy. They wait for you.",
+            "The bar on top shows what the cards of the next rounds are about.",
             "Lose a fight and your team loses health. At 0 you are out.",
             "A skull means: one more lost fight and that team is out.",
             "Two wins in a row? You burn, and every win pays more tokens.",
             "Cards with a hero's face are only for that hero.",
-            "The ground gets hot after " + BrawlFight.HeatAfter + " seconds. Finish them before.",
-            "In the prism round there is always one card you can't get anywhere else.",
+            "After " + BrawlGas.After + " seconds poison gas closes in. Get to the middle.",
+            "Prism cards are the strongest. A purple gem on the bar means: prism round.",
             "Somebody in chains? Hit him before he is a giant.",
         };
 
@@ -102,12 +110,13 @@ namespace DawnOfPlay.HitMaster
                 }
             }
             bool over = _result != null || _loading.gameObject.activeSelf;
-            if (_menu.gameObject.activeSelf == over) _menu.gameObject.SetActive(!over);
+            if (_menu.gameObject.activeSelf == over) { _menu.gameObject.SetActive(!over); _roundBar.gameObject.SetActive(!over); }
         }
 
         void AskToLeave()
         {
             if (_result != null || _loading.gameObject.activeSelf) return;
+            _leaveLine.text = _m.friend == null ? "Your partner goes with you, and there is no reward." : "A bot plays on for you, and there is no reward.";
             _leave.SetAsLastSibling();
             _leave.gameObject.SetActive(!_leave.gameObject.activeSelf);
         }
@@ -117,8 +126,7 @@ namespace DawnOfPlay.HitMaster
         public void Result()
         {
             _leave.gameObject.SetActive(false);
-            _table.gameObject.SetActive(false);
-            Shop(false);
+            Home(false);
             StartCoroutine(ShowResult());
         }
 
@@ -165,8 +173,11 @@ namespace DawnOfPlay.HitMaster
             Art(pay, "XP", K.star, 84f, 84f, 60f, 0f, Color.white);
             Letters(pay, "+" + _m.Reward.xp + " XP", 50f, 190f, 0f, 220f, Color.white, null, 0f, 30f);
             var keys = Box(_result, "Keys", 0f, 0f, 0f, -640f);
-            Key(keys, "Again", K.skin.blue, 420f, 160f, -230f, 0f, "PLAY AGAIN", 54f, Again);
-            Key(keys, "Go on", K.skin.green, 420f, 160f, 230f, 0f, "CONTINUE", 58f, () => _m.Leave());
+            // the host starts the next one for both; the friend only has to stay here
+            bool waits = _m.Follows;
+            if (waits) _waitLine = Letters(keys, "PLAY AGAIN?  " + _m.friend.name + " STARTS IT", 36f, 0f, 116f, 1000f, Soft, null, 0f, 22f);
+            else Key(keys, "Again", K.skin.blue, 420f, 160f, -230f, 0f, "PLAY AGAIN", 54f, Again);
+            Key(keys, "Go on", K.skin.green, 420f, 160f, waits ? 0f : 230f, 0f, "CONTINUE", 58f, () => _m.Leave());
             Haptics.Play(won ? HapticKind.Success : HapticKind.Medium);
             for (float t = 0f; t < 1.6f; t += Time.unscaledDeltaTime)
             {
@@ -181,9 +192,24 @@ namespace DawnOfPlay.HitMaster
             while (rays != null) { rays.transform.Rotate(0f, 0f, -9f * Time.unscaledDeltaTime); yield return null; }
         }
 
+        TMP_Text _waitLine;
+
+        /// <summary>The other phone is gone.</summary>
+        public void FriendGone(string name)
+        {
+            Refresh();
+            _leave.gameObject.SetActive(false);
+            if (_waitLine != null) _waitLine.text = name + " LEFT";
+        }
+
         void Again()
         {
             var lobby = _m.lobby;
+            if (_m.Online)
+            {
+                lobby.net.HostStartArena();     // on both phones (LobbyMenu opens it)
+                return;
+            }
             _m.Close();
             BrawlMatch.Open(lobby);
         }

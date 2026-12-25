@@ -40,13 +40,14 @@ namespace DawnOfPlay.HitMaster
 
             for (int i = 0; i < _fills.Length; i++)
             {
-                bool frost = fighter.Kind == ShotKind.Frost;
-                int index = frost ? _fills.Length - 1 - i : i;
+                // the first throw from a full hand leaves ice or fire on the ground: its segment has a colour of its own
+                bool frost = fighter.Kind == ShotKind.Frost, special = frost || fighter.Kind == ShotKind.Fire;
+                int index = special ? _fills.Length - 1 - i : i;
                 float f = Mathf.Clamp01(fighter.Ammo - index);
                 _fills[i].anchorMax = new Vector2(f, 1f);
-                _fillImages[i].color = frost && i == 0
-                    ? (fighter.IceReady ? new Color(.08f,.58f,1f) : new Color(.36f,.72f,1f,.62f))
-                    : (f >= 1f ? fullColor : reloadingColor);
+                _fillImages[i].color = !special || i > 0 ? (f >= 1f ? fullColor : reloadingColor)
+                    : frost ? (fighter.IceReady ? new Color(.08f, .58f, 1f) : new Color(.36f, .72f, 1f, .62f))
+                    : fighter.FireReady ? new Color(1f, .16f, .08f) : new Color(1f, .42f, .3f, .62f);
             }
         }
 

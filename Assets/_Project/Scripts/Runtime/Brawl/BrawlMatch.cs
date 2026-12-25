@@ -8,22 +8,23 @@ namespace DawnOfPlay.HitMaster
 {
     /// <summary>
     /// The Arena mode: four teams of two, last team standing. (In the code it is called Brawl, because Arena is the place a duel is fought in.)
-    ///   Base   : everyone is on one round stage, each team in its own part. A free card out of three, then a shop with three offers.
+    ///   Base   : everyone is on one round stage, each team in its own part, and trains. Three cards lie on the table: in the first round one of
+    ///            them is free, later each has its price, and a new one comes for one that was bought. The player can hide them and train.
     ///   Fights : two battles at the same time, two against two, nobody comes back. Whoever loses costs the team health, more every round.
     /// Everybody starts as a level 1 hero without anything from outside, and gets stronger only by what he picks and buys here.
-    /// First version: the player with a bot as partner against three teams of bots.
+    /// The player's partner is a bot, or a friend on another phone (see BrawlMatch.Online). The three other teams are always bots.
     /// </summary>
-    public class BrawlMatch : MonoBehaviour
+    public partial class BrawlMatch : MonoBehaviour
     {
-        /// <summary>What a lost fight costs, round by round. With it a match has about 7 rounds.</summary>
-        public static readonly int[] Loss = { 15, 20, 25, 30, 35, 40, 50, 60, 75, 100 };
+        /// <summary>What a lost fight costs, round by round. With it the player's match has about 6 rounds (it was 7 with 15, 20, 25...).</summary>
+        public static readonly int[] Loss = { 20, 25, 30, 35, 40, 50, 60, 80, 100 };
         public static int LossIn(int round) => Loss[Mathf.Clamp(round - 1, 0, Loss.Length - 1)];
         /// <summary>Tokens: at the start, after every round (and more each round), for a win, for each win in a row on top, and for a loss.</summary>
-        const int StartTokens = 100, RoundTokens = 90, MoreTokens = 15, WinTokens = 50, StreakTokens = 25, StreakMost = 100, LossTokens = 25;
+        const int StartTokens = 60, RoundTokens = 130, MoreTokens = 20, WinTokens = 50, StreakTokens = 25, StreakMost = 100, LossTokens = 30;
         /// <summary>Everybody gets this much more health every round. Damage grows faster than health with what people pick, and later fights would be over in a moment.</summary>
         public const float RoundHealth = 0.07f;
-        /// <summary>Seconds: for the free card, for the shop, and the least that is left once the other fight is over.</summary>
-        const float PickTime = 12f, ShopTime = 16f, LeastTime = 5f;
+        /// <summary>Seconds at the base: before the first fight, before every other one, and the least that is left once the other fight is over.</summary>
+        const float FirstTime = 20f, BaseTime = 20f, LeastTime = 5f;
         static readonly Vector3 SecondAt = new Vector3(60f, 0f, 0f), BaseAt = new Vector3(-60f, 0f, 0f);
 
         static readonly string[] Names = { "BLUE", "ORANGE", "GREEN", "PINK" };
@@ -46,9 +47,10 @@ namespace DawnOfPlay.HitMaster
         /// <summary>The fight the camera follows although the player isn't in it.</summary>
         public BrawlFight Watching { get; private set; }
         public readonly List<BrawlFight> fights = new List<BrawlFight>();
-        /// <summary>The free cards on the table, null = none.</summary>
-        public PerkOffer[] Cards { get; private set; }
-        public float CardTime { get; private set; }
+        /// <summary>The first round: one of the three cards is a present, and then the table is empty.</summary>
+        public bool Free => round == 1;
+        /// <summary>The cards cover the training ground.</summary>
+        public bool CardsOpen => _ui != null && _ui.CardsOpen;
         /// <summary>Who fights whom in the round that comes next. Teams that rest are not in it.</summary>
         public readonly List<BrawlTeam[]> pairs = new List<BrawlTeam[]>();
         /// <summary>For tests: a bot plays for the player, and nothing waits for a finger.</summary>
@@ -67,8 +69,6 @@ namespace DawnOfPlay.HitMaster
         readonly List<BrawlHero> _all = new List<BrawlHero>();
         readonly Dictionary<GameObject, bool> _hud = new Dictionary<GameObject, bool>();
         readonly List<GameObject> _made = new List<GameObject>();
-        Transform _decor;
-        Vector3 _decorSize;
         int _stage = -1;
         float _started;
 
@@ -77,8 +77,8 @@ namespace DawnOfPlay.HitMaster
 
         // ------------------------------------------------------------------ opening and closing
 
-        /// <summary>The menu starts it. The menu's own screen is already covered or hidden.</summary>
-        public static bool Open(LobbyMenu lobby)
+        /// <summary>The menu starts it. The menu's own screen is already covered or hidden. On a friend's phone with the heroes the host picked.</summary>
+        public static bool Open(LobbyMenu lobby, List<NetSession.ArenaHero> told = null)
         {
             if (Now != null) return false;
             var kit = Resources.Load<BrawlKit>(BrawlKit.Path);
@@ -88,6 +88,8 @@ namespace DawnOfPlay.HitMaster
             Now.lobby = lobby;
             Now.match = lobby.match;
             Now.kit = kit;
+            Now._net = lobby.net != null && lobby.net.InArena ? lobby.net : null;
+            Now._told = told;
             Now.Begin();
             return true;
         }
@@ -108,6 +110,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>The teams: the player and a partner in front, everybody else is a bot with a name, a style and a hero of its own.</summary>
         void Invite()
         {
+            if (Follows) { Meet(_told); return; }
             var people = BotPeople.Crowd(7, PlayerRank.Trophies);
             var used = new HashSet<int> { Champions.Selected };
             int next = 0;
@@ -126,6 +129,12 @@ namespace DawnOfPlay.HitMaster
                         h.look = Skins.Mine;
                         continue;
                     }
+                    if (t == 0 && Online)
+                    {
+                        Welcome(h);
+                        used.Add(h.Hero);
+                        continue;
+                    }
                     h.person = people[next++];
                     h.name = h.person.name;
                     // every hero once, as long as there are enough for the player's level; never two of the same in one team
@@ -135,6 +144,7 @@ namespace DawnOfPlay.HitMaster
                     h.look = Skins.ForBot(hero);
                 }
             }
+            if (Online) TellHeroes();
         }
 
         /// <summary>Everything as it was. Called for every way out.</summary>
@@ -146,10 +156,12 @@ namespace DawnOfPlay.HitMaster
             foreach (var fight in fights) fight.Sweep();
             fights.Clear();
             Fighter.HoldFire = false;
+            _net = null;
             foreach (var h in _all)
             {
                 var f = h.body;
                 if (f == null) continue;
+                f.isRemote = false;
                 f.ground = null;
                 f.perks = null;
                 f.safe = f.chained = false;
@@ -181,9 +193,13 @@ namespace DawnOfPlay.HitMaster
 
         public void Leave()
         {
+            bool walksOut = Online && !_over;
             Close();
-            lobby.BackToMenu();
+            // the friend goes on with a bot. After the end the party stays together
+            if (walksOut) lobby.ShowMenu(null);
+            else lobby.BackToMenu();
         }
+        bool _over;
 
         void OnDestroy() { if (Now == this) Now = null; }
 
@@ -203,6 +219,7 @@ namespace DawnOfPlay.HitMaster
             _director2.trapPrefab = match.director.trapPrefab;
             _director2.blockerPrefab = match.director.blockerPrefab;
             _director2.place = _second;
+            _director2.CountFrom(100000);
             HideHud();
             ShowCourt(true);
 
@@ -211,9 +228,12 @@ namespace DawnOfPlay.HitMaster
             for (int i = 0; i < _all.Count; i++)
             {
                 var h = _all[i];
-                h.body = i < 4 ? scene[i] : Copy(_court.rival);
+                // (the player's own body is his, also when he is the second one of the team)
+                h.body = h == me ? match.player : h.team == me.team ? _court.ally : i < 4 ? scene[i] : Copy(_court.rival);
                 h.body.gameObject.SetActive(true);
-                h.brain = h.you && !Auto ? null : h.body.GetComponent<EnemyAI>();
+                var mind = h.body.GetComponent<EnemyAI>();
+                if (mind != null) mind.enabled = false;
+                h.brain = h.remote || (h.you && !Auto) ? null : mind;
                 if (h.you && Auto) h.brain = OwnBot(h.body);
                 if (h.brain != null)
                 {
@@ -221,7 +241,7 @@ namespace DawnOfPlay.HitMaster
                     if (h.person != null) h.brain.Meet(h.person, PlayerRank.BotSkill);
                     else h.brain.Meet(null, PlayerRank.BotSkill);
                 }
-                h.bar = Bar(h, i);
+                h.bar = Bar(h);
                 h.body.extraWindup = 0f;
                 yield return null;
             }
@@ -238,6 +258,7 @@ namespace DawnOfPlay.HitMaster
             var bar = CopyBar(_court.rivalHud, _home.dummies[0]);
             _dummyBar = bar.gameObject;
             foreach (var t in teams) SendHome(t);
+            if (Online) Connect();
         }
 
         GameObject _dummyBar;
@@ -294,7 +315,7 @@ namespace DawnOfPlay.HitMaster
         Sprite _blueBar, _redBar;
         Color _blueInk, _redInk;
 
-        FighterHud Bar(BrawlHero h, int i)
+        FighterHud Bar(BrawlHero h)
         {
             if (_blueBar == null)
             {
@@ -303,9 +324,9 @@ namespace DawnOfPlay.HitMaster
                 if (b != null) { _blueBar = b.sprite; _blueInk = b.color; }
                 if (r != null) { _redBar = r.sprite; _redInk = r.color; }
             }
-            if (i == 1) return _court.allyHud;
-            if (i == 3) return _court.rivalHud;
-            if (i == 0 || i == 2)
+            if (h.body == _court.ally) return _court.allyHud;
+            if (h.body == _court.rival) return _court.rivalHud;
+            if (h.body == match.player || h.body == match.enemy)
                 foreach (var hud in _court.allyHud.transform.parent.GetComponentsInChildren<FighterHud>(true))
                     if (hud.fighter == h.body) return hud;
             return CopyBar(_court.rivalHud, h.body);
@@ -375,65 +396,61 @@ namespace DawnOfPlay.HitMaster
             _court.extras.SetActive(on);
             arena.playerIsland.gameObject.SetActive(!on);
             arena.enemyIsland.gameObject.SetActive(!on);
-            if (_decor != null) _decor.localScale = _decorSize;
-            _decor = null;
-            if (!on) _stages.Apply(_stages.Current);
+            if (on) return;
+            _court.Lay(-1);
+            _stages.Apply(_stages.Current);
+        }
+
+        int _nextStage;
+
+        void PickCourt()
+        {
+            var open = new List<int>();
+            for (int i = 0; i < _stages.stages.Length; i++) if (!_stages.stages[i].eventOnly && i != _stage) open.Add(i);
+            _nextStage = open[Random.Range(0, open.Count)];
         }
 
         /// <summary>Another map every round, the same one for both battles.</summary>
         void NextCourt()
         {
-            var open = new List<int>();
-            for (int i = 0; i < _stages.stages.Length; i++) if (!_stages.stages[i].eventOnly && i != _stage) open.Add(i);
-            _stage = open[Random.Range(0, open.Count)];
-            if (_decor != null) _decor.localScale = _decorSize;
+            _stage = _nextStage;
             _stages.Apply(_stage);
             var arena = Arena.Instance;
             arena.Shape = _second.Shape = CourtShape.Rectangle;
             arena.playerIsland.gameObject.SetActive(false);
             arena.enemyIsland.gameObject.SetActive(false);
-            _decor = _court.scenery[_stage];
-            _decorSize = _decor.localScale;
-            _decor.localScale = Vector3.Scale(_decorSize, new Vector3(1.83f, 1f, 1.2f));
-            foreach (var court in _court.courts) Dye(court, court.transform.position.z < 0f);
+            _court.Lay(_stage);
 
             if (_copy != null) Destroy(_copy);
             _copy = null;
             if (pairs.Count < 2) return;
             _copy = new GameObject("Second court");
             _copy.transform.position = SecondAt;
-            var decor = Instantiate(_decor.gameObject, _copy.transform);
-            decor.transform.localPosition = _decor.position;
-            decor.transform.localRotation = _decor.rotation;
-            decor.transform.localScale = _decor.lossyScale;
+            var around = _stage < _court.wide.Length ? _court.wide[_stage] : null;
+            if (around != null) Instantiate(around, _copy.transform).transform.localPosition = Vector3.zero;
             foreach (var court in _court.courts)
             {
                 var twin = Instantiate(court, _copy.transform);
                 twin.transform.localPosition = court.transform.position;
                 twin.transform.localRotation = court.transform.rotation;
                 twin.transform.localScale = court.transform.lossyScale;
-                Dye(twin, court.transform.position.z < 0f);
+                _court.Paint(twin, _stage, court.transform.position.z < 0f);
             }
         }
 
-        void Dye(Renderer court, bool blue)
-        {
-            var block = new MaterialPropertyBlock();
-            block.SetFloat("_Stage", _stage);
-            block.SetColor("_Team", blue ? new Color(.07f, .57f, 1f) : new Color(1f, .26f, .23f));
-            court.SetPropertyBlock(block);
-        }
-
         // ------------------------------------------------------------------ the camera
+
+        /// <summary>With the cards over the lower half of the screen: the player's part of the base above them. Without: the whole base in the middle, like a match.</summary>
+        static readonly CameraShake.Look OverCards = new CameraShake.Look { z = -5f, pitch = 52f, wide = 12.5f, lift = 0.1f },
+            WholeBase = new CameraShake.Look { z = -5f, pitch = 52f, wide = 13f, lift = -0.085f };
 
         void LookAtBase()
         {
             Watching = null;
             Sea(false);
-            bool train = _ui != null && _ui.Training;
             _rig.TeamView = false;
             _rig.focus = BaseAt;
-            _rig.look = train ? new CameraShake.Look { z = -5f, pitch = 52f, wide = 12.5f, lift = 0.1f } : new CameraShake.Look { z = -0.3f, pitch = 56f, wide = 19.6f, lift = 0.105f };
+            _rig.look = _ui != null && _ui.CardsOpen ? OverCards : WholeBase;      // it glides from one to the other
             if (GameFeel.Instance == null) return;
             GameFeel.Instance.focus = BaseAt;
             GameFeel.Instance.mute = NotMine;
@@ -460,7 +477,7 @@ namespace DawnOfPlay.HitMaster
             GameFeel.Instance.mute = null;
         }
 
-        /// <summary>The player opened or closed the training ground.</summary>
+        /// <summary>The player opened the cards or hid them.</summary>
         public void Trained()
         {
             if (AtBase && Watching == null) LookAtBase();
@@ -485,7 +502,7 @@ namespace DawnOfPlay.HitMaster
                 h.Dress();
                 f.ResetForRound(part.At(6.5f, h.seat == 0 ? -1.5f : 1.5f));
                 f.opponent = _home.dummies[t.index];
-                _home.dummies[t.index].opponent = t.heroes[0].body;     // it looks at you
+                _home.dummies[t.index].opponent = (t == me.team ? me : t.heroes[0]).body;     // it looks at you
                 f.transform.rotation = Quaternion.LookRotation(-part.away);
                 if (h.brain != null)
                 {
@@ -528,6 +545,13 @@ namespace DawnOfPlay.HitMaster
         /// <summary>For the clocks at the base: they stand still while the debug panel holds the game, and don't run on while the phone is asleep.</summary>
         static float Dt => Time.timeScale > 0f ? Mathf.Min(0.1f, Time.unscaledDeltaTime) : 0f;
 
+        /// <summary>Anybody in this match has this card.</summary>
+        public bool Somebody(string id)
+        {
+            foreach (var t in teams) if (t != null && t.Has(id)) return true;
+            return false;
+        }
+
         /// <summary>One more lost fight and this team is out.</summary>
         public bool InDanger(BrawlTeam t) => !t.Out && t.hp <= LossIn(round);
 
@@ -557,56 +581,57 @@ namespace DawnOfPlay.HitMaster
         }
         int _turn;
 
-        // ---- the cards and the shop
+        // ---- the cards
 
-        /// <summary>The player takes one of the three free cards.</summary>
-        public void TakeCard(int i)
+        /// <summary>The player takes this card: the present of the first round, or for its price. False = he can't pay it.</summary>
+        public bool Take(int i)
         {
-            if (Cards == null || i < 0 || i >= Cards.Length) return;
-            var o = Cards[i];
-            Cards = null;
-            Give(me, o);
-            _ui.CardTaken(i);
-        }
-
-        /// <summary>Each card and each offer can be swapped once for free.</summary>
-        public bool SwapCard(int i)
-        {
-            if (Cards == null || Cards[i].swapped) return false;
-            Cards[i] = Perks.Draw(me, Perks.RoundOf(round - 1), round, Cards);
-            Cards[i].swapped = true;
+            if (!AtBase || me.cards == null || i < 0 || i >= me.cards.Length) return false;
+            if (!Free) return Purchase(me, i);
+            Give(me, me.cards[i]);
+            me.cards = null;
             return true;
         }
 
-        public bool SwapOffer(int i)
+        /// <summary>Another card in this place. That works once a round for each of the three.</summary>
+        public bool Reroll(int i) => AtBase && Swap(me, i);
+
+        bool Swap(BrawlHero h, int i)
         {
-            if (me.shop == null || me.shop[i].swapped) return false;
-            me.shop[i] = Perks.Draw(me, null, round, me.shop);
-            me.shop[i].swapped = true;
+            if (h.cards == null || h.cards[i].swapped) return false;
+            h.cards[i] = Perks.Draw(h, Free ? Perks.RoundOf(round - 1) : (PerkKind?)null, round, h.cards);
+            h.cards[i].swapped = true;
             return true;
         }
 
-        public bool Buy(int i)
+        /// <summary>There is something on the player's table for him: a present, a card he can pay, or a reroll that may bring one.</summary>
+        public bool CanTake
         {
-            if (!Purchase(me, i)) return false;
-            return true;
+            get
+            {
+                if (me.cards == null) return false;
+                if (Free) return true;
+                foreach (var o in me.cards) if (o.Price <= me.tokens || (!o.swapped && me.tokens >= Perks.Prices[0])) return true;
+                return false;
+            }
         }
 
         bool Purchase(BrawlHero h, int i)
         {
-            var o = h.shop != null ? h.shop[i] : null;
+            var o = h.cards != null ? h.cards[i] : null;
             if (o == null || h.tokens < o.Price) return false;
             h.tokens -= o.Price;
             bool swapped = o.swapped;
             Give(h, o);
-            h.shop[i] = Perks.Draw(h, null, round, h.shop);
-            h.shop[i].swapped = swapped;     // the free swap belongs to the place, not to the card
+            h.cards[i] = Perks.Draw(h, null, round, h.cards);
+            h.cards[i].swapped = swapped;     // the reroll belongs to the place, not to the card
             return true;
         }
 
         void Give(BrawlHero h, PerkOffer o)
         {
             h.Take(o);
+            TellCard(h, o);
             if (h.body == null || !h.body.safe || h.team.Out) return;
             h.Dress();
             var feel = GameFeel.Instance;
@@ -614,28 +639,31 @@ namespace DawnOfPlay.HitMaster
             if (feel != null && h.you) feel.Spawn(feel.burstVfx, h.body.transform.position + Vector3.up * 0.1f, Quaternion.identity, BrawlUi.TierColor(o.tier));
         }
 
-        /// <summary>Bots shop once a round, as soon as they are back from their fight.</summary>
+        /// <summary>Bots take their cards once a round, as soon as they are back from their fight.</summary>
         void ShopOnce(BrawlHero h)
         {
-            if ((h.you && !Auto) || h.team.Out || h.shopped == round) return;
+            if ((h.you && !Auto) || h.remote || h.team.Out || h.shopped == round) return;
             h.shopped = round;
             BotShops(h);
         }
 
-        /// <summary>A bot takes a card and spends its tokens, like somebody who knows roughly what is good.</summary>
+        /// <summary>A bot has the same three cards, prices and rerolls as the player, and chooses like somebody who knows roughly what is good.</summary>
         void BotShops(BrawlHero h)
         {
-            var cards = Perks.Deal(h, Perks.RoundOf(round - 1), round);
-            h.Take(Best(h, cards, int.MaxValue));
-            if (h.shop == null) h.shop = Perks.Deal(h, null, round);
-            for (int turn = 0; turn < 6; turn++)
-            {
-                var o = Best(h, h.shop, h.tokens);
-                // sometimes something better is worth waiting for
-                if (o == null || (turn > 0 && Random.value < 0.25f)) break;
-                Purchase(h, System.Array.IndexOf(h.shop, o));
-            }
-            for (int i = 0; i < 3; i++) if (Random.value < 0.6f) h.shop[i] = Perks.Draw(h, null, round, h.shop);
+            h.cards = Perks.Deal(h, Perks.RoundOf(round - 1), round);
+            if (Free) Give(h, Best(h, h.cards, int.MaxValue));
+            else
+                for (int turn = 0; turn < 12; turn++)
+                {
+                    // now and then something better is worth saving for
+                    if (turn > 0 && Random.value < 0.12f) break;
+                    var o = Best(h, h.cards, h.tokens);
+                    if (o != null) { Purchase(h, System.Array.IndexOf(h.cards, o)); continue; }
+                    int dear = System.Array.FindIndex(h.cards, c => !c.swapped);
+                    if (dear < 0 || h.tokens < Perks.Prices[0]) break;
+                    Swap(h, dear);
+                }
+            h.cards = null;
             if (h.body != null && h.body.safe) h.Dress();
         }
 
@@ -656,8 +684,9 @@ namespace DawnOfPlay.HitMaster
 
         public void GetReady()
         {
-            if (!AtBase || Cards != null) return;
+            if (!AtBase || (Free && me.cards != null)) return;      // the present comes first
             Ready = !Ready;
+            TellReady();
         }
 
         public void Watch(BrawlFight fight)
@@ -687,19 +716,21 @@ namespace DawnOfPlay.HitMaster
             yield return null;
             yield return Build();
             _turn = Random.Range(0, 3);
-            Pair();
+            if (!Follows) Pair();
             LookAtBase();
             _home.Paint(teams, Next(me.team));
             // drawn once behind the loading screen, so nothing stutters when the first beast is chained in a fight
             var warm = kit.chainLink != null ? BrawlChains.Put(me.body, kit) : null;
             for (int i = 0; i < 4; i++) yield return null;
             if (warm != null) warm.Gone();
+            yield return Meet();
             while (Time.unscaledTime < from + (Auto ? 0.5f : 3.4f)) yield return null;
             _ui.Loading(false);
 
             while (true)
             {
                 yield return AtTheBase();
+                if (me.team.Out || Alive < 2) break;    // (only a phone that was asleep hears about it here)
                 yield return Fight();
                 if (me.team.Out || Alive < 2) break;
             }
@@ -710,43 +741,55 @@ namespace DawnOfPlay.HitMaster
         {
             AtBase = true;
             Ready = false;
-            clock = ShopTime;
+            clock = Free ? FirstTime : BaseTime;
             foreach (var h in _all)
             {
                 var busy = FightOf(h.team);
                 if (busy == null || busy.done) ShopOnce(h);
             }
-            if (!Auto)
+            if (Auto) _ui.Home(true);
+            else
             {
-                if (me.shop == null) me.shop = Perks.Deal(me, null, round);
-                else for (int i = 0; i < 3; i++) me.shop[i].swapped = false;
-                Cards = Perks.Deal(me, Perks.RoundOf(round - 1), round);
-                CardTime = PickTime;
+                me.cards = Perks.Deal(me, Perks.RoundOf(round - 1), round);
                 _ui.Deal();
-                while (Cards != null)
-                {
-                    CardTime -= Dt;
-                    if (CardTime <= 0f) TakeCard(Random.Range(0, 3));
-                    yield return null;
-                }
             }
-            _ui.Shop(true);
             Trained();
             while (true)
             {
-                bool others = OtherFight != null;
-                if (Ready || Auto) clock = Mathf.Min(clock, others ? clock : 0f);
+                SettleOthers();
+                bool others = OtherFight != null || ComingBack;
+                if (Follows)
+                {
+                    // the host says when it goes on; until then this clock only shows it
+                    if (_call != null || me.team.Out || Alive < 2) break;
+                    if (others) clock = Mathf.Max(clock, LeastTime);
+                    if (!others || clock > LeastTime) clock = Mathf.Max(0f, clock - Dt);
+                    yield return null;
+                    continue;
+                }
+                if ((Ready && (friend == null || FriendReady)) || Auto) clock = Mathf.Min(clock, others ? clock : 0f);
                 else if (others) clock = Mathf.Max(clock, LeastTime);
                 if (!others || clock > LeastTime) clock -= Dt;
                 if (clock <= 0f && !others) break;
                 yield return null;
             }
             foreach (var h in _all) ShopOnce(h);
-            if (pairs.Count == 0) Pair();
+            // the clock ran out over the present: chance decides
+            if (!Auto && Free && me.cards != null) Take(Random.Range(0, 3));
+            if (Follows)
+            {
+                if (_call == null) yield break;
+                FollowCall();
+            }
+            else
+            {
+                if (pairs.Count == 0) Pair();
+                PickCourt();
+                TellFight();
+            }
             AtBase = false;
-            Cards = null;
             if (Watching != null) LookAtBase();
-            _ui.Shop(false);
+            _ui.Home(false);
             match.controlsRoot.SetActive(false);
         }
 
@@ -763,8 +806,10 @@ namespace DawnOfPlay.HitMaster
                 bool here = System.Array.IndexOf(p, me.team) >= 0 || (mine == null && fights.Count == 0 && pairs.Count == 1);
                 bool swap = p[1] == me.team;
                 var fight = new BrawlFight(swap ? p[1] : p[0], swap ? p[0] : p[1], here ? Arena.Instance : _second, here ? match.director : _director2, kit);
-                fight.Hot += f => { if (f == FightOf(me.team) || f == Watching) _ui.Banner("IT'S GETTING HOT!", new Color(1f, 0.45f, 0.15f), 1.8f, "THE GROUND BURNS EVERYBODY"); };
+                fight.Gassed += f => { if ((f == FightOf(me.team) && !AtBase) || f == Watching) _ui.Banner("POISON GAS!", GameFeel.PoisonColor, 1.5f, "GET TO THE MIDDLE!"); };
                 fight.round = round;
+                fight.index = fights.Count;
+                fight.follows = Follows;
                 fights.Add(fight);
             }
             foreach (var f in fights)
@@ -772,6 +817,7 @@ namespace DawnOfPlay.HitMaster
                 foreach (var t in new[] { f.blue, f.red }) foreach (var h in t.heroes) h.body.leash = 0f;
                 f.Place();
             }
+            TellPlaced(round);
             Bars(true);
             var own = FightOf(me.team);
             if (own != null) LookAtFight(own);
@@ -782,21 +828,23 @@ namespace DawnOfPlay.HitMaster
             if (own != null) _ui.Banner("ROUND " + round, Color.white, 1f, InDanger(me.team) ? "LOSE AND YOU ARE OUT!" : InDanger(mine) ? "WIN AND THEY ARE OUT!" : "THE LOSERS LOSE " + LossIn(round));
             float until = Time.time + (own != null ? 1.1f : 0.5f);
             while (Time.time < until) yield return null;
+            yield return Together();
             foreach (var f in fights) f.Begin();
+            CatchUp();
             if (own != null) _ui.Banner("FIGHT!", new Color(1f, 0.85f, 0.2f), 0.8f);
 
             if (own == null)
             {
-                // the player rests: the shop is open, and there is something to watch
-                _ui.Shop(true);
+                // the player rests: he can train, take another card, and there is something to watch
+                _ui.Home(true);
                 Trained();
-                _ui.Banner("YOU REST THIS ROUND", new Color(0.6f, 0.9f, 1f), 2.2f, "WATCH THE OTHERS, OR GO SHOPPING");
+                _ui.Banner("YOU REST THIS ROUND", new Color(0.6f, 0.9f, 1f), 2.2f, "WATCH THE OTHERS, OR TRAIN");
                 clock = 0f;
                 while (OtherFight != null) yield return null;
                 float wait = Time.unscaledTime + (Auto ? 0.2f : 2.2f);
                 while (Time.unscaledTime < wait) yield return null;
                 if (Watching != null) Watch(null);
-                _ui.Shop(false);
+                _ui.Home(false);
                 match.controlsRoot.SetActive(false);
                 AtBase = false;
                 NextRound();
@@ -810,7 +858,7 @@ namespace DawnOfPlay.HitMaster
                 {
                     down = true;
                     match.controlsRoot.SetActive(false);
-                    _ui.Banner("YOU ARE DOWN", new Color(1f, 0.4f, 0.35f), 1.6f, me.team.heroes[1].name + " FIGHTS ON");
+                    _ui.Banner("YOU ARE DOWN", new Color(1f, 0.4f, 0.35f), 1.6f, me.team.Mate(me).name + " FIGHTS ON");
                 }
                 yield return null;
             }
@@ -835,10 +883,12 @@ namespace DawnOfPlay.HitMaster
 
         void NextRound()
         {
+            SettleOthers();
             round++;
             // who is next is known as soon as nobody can drop out any more in the fight that still goes on
             var other = OtherFight;
-            if (other == null || (other.blue.hp > LossIn(other.round) && other.red.hp > LossIn(other.round))) Pair();
+            if (Follows) FollowPairs();
+            else if (other == null || (other.blue.hp > LossIn(other.round) && other.red.hp > LossIn(other.round))) { Pair(); TellPairs(); }
             else pairs.Clear();
             _home.Paint(teams, Next(me.team));
             _ui.Refresh();
@@ -846,11 +896,17 @@ namespace DawnOfPlay.HitMaster
 
         void Update()
         {
-            foreach (var f in fights)
-            {
-                f.Tick(Time.deltaTime);
-                if (f.done && !f.booked && f != FightOf(me.team)) Settle(f);
-            }
+            foreach (var f in fights) f.Tick(Time.deltaTime);
+            SettleOthers();
+        }
+
+        /// <summary>
+        /// Books the fights of the others that are over. A fight can end in the middle of a frame, by a shot. Whatever decides about the next round
+        /// asks here first, or a team that has just dropped out would be paired once more.
+        /// </summary>
+        void SettleOthers()
+        {
+            foreach (var f in fights) if (f.done && !f.booked && f != FightOf(me.team)) Settle(f);
         }
 
         /// <summary>A fight is over: health, tokens and streaks. The fight of the player settles itself (Fight).</summary>
@@ -858,11 +914,18 @@ namespace DawnOfPlay.HitMaster
         {
             if (f.booked) return;
             f.booked = true;
-            int r = f.round;
-            var won = f.winner;
-            var lost = f.loser;
+            TellOver(f);
+            Book(f.winner, f.loser, f.round);
+            Fought?.Invoke(f);
+            if (f != FightOf(me.team)) StartCoroutine(Return(f));
+        }
+
+        void Book(BrawlTeam won, BrawlTeam lost, int r)
+        {
             int standing = Alive;
             lost.hp = Mathf.Max(0, lost.hp - LossIn(r));
+            won.results.Add(1);
+            lost.results.Add(-1);
             won.streak++;
             won.wins++;
             lost.streak = 0;
@@ -873,32 +936,43 @@ namespace DawnOfPlay.HitMaster
             if (!_paid.Contains(r))
             {
                 _paid.Add(r);
-                foreach (var t in teams) if (!t.Out && t != won && t != lost && FightOf(t) == null) foreach (var h in t.heroes) h.tokens += pay + LossTokens + Mathf.RoundToInt(h.Sum("bank"));
+                foreach (var t in teams)
+                {
+                    if (t.Out || t == won || t == lost || FightOf(t) != null) continue;
+                    t.results.Add(0);
+                    foreach (var h in t.heroes) h.tokens += pay + LossTokens + Mathf.RoundToInt(h.Sum("bank"));
+                }
             }
             if (lost.Out) lost.place = standing;
             _ui.Hit(lost, LossIn(r));
-            Fought?.Invoke(f);
-            if (f != FightOf(me.team)) StartCoroutine(Return(f));
         }
         readonly HashSet<int> _paid = new HashSet<int>();
+
+        /// <summary>Fights that are over but not swept yet. The next round waits for them, or their teams would be sent home out of their next fight.</summary>
+        int _walking;
+        public bool ComingBack => _walking > 0;
 
         /// <summary>The other fight is over: they walk back to the base a moment later.</summary>
         IEnumerator Return(BrawlFight f)
         {
+            _walking++;
             float until = Time.unscaledTime + (Auto ? 0.1f : 1.8f);
             while (Time.unscaledTime < until) yield return null;
+            _walking--;
             if (Watching == f) Watch(null);
+            if (!fights.Contains(f)) yield break;       // (a friend's phone was told to go on in the meantime)
             f.Sweep();
             SendHome(f.blue);
             SendHome(f.red);
             if (round > f.round) foreach (var t in new[] { f.blue, f.red }) foreach (var h in t.heroes) ShopOnce(h);
-            if (pairs.Count == 0 && OtherFight == null) { Pair(); _home.Paint(teams, Next(me.team)); }
+            if (!Follows && pairs.Count == 0 && OtherFight == null) { Pair(); TellPairs(); _home.Paint(teams, Next(me.team)); }
             _ui.Refresh();
         }
 
         IEnumerator End()
         {
             AtBase = false;
+            _over = true;
             if (me.team.place == 0) me.team.place = 1;
             var left = new List<BrawlTeam>();
             foreach (var t in teams) if (t.place == 0) left.Add(t);
@@ -911,13 +985,28 @@ namespace DawnOfPlay.HitMaster
             yield break;
         }
 
+        /// <summary>Where the match stands, in one line for test logs.</summary>
+        public string Line()
+        {
+            var line = new System.Text.StringBuilder("arena round " + round + (AtBase ? " base " + clock.ToString("F0") : "") + (Ready ? " ready" : "") + (FriendReady ? " friend-ready" : "") + (_over ? " over" : ""));
+            foreach (var t in teams)
+            {
+                line.Append(" | ").Append(t.name[0]).Append(t.hp).Append(" w").Append(t.wins);
+                foreach (var h in t.heroes)
+                    line.Append(" ").Append(h.you ? "ME:" : h == friend ? "FRIEND:" : "").Append(h.Def.displayName).Append(h.body != null ? (h.body.isRemote ? "~" : "=") + Mathf.CeilToInt(h.body.Health) : "")
+                        .Append("/").Append(h.owned.Count).Append("c").Append(h.tokens);
+            }
+            foreach (var f in fights) line.Append(" | fight ").Append(f.blue.name[0]).Append(f.red.name[0]).Append(f.done ? " won by " + f.winner.name : f.live ? " " + f.time.ToString("F1") + "s" : " waits");
+            return line.ToString();
+        }
+
         // ---- for the debug panel
 
         /// <summary>The player's fight ends now.</summary>
         public void Decide(bool won)
         {
             var f = FightOf(me.team);
-            if (f != null && f.live) f.Finish(won ? me.team : f.Other(me.team));
+            if (f != null && f.live && !Follows) f.Finish(won ? me.team : f.Other(me.team));
         }
 
         /// <summary>A card for free, as strong as it gets. In a fight it counts from the next one on.</summary>
@@ -925,7 +1014,7 @@ namespace DawnOfPlay.HitMaster
         {
             var tier = perk.In(PerkTier.Prism) ? PerkTier.Prism : perk.In(PerkTier.Rare) ? PerkTier.Rare : PerkTier.Common;
             Give(me, new PerkOffer { perk = perk, tier = tier });
-            _ui.Shop(_ui.ShopOn);
+            _ui.RefreshOwn();
         }
 
         public MatchReward Reward { get; private set; }

@@ -162,12 +162,12 @@ namespace DawnOfPlay.HitMaster
             }
             bool arena = match.InMatch && match.Mode == MatchMode.Brawl;
             bool fight = Tutorial.Running || arena || (match.InMatch && match.MatchLive);
-            bool on = !_hidden && !(arena && BrawlMatch.Now != null && BrawlMatch.Now.Cards != null) && (fight || (menu != null && menu.AtHome && lobby.root.activeInHierarchy));
+            bool on = !_hidden && !(arena && BrawlMatch.Now != null && BrawlMatch.Now.CardsOpen) && (fight || (menu != null && menu.AtHome && lobby.root.activeInHierarchy));
             Show("Safe/Open", on);
             if (!on) return;
-            // home: under the buttons on the left. In a match: across from the chat button. In the Arena mode its keys are on the right
+            // home: under the buttons on the left. In a match: across from the chat button. In the Arena mode its keys are on the right (and at the base the tokens lie further down)
             _open.anchorMin = _open.anchorMax = new Vector2(fight && !arena ? 1f : 0f, 0.5f);
-            _open.anchoredPosition = arena ? new Vector2(66f, -150f) : fight ? new Vector2(-66f, -150f) : new Vector2(70f, 76f);
+            _open.anchoredPosition = arena ? new Vector2(66f, BrawlMatch.Now != null && BrawlMatch.Now.AtBase ? 170f : -150f) : fight ? new Vector2(-66f, -150f) : new Vector2(70f, 76f);
             Txt("Safe/Open/Label", _fps ? _frames + " FPS\n<size=70%>worst " + _slowest.ToString("0") + " ms</size>" : Cheating ? "CHEATS" : "DEBUG");
         }
 

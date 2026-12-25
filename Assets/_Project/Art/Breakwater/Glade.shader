@@ -9,6 +9,7 @@ Shader "HitMaster/Glade" {
  #pragma vertex vert
  #pragma fragment frag
  #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+ #include "TeamWater.hlsl"
  TEXTURE2D(_Tide);
  SAMPLER(sampler_Tide);
  struct Varyings { float4 positionCS : SV_POSITION; float2 p : TEXCOORD0; };
@@ -20,13 +21,19 @@ Shader "HitMaster/Glade" {
     return o;
  }
  half4 frag(Varyings i) : SV_Target {
-    float2 p = i.p;
+    float2 p = TeamPlace(i.p);
     float t = _Time.y * .016;
     half3 wide = SAMPLE_TEXTURE2D(_Tide,sampler_Tide,p*.043+.31).rgb;
     half3 fine = SAMPLE_TEXTURE2D(_Tide,sampler_Tide,p*.19+wide.r*.05).rgb;
     // how far from the shore of the nearer island, in metres; the bank wobbles
     float shore = length(float2(p.x*.93, abs(p.y)-6.9)) - 6;
     float bank = shore - 2.05 - 1.15*(wide.r-.5) - .35*(fine.g-.5);
+    if (_TeamCourt > .5)
+    {
+        // around the wide courts the brook is narrower, and it widens where the channel comes out at the sides
+        shore = TeamShore(p);
+        bank = shore - 1.12 - .55*exp(-p.y*p.y*.35) - .85*(wide.r-.5) - .35*(fine.g-.5);
+    }
 
     // ---- the brook
     half3 a = SAMPLE_TEXTURE2D(_Tide,sampler_Tide,p*float2(.085,.12)+float2(t,t*.4)).rgb;
@@ -38,6 +45,7 @@ Shader "HitMaster/Glade" {
     half touch = 1-smoothstep(.0,.16,abs(bank+.13+.07*sin(_Time.y*1.1+p.x*1.7+p.y)));
     half ring = 1-smoothstep(.0,.14,abs(shore-.34-.05*sin(_Time.y*1.3+p.x*2)));
     water = lerp(water,half3(.40,.78,.60),.38*max(touch,ring));
+    water *= 1-.45*_TeamCourt*(1-smoothstep(.0,.42,shore));     // the bank throws its shade on it
 
     // ---- moss, leaves and shade
     half patch = smoothstep(.32,.72,wide.g*.6+fine.r*.5);
@@ -50,7 +58,8 @@ Shader "HitMaster/Glade" {
     // sun through the leaves, wandering slowly; the forest closes in further out
     half sun = wide.b + .07*sin(_Time.y*.45+p.x*.42+p.y*.31);
     col *= .84+.42*smoothstep(.42,.72,sun);
-    half away = saturate(max(abs(p.x)-6.5,abs(p.y-.8)-12.2)*.17);
+    float2 open = _TeamCourt > .5 ? float2(10.2,14.2) : float2(6.5,12.2);
+    half away = saturate(max(abs(p.x)-open.x,abs(p.y-.8)-open.y)*.17);
     col = lerp(col,half3(.006,.028,.040),away*.86);
     return half4(col,1);
  }

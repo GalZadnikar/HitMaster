@@ -1,10 +1,11 @@
+#include "stages.h"
 static double winU(Hero a,Hero b,float sa,float sb,int N,int ua,int ub){double w=0;for(int k=0;k<N;k++){int x=(int)(R()*6)%6,y=(int)(R()*6)%6;if(k&1)w+=!duel(b,a,sb,sa,ub,ua,y,x,0);else w+=duel(a,b,sa,sb,ua,ub,x,y,0);}return w/N;}
 static double winOf(Hero a,Hero b,float sa,float sb,int N,Res*o,int u){Res r={0};double w=0;for(int k=0;k<N;k++){int x=(int)(R()*6)%6,y=(int)(R()*6)%6;if(k&1){Res q={0};duel(b,a,sb,sa,u,u,y,x,&q);w+=1-q.win;r.len+=q.len;r.kos+=q.kos;r.throws+=q.throws;r.hits+=q.hits;r.n++;r.dealt+=q.dealt;}else{Res q={0};duel(a,b,sa,sb,u,u,x,y,&q);w+=q.win;r.len+=q.len;r.kos+=q.kos;r.throws+=q.throws;r.hits+=q.hits;r.n++;r.dealt+=q.dealt;}}if(o){o->n+=r.n;o->win+=w;o->len+=r.len;o->kos+=r.kos;o->throws+=r.throws;o->hits+=r.hits;o->dealt+=r.dealt;}return w/N;}
 static void table(float sk,int N,int u){printf("skill %.1f ulti %d\n%-8s %6s %6s %6s %6s %6s\n",sk,u,"hero","win%","len","s/KO","thr/s","hit%");double L=0,n=0;for(int i=0;i<NH;i++){Res r={0};for(int j=0;j<NH;j++)if(j!=i)winOf(H[i],H[j],sk,sk,N/(NH-1),&r,u);printf("%-8s %6.1f %6.1f %6.1f %6.2f %6.1f\n",NAME[i],100*r.win/r.n,r.len/r.n,r.len/r.kos,r.throws/r.len/2,100*r.hits/r.throws);L+=r.len;n+=r.n;}printf("avg %.1f s\n",L/n);}
 static int run(int c,char**a){NEWAI=1;H[2].ulk=1;H[4].ulk=2;for(int i=0;i<NH;i++){H[i].p1=B_HEAL;H[i].p2=THIRD[i];H[i].p3=B_SPEC;}int N=c>2?atoi(a[2]):300;
  {char*e;
 #define E(n,x) if((e=getenv(n)))x=atof(e)
- E("BOXX",BOXX);E("LUCK",LUCK);E("STUNT",STUNT);E("LONGER",LONGER);E("CATCH2",CATCH2);E("STUNX",STUNX);E("BREL",BREL);E("TRAPR",TRAPR);E("TRAPSTUN",TRAPSTUN);E("TRAPDMG",TRAPDMG);E("TRAPLIFE",TRAPLIFE);E("TRAPFLY",TRAPFLY);E("TRAPARM",TRAPARM);E("BOOMR",BOOMR);E("BOOMT",BOOMT);E("BOOMEDGE",BOOMEDGE);E("PREL2",H[3].reload);E("PDMG",H[3].dmg);E("PCD",H[3].cdmg);E("FREL2",H[5].reload);E("FDMG2",H[5].dmg);E("BUD",H[4].ultiDmg);}
+ E("BOXX",BOXX);E("LUCK",LUCK);E("STUNT",STUNT);E("LONGER",LONGER);E("CATCH2",CATCH2);E("STUNX",STUNX);E("BREL",BREL);E("TRAPR",TRAPR);E("TRAPSTUN",TRAPSTUN);E("TRAPDMG",TRAPDMG);E("TRAPLIFE",TRAPLIFE);E("TRAPFLY",TRAPFLY);E("TRAPARM",TRAPARM);E("BOOMR",BOOMR);E("BOOMT",BOOMT);E("BOOMEDGE",BOOMEDGE);E("PREL2",H[3].reload);E("PDMG",H[3].dmg);E("PCD",H[3].cdmg);E("FREL2",H[5].reload);E("FDMG2",H[5].dmg);E("BUD",H[4].ultiDmg);E("LOBR",LOBR);E("SPL0",SPL0);E("SPL1",SPL1);E("BOS",H[4].pspd);E("PRL",H[3].reload);E("BOMV",H[4].move);E("MAXFIRE",MAXFIRE);E("PAT0",PAT0);E("PAT1",PAT1);E("FREEZE",FREEZE);E("FFIRE",FIRST_FIRE);E("FUD",H[5].ultiDmg);E("FHP",H[5].hp);E("BRL",H[1].reload);E("BDMG",H[1].dmg);E("BHP",H[1].hp);E("BMV",H[1].move);E("BAM",H[1].ammo);E("BBN",H[1].burn);E("BPT",H[1].ptime);E("BPS",H[1].psize);E("BSP",H[1].pspd);E("BFI",H[1].fint);E("BOD",H[4].dmg);E("BOR",H[4].reload);E("BOHP",H[4].hp);E("BMR",H[2].reload);E("BMD",H[2].dmg);E("BMH",H[2].hp);E("CHH",H[0].hp);E("CHD",H[0].dmg);E("CHR",H[0].reload);E("GUR",H[6].reload);E("GUH",H[6].hp);E("GUD",H[6].dmg);E("PRH",H[3].hp);}
  {char*e;
 #define P(n,i,x) if((e=getenv(n)))H[i].x=atof(e)
  P("Qd",7,dmg);P("Qr",7,reload);P("Qa",7,pang);P("Qw",7,wind);P("Qu",7,ultiDmg);P("Qh",7,hp);P("Rd",8,dmg);P("Rr",8,reload);P("Rs",8,pspd);P("Rg",8,gdmg);P("RG",8,grow);P("RD",8,gdist);P("Rh",8,hp);P("Ru",8,ultiDmg);P("Rrad",8,rad);
@@ -26,4 +27,9 @@ static int run(int c,char**a){NEWAI=1;H[2].ulk=1;H[4].ulk=2;for(int i=0;i<NH;i++
  if(!strcmp(a[1],"ult")){int i=atoi(a[3]);float sk=a[4]?atof(a[4]):.5f;double w=0,b=0;for(int j=0;j<NH;j++)if(j!=i){b+=winU(H[i],H[j],sk,sk,N/(NH-1),0,0)/(NH-1);w+=winU(H[i],H[j],sk,sk,N/(NH-1),1,0)/(NH-1);}printf("%s without %.1f, ulti %+.1f\n",NAME[i],100*b,100*(w-b));}
  // one N hero [skill]: how often this hero wins
  if(!strcmp(a[1],"one")){int i=atoi(a[3]);float sk=a[4]?atof(a[4]):.6f;double w=0;for(int j=0;j<NH;j++)if(j!=i)w+=winU(H[i],H[j],sk,sk,N/(NH-1),1,1)/(NH-1);printf("%.1f ",100*w);}
+ if(!strcmp(a[1],"stages"))stages(N,c>3?atoi(a[3]):0,c>4?atoi(a[4]):NH);
+ if(!strcmp(a[1],"ranks"))ranks(N);
+ if(!strcmp(a[1],"row"))row(atoi(a[2]),c>3?atoi(a[3]):300,c>4?atoi(a[4]):511);
+ if(!strcmp(a[1],"steps"))steps(N);
+ if(!strcmp(a[1],"cols"))cols(N,c>3?atoi(a[3]):511);
  return 0;}

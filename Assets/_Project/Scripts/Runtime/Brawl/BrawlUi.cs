@@ -11,7 +11,7 @@ namespace DawnOfPlay.HitMaster
     /// <summary>
     /// Everything the Arena mode shows on the screen, made from code with the menu's letters and pictures (BrawlKit). It lies in the match's
     /// canvas over the sticks. This part: the teams on top, the words in the middle, the gates between base and fight, and the small helpers.
-    /// Other parts: BrawlUi.Shop.cs (cards and shop), BrawlUi.Pages.cs (loading, result, leaving).
+    /// Other parts: BrawlUi.Cards.cs (the base: cards, tokens, clock, and the bar with the rounds), BrawlUi.Pages.cs (loading, result, leaving).
     /// </summary>
     public partial class BrawlUi : MonoBehaviour
     {
@@ -22,8 +22,6 @@ namespace DawnOfPlay.HitMaster
         static readonly Color Navy = new Color(0.055f, 0.085f, 0.25f), Deep = new Color(0.03f, 0.05f, 0.16f), Gold = new Color(1f, 0.84f, 0.23f), Soft = new Color(0.74f, 0.83f, 1f),
             Bad = new Color(1f, 0.33f, 0.3f);
 
-        /// <summary>The player trains at the dummy: the shop is folded away and the sticks are there.</summary>
-        public bool Training { get; private set; }
 
         public static Color TierColor(PerkTier tier)
         {
@@ -46,8 +44,9 @@ namespace DawnOfPlay.HitMaster
             ui._root.SetAsLastSibling();
             ui._safe = Stretch(Box(ui._root, "Safe", 0, 0, 0, 0));
             ui._safe.gameObject.AddComponent<SafeArea>();
+            ui.MakePoison();
             ui.MakePlates();
-            ui.MakeShop();
+            ui.MakeRounds();
             ui.MakeCards();
             ui.MakeBanner();
             ui.MakeGates();
@@ -169,7 +168,7 @@ namespace DawnOfPlay.HitMaster
         readonly Plate[] _plates = new Plate[4];
         TMP_Text _info;
         RectTransform _top;
-        const float PlateW = 254f, PlateH = 142f;
+        const float PlateW = 254f, PlateH = 142f, InfoY = -322f;
 
         void MakePlates()
         {
@@ -207,7 +206,7 @@ namespace DawnOfPlay.HitMaster
                 p.tag = Letters(tag, i == 0 ? "YOU" : "NEXT", 27f, 0f, 1f, 100f, Color.white);
                 p.tagBox = tag.gameObject;
             }
-            _info = Letters(_safe, "", 32f, 0f, -218f, 900f, Soft, Top);
+            _info = Letters(_safe, "", 30f, 0f, InfoY, 900f, Soft, Top);
         }
 
         Image Fill(Transform parent, string name, Color color)
@@ -264,7 +263,8 @@ namespace DawnOfPlay.HitMaster
             }
             if (_m.pairs.Count > 0 && next == null && !_m.me.team.Out) _info.text = "ROUND " + _m.round + "  \u00b7  YOU REST";
             else _info.text = "ROUND " + _m.round + "  \u00b7  LOSERS LOSE " + BrawlMatch.LossIn(_m.round);
-            RefreshShop();
+            RefreshRounds();
+            RefreshCards();
         }
 
         public static string Place(int place) => place == 1 ? "1ST" : place == 2 ? "2ND" : place == 3 ? "3RD" : "4TH";
@@ -293,6 +293,63 @@ namespace DawnOfPlay.HitMaster
                 if (p.team.index > 0 && p.tagBox.activeSelf) p.tag.text = _m.AtBase ? "NEXT" : "VS";
                 if (!p.team.Out) p.edge.color = p.team == next ? Color.Lerp(p.team.color, Color.white, 0.25f + 0.55f * beat) : p.team.color;
             }
+        }
+
+        // ------------------------------------------------------------------ poison gas
+
+        CanvasGroup _poison;
+        bool _warned;
+
+        /// <summary>Green light along the edge of the screen, for as long as the player stands in the gas.</summary>
+        void MakePoison()
+        {
+            var box = Stretch(Box(_root, "Poison", 0f, 0f, 0f, 0f));
+            box.SetAsFirstSibling();
+            _poison = box.gameObject.AddComponent<CanvasGroup>();
+            _poison.blocksRaycasts = false;
+            _poison.alpha = 0f;
+            for (int i = 0; i < 4; i++)
+            {
+                // a plate fades towards its lower edge: each is turned so that this edge looks to the middle
+                bool side = i > 1;
+                var r = Box(box, "Edge", 3000f, side ? 210f : 330f, 0f, 0f, i == 0 ? Top : i == 1 ? Low : new Vector2(i == 2 ? 0f : 1f, 0.5f));
+                r.pivot = Top;
+                r.anchoredPosition = Vector2.zero;
+                r.localRotation = Quaternion.Euler(0f, 0f, i == 0 ? 0f : i == 1 ? 180f : i == 2 ? 90f : -90f);
+                var edge = r.gameObject.AddComponent<UiShape>();
+                edge.color = new Color(0.4f, 0.95f, 0.12f, 0.9f);
+                edge.bottom = new Color(0.4f, 0.95f, 0.12f, 0f);
+                edge.outline = 0f;
+                edge.raycastTarget = false;
+            }
+        }
+
+        /// <summary>The line under the teams counts down to the gas.</summary>
+        void TickGas(float dt)
+        {
+            var fight = _m.Watching ?? (_m.AtBase ? null : _m.FightOf(_m.me.team));
+            float left = fight != null && fight.live && !fight.done ? BrawlGas.After - fight.time : 99f;
+            bool warn = left < 5f;
+            if (warn)
+            {
+                _info.text = left > 0f ? "POISON GAS IN " + Mathf.CeilToInt(left) : "STAY OUT OF THE GAS!";
+                _info.color = GameFeel.PoisonColor;
+                float beat = left > 0f ? Mathf.Repeat(left, 1f) : 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 5f);
+                _info.rectTransform.localScale = Vector3.one * (1.35f + (left > 0f ? 0.25f * beat * beat : 0.06f * beat));
+                _info.rectTransform.anchoredPosition = new Vector2(0f, InfoY - 32f);   // clear of the number under the round
+            }
+            else if (_warned)
+            {
+                _info.color = Soft;
+                _info.rectTransform.localScale = Vector3.one;
+                _info.rectTransform.anchoredPosition = new Vector2(0f, InfoY);
+                Refresh();
+            }
+            _warned = warn;
+
+            var own = _m.me.body;
+            bool inside = warn && left <= 0f && _m.Watching == null && own != null && own.IsAlive && BrawlGas.At(own.transform.position);
+            _poison.alpha = Mathf.MoveTowards(_poison.alpha, inside ? 0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 7f) : 0f, dt * 4f);
         }
 
         // ------------------------------------------------------------------ words in the middle
@@ -464,7 +521,8 @@ namespace DawnOfPlay.HitMaster
         {
             float dt = Time.unscaledDeltaTime;
             TickPlates(dt);
-            TickShop(dt);
+            TickGas(dt);
+            TickRounds(dt);
             TickCards(dt);
             TickPages(dt);
             var keys = Keyboard.current;

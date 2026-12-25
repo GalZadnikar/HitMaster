@@ -85,11 +85,11 @@ namespace DawnOfPlay.HitMaster.EditorTools
             return mat;
         }
 
-        /// <summary>Saves the mesh under its name; an existing one is overwritten so references stay.</summary>
-        static Mesh Keep(string name, Mesh made)
+        /// <summary>Saves the mesh under its name (with a folder in front of it, if it has one); an existing one is overwritten so references stay.</summary>
+        internal static Mesh Keep(string name, Mesh made)
         {
             string path = Folder + name + ".asset";
-            made.name = name;
+            made.name = Path.GetFileName(name);
             var old = AssetDatabase.LoadAssetAtPath<Mesh>(path);
             if (!old) { AssetDatabase.CreateAsset(made, path); return made; }
             old.Clear();
@@ -118,16 +118,17 @@ namespace DawnOfPlay.HitMaster.EditorTools
             return go;
         }
 
-        /// <summary>A few glowing dots between the trees, away from where the shots fly.</summary>
-        static void Fireflies(Transform grove)
+        /// <summary>A few glowing dots between the trees, away from where the shots fly. 'wide' = around the courts of a 2v2.</summary>
+        internal static void Fireflies(Transform grove, bool wide = false)
         {
             var old = grove.Find("Fireflies");
             if (old) Object.DestroyImmediate(old.gameObject);
             var root = new GameObject("Fireflies").transform;
             root.SetParent(grove, false);
             var glow = AssetDatabase.LoadAssetAtPath<Material>(Folder + "LeagueUI/Shot_Glow.mat");
-            var places = new[] { new Vector3(0, 2.2f, 14.6f), new Vector3(-6.8f, 1.3f, .4f), new Vector3(6.8f, 1.3f, .2f) };
-            var sizes = new[] { new Vector3(15, 3, 3), new Vector3(3.2f, 1.8f, 3), new Vector3(3.2f, 1.8f, 3) };
+            float side = wide ? 10.2f : 6.8f;
+            var places = new[] { new Vector3(0, 2.2f, wide ? 15.8f : 14.6f), new Vector3(-side, 1.3f, .4f), new Vector3(side, 1.3f, .2f) };
+            var sizes = new[] { new Vector3(wide ? 23 : 15, 3, 3), new Vector3(3.2f, 1.8f, wide ? 14 : 3), new Vector3(3.2f, 1.8f, wide ? 14 : 3) };
             for (int i = 0; i < places.Length; i++)
             {
                 var ps = new GameObject("Swarm" + i).AddComponent<ParticleSystem>();
@@ -164,12 +165,19 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         // ------------------------------------------------------------------ the painted glade
 
+        /// <summary>The size of what is being painted, in metres.</summary>
+        static float _across = 12, _along = 12;
+
         static float Noise(float x, float y, float scale, float seed) => Mathf.PerlinNoise(x * scale + seed, y * scale + seed * 1.7f);
 
-        /// <summary>Summer on the player's side, autumn on the enemy's.</summary>
-        static void Paint(string name, bool autumn)
+        /// <summary>Summer on the player's side, autumn on the enemy's. A duel's round glade, or with other measures a court for 2v2.</summary>
+        internal static void Paint(string name, bool autumn, float across = 12, float along = 12)
         {
             const int size = 1024;
+            _across = across;
+            _along = along;
+            bool round = across == along;
+            float more = round ? 1 : across * along / 113f;
             var low = autumn ? Rgb(112, 92, 56) : Rgb(58, 104, 74);
             var high = autumn ? Rgb(150, 122, 64) : Rgb(88, 138, 80);
             var tuft = autumn ? Rgb(178, 146, 74) : Rgb(116, 164, 88);
@@ -181,14 +189,15 @@ namespace DawnOfPlay.HitMaster.EditorTools
             float Worn(float x, float y) => Noise(x, y, .36f, seed) * .60f + Noise(x, y, .95f, seed + 5) * .29f + Noise(x, y, 2.7f, seed + 9) * .11f;
             // a bit more than a fifth of the clearing, wherever the noise happens to be high
             var samples = new List<float>();
-            for (float sy = -5.4f; sy < 5.4f; sy += .15f) for (float sx = -5.4f; sx < 5.4f; sx += .15f) if (sx * sx + sy * sy < 29) samples.Add(Worn(sx, sy));
+            float endX = across * .5f - .6f, endY = along * .5f - .6f;
+            for (float sy = -endY; sy < endY; sy += .15f) for (float sx = -endX; sx < endX; sx += .15f) if (!round || sx * sx + sy * sy < 29) samples.Add(Worn(sx, sy));
             samples.Sort();
             float bare = samples[(int)(samples.Count * .77f)], deep = samples[(int)(samples.Count * .90f)];
             var pixels = new Color[size * size];
             for (int py = 0; py < size; py++)
                 for (int px = 0; px < size; px++)
                 {
-                    float x = (px + .5f) / size * 12 - 6, y = (py + .5f) / size * 12 - 6, r = Mathf.Sqrt(x * x + y * y);
+                    float x = ((px + .5f) / size - .5f) * across, y = ((py + .5f) / size - .5f) * along;
                     // grass: broad patches with clean edges, like the other arenas
                     float broad = Noise(x, y, .42f, 11.3f) * .65f + Noise(x, y, 1.1f, 4.1f) * .35f;
                     var c = Color.Lerp(low, high, Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.40f, .52f, broad)));
@@ -220,25 +229,33 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var random = new System.Random(autumn ? 77 : 41);
             float Next(float a, float b) => a + (float)random.NextDouble() * (b - a);
             var leaves = autumn ? new[] { Rgb(214, 110, 48), Rgb(196, 72, 44), Rgb(232, 164, 62) } : new[] { Rgb(132, 176, 78), Rgb(76, 130, 66), Rgb(170, 190, 92) };
-            for (int i = 0; i < 74; i++)
+            // a place on the ground; on the round glade 'inner' and 'outer' are how far from its middle
+            Vector2 Spot(float inner, float outer, bool even)
             {
-                float a = Next(0, 6.283f), r = Mathf.Lerp(.5f, 5.3f, Mathf.Sqrt(Next(0, 1)));
-                Leaf(pixels, size, Mathf.Cos(a) * r, Mathf.Sin(a) * r, Next(.10f, .18f), Next(0, 6.283f), leaves[random.Next(leaves.Length)]);
+                if (!round) return new Vector2(Next(-endX, endX), Next(-endY, endY));
+                float a = Next(0, 6.283f), r = even ? outer * Mathf.Sqrt(Next(inner, 1)) : Mathf.Lerp(inner, outer, Mathf.Sqrt(Next(0, 1)));
+                return new Vector2(Mathf.Cos(a) * r, Mathf.Sin(a) * r);
+            }
+            for (int i = 0; i < 74 * more; i++)
+            {
+                var at = Spot(.5f, 5.3f, false);
+                Leaf(pixels, size, at.x, at.y, Next(.10f, .18f), Next(0, 6.283f), leaves[random.Next(leaves.Length)]);
             }
             // stones in the earth, flowers only where there is grass
-            for (int i = 0, laid = 0; i < 600 && laid < 34; i++)
+            for (int i = 0, laid = 0; i < 600 * more && laid < 34 * more; i++)
             {
-                float a = Next(0, 6.283f), r = 5.2f * Mathf.Sqrt(Next(0, 1)), stone = Next(.05f, .11f);
-                if (Worn(Mathf.Cos(a) * r, Mathf.Sin(a) * r) < bare + .02f) continue;
+                var at = Spot(0, 5.2f, true);
+                float stone = Next(.05f, .11f);
+                if (Worn(at.x, at.y) < bare + .02f) continue;
                 laid++;
-                Pebble(pixels, size, Mathf.Cos(a) * r, Mathf.Sin(a) * r, stone, Next(0, 3.14f), autumn ? Rgb(196, 156, 116) : Rgb(204, 182, 146));
+                Pebble(pixels, size, at.x, at.y, stone, Next(0, 3.14f), autumn ? Rgb(196, 156, 116) : Rgb(204, 182, 146));
             }
-            for (int i = 0, grown = 0; i < 200 && grown < 34; i++)
+            for (int i = 0, grown = 0; i < 200 * more && grown < 34 * more; i++)
             {
-                float a = Next(0, 6.283f), r = 5.25f * Mathf.Sqrt(Next(.06f, 1));
-                if (Worn(Mathf.Cos(a) * r, Mathf.Sin(a) * r) > bare - .03f) continue;
+                var at = Spot(.06f, 5.25f, true);
+                if (Worn(at.x, at.y) > bare - .03f) continue;
                 grown++;
-                Daisy(pixels, size, Mathf.Cos(a) * r, Mathf.Sin(a) * r, Next(.07f, .105f), autumn ? Rgb(250, 214, 120) : Rgb(244, 244, 236), autumn ? Rgb(170, 84, 40) : Rgb(250, 202, 70));
+                Daisy(pixels, size, at.x, at.y, Next(.07f, .105f), autumn ? Rgb(250, 214, 120) : Rgb(244, 244, 236), autumn ? Rgb(170, 84, 40) : Rgb(250, 202, 70));
             }
 
             var texture = new Texture2D(size, size, TextureFormat.RGB24, false);
@@ -257,12 +274,12 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         static void Stamp(Color[] pixels, int size, float x, float y, float reach, System.Func<float, float, Color?> shape)
         {
-            float k = size / 12f;
-            int cx = Mathf.RoundToInt((x + 6) * k), cy = Mathf.RoundToInt((y + 6) * k), n = Mathf.CeilToInt(reach * k);
-            for (int py = Mathf.Max(0, cy - n); py < Mathf.Min(size, cy + n); py++)
+            float k = size / _across, l = size / _along;
+            int cx = Mathf.RoundToInt((x + _across * .5f) * k), cy = Mathf.RoundToInt((y + _along * .5f) * l), n = Mathf.CeilToInt(reach * k), o = Mathf.CeilToInt(reach * l);
+            for (int py = Mathf.Max(0, cy - o); py < Mathf.Min(size, cy + o); py++)
                 for (int px = Mathf.Max(0, cx - n); px < Mathf.Min(size, cx + n); px++)
                 {
-                    var c = shape((px - cx) / k, (py - cy) / k);
+                    var c = shape((px - cx) / k, (py - cy) / l);
                     if (c.HasValue) pixels[py * size + px] = Color.Lerp(pixels[py * size + px], c.Value, c.Value.a);
                 }
         }
@@ -530,6 +547,14 @@ namespace DawnOfPlay.HitMaster.EditorTools
                     _feet.Add(new Vector2(_foot.x, _foot.z));
                 }
                 foreach (var tint in new[] { ca, cb, cc }) _colors.Add(new Color(Mathf.Clamp01(tint.r * light.r), Mathf.Clamp01(tint.g * light.g), Mathf.Clamp01(tint.b * light.b), Alpha));
+            }
+
+            /// <summary>A triangle from somewhere else that has its light already.</summary>
+            public void Ready(Vector3 a, Vector3 b, Vector3 c, Color ca, Color cb, Color cc)
+            {
+                _points.Add(a); _points.Add(b); _points.Add(c);
+                _colors.Add(ca); _colors.Add(cb); _colors.Add(cc);
+                for (int i = 0; i < 3; i++) { _pieces.Add(Vector2.zero); _feet.Add(Vector2.zero); }
             }
 
             public void Tri(Vector3 a, Vector3 b, Vector3 c, Color color, Vector3 inside) => Tri(a, b, c, color, color, color, inside);

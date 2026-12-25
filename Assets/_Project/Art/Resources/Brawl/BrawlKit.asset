@@ -18,6 +18,9 @@ MonoBehaviour:
   ringMesh: {fileID: 4300000, guid: 0ca277333f00d477b8c6748ce0ffac4f, type: 2}
   chainMaterial: {fileID: 2100000, guid: 85785ab46b0694fe999ee09aceedc163, type: 2}
   ringMaterial: {fileID: 2100000, guid: 2b238fbeaf11b49e396946868c7f09c7, type: 2}
+  gasGround: {fileID: 2100000, guid: 88dca4349b5b3134e98470aa017a84be, type: 2}
+  gasAbove: {fileID: 2100000, guid: 6fa229a2915c7ef4a8ac4d6d522bc35a, type: 2}
+  gasClouds: {fileID: 762532164814523426, guid: 688cb20469ad32e419165610e187323b, type: 3}
   skin:
     fonts:
     - {fileID: 11400000, guid: 9a2157e1f9c4c4d38841fbb92558f587, type: 2}

@@ -30,8 +30,23 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var chat = Object.FindFirstObjectByType<EmoteChatView>(FindObjectsInactive.Include);
             if (chat) BuildChat(chat);
             BuildFly(match);
+            EdgePictures();
             EditorUtility.SetDirty(match);
             EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        /// <summary>The face of an opponent who is beside the picture (closer 2v2 cameras, see EdgeFaces).</summary>
+        [MenuItem("HitMaster/Art/Pictures for the closer 2v2 camera")]
+        static void EdgePictures()
+        {
+            foreach (var camera in Object.FindObjectsByType<CameraShake>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                camera.edgeArrow = Spr("IconMisc/Icon_PictoIcon_Next01");
+                camera.edgeField = Spr("Frame/ProfileFrame01_Inner_Blue");
+                camera.edgeRing = Spr("Frame/ProfileFrame01_Border");
+                EditorUtility.SetDirty(camera);
+                EditorSceneManager.MarkSceneDirty(camera.gameObject.scene);
+            }
         }
 
         /// <summary>The dark shade behind the bars at the top goes on to the real edge of the screen, behind a camera cutout.</summary>
@@ -250,6 +265,20 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
         // ------------------------------------------------------------------ hero pick after a K.O.
 
+        [MenuItem("HitMaster/Refresh K.O. Screen (hero pick)")]
+        public static void RefreshKnockout()
+        {
+            var scene = EditorSceneManager.GetActiveScene();
+            var match = Object.FindFirstObjectByType<MatchManager>(FindObjectsInactive.Include);
+            if (Application.isPlaying || scene.path != GameScene || !match)
+            {
+                Debug.LogWarning("Open " + GameScene + " (not in Play mode) to refresh the hero pick after a K.O.");
+                return;
+            }
+            BuildKnockout(match, match.respawnPicker);
+            EditorSceneManager.MarkSceneDirty(scene);
+        }
+
         static void BuildKnockout(MatchManager match, RespawnPicker picker)
         {
             Clear(picker.transform, "Panel");
@@ -260,12 +289,12 @@ namespace DawnOfPlay.HitMaster.EditorTools
             shade.color = new Color(.02f, .04f, .16f, .45f);
             var page = SafePage(panel, 1500);
 
-            // the panel grows out of the bottom edge; the arena stays visible above it
-            var sheet = Plate(page, "Sheet", Bottom, 0, 500, 1200, 1060, Hex("1d3aa8"), Hex("0c1a58"), 26, 26, 0, 0, 7);
+            // the panel grows out of the bottom edge; the arena stays visible above it (its height: MatchManager.Lifted)
+            var sheet = Plate(page, "Sheet", Bottom, 0, 535, 1200, 1130, Hex("1d3aa8"), Hex("0c1a58"), 26, 26, 0, 0, 7);
             sheet.raycastTarget = true;
             var under = Plate(sheet.transform, "Under", Bottom, 0, -150, 1200, 320, Hex("0c1a58"), Hex("0c1a58"), 0, 0, 0, 0, 0);
             under.rectTransform.SetAsFirstSibling();
-            Txt(sheet.transform, "Title", "TAP A HERO TO COME BACK", 60, Top, 0, -134, 1000, 72);
+            Txt(sheet.transform, "Title", "PICK YOUR HERO", 60, Top, 0, -134, 1000, 72);
             Txt(sheet.transform, "Text", "", 32, Top, 0, -196, 1000, 42);
 
             var clock = Box(sheet.transform, "Clock", Top, 0, 0, 200, 200);
@@ -278,7 +307,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Img(clock, "Core", "Frame/BasicFrame_Circle77", Middle, 0, 0, 144, 144, Hex("1b3dba"));
             Txt(clock, "Number", "5", 104, Middle, 0, 3, 150, 130);
 
-            var frame = Box(sheet.transform, "View", Bottom, 0, 434, 1036, 724);
+            var frame = Box(sheet.transform, "View", Bottom, 0, 542, 1036, 648);
             frame.gameObject.AddComponent<RectMask2D>();
             var hit = frame.gameObject.AddComponent<Image>();
             hit.color = new Color(0, 0, 0, 0);
@@ -287,7 +316,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             var grid = content.gameObject.AddComponent<GridLayoutGroup>();
             grid.cellSize = new Vector2(330, 322);
             grid.spacing = new Vector2(14, 42);      // room for the heads
-            grid.padding = new RectOffset(9, 9, 34, 4);
+            grid.padding = new RectOffset(9, 9, 34, 12);
             grid.startAxis = GridLayoutGroup.Axis.Horizontal;
             grid.constraint = GridLayoutGroup.Constraint.FixedRowCount;
             grid.constraintCount = 2;
@@ -304,6 +333,10 @@ namespace DawnOfPlay.HitMaster.EditorTools
             PowerPill(card.transform, TopLeft, 82, -222, 122, 44, 33);
             Img(card.transform, "Check", "UI_Etc/Toggle01_Check_Green", TopRight, -38, -36, 80, 80);
             card.gameObject.SetActive(false);
+
+            // a tap on a hero only picks him, this brings the player back
+            var go = Box(sheet.transform, "Ready", Bottom, 0, 126, 600, 122);
+            BigButton(go, "Key", "Green", Middle, 0, 0, 600, 122, "READY", 64);
             AddPressFeel(panel);
 
             picker.root = panel.gameObject;

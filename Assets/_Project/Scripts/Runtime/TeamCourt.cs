@@ -12,16 +12,44 @@ namespace DawnOfPlay.HitMaster
         public TMP_Text blue, red;
         /// <summary>What stands over the other side's bar when it has no name.</summary>
         public const string Foe = "ENEMY";
+        [Tooltip("The duel's scenery of each stage. In a 2v2 it is hidden.")]
         public Transform[] scenery;
         public Renderer[] courts;
+        [Tooltip("What stands around the wide courts, one per stage, and their floors (HitMaster > Art > Build the 2v2 stages).")]
+        public GameObject[] wide = new GameObject[0];
+        public Texture2D[] floors = new Texture2D[0], redFloors = new Texture2D[0];
         public StageSelector stages;
         public CameraShake cameraRig;
 
         MatchManager _match;
-        Transform _decor;
-        Vector3 _decorScale;
         int _duelGoal;
         string _homeLabel, _awayLabel;
+
+        static readonly int WideId = Shader.PropertyToID("_TeamCourt"), StageId = Shader.PropertyToID("_Stage"), TeamId = Shader.PropertyToID("_Team"), FloorId = Shader.PropertyToID("_BaseMap");
+
+        /// <summary>Lays out this stage for a 2v2: its courts, and its own scenery around them instead of the duel's. Below 0 = a duel's arena again.</summary>
+        public void Lay(int stage)
+        {
+            for (int i = 0; i < wide.Length; i++) if (wide[i] != null && wide[i].activeSelf != (i == stage)) wide[i].SetActive(i == stage);
+            Shader.SetGlobalFloat(WideId, stage >= 0 ? 1f : 0f);    // the ground around knows other shores then (TeamWater.hlsl)
+            if (stage < 0) return;
+            foreach (var part in stages.stages[stage].scenery) part.SetActive(false);
+            foreach (var court in courts) Paint(court, stage, court.transform.position.z < 0f);
+        }
+
+        /// <summary>The floor of a court: the stage's picture and the team's colour on the rim.</summary>
+        public void Paint(Renderer court, int stage, bool blue)
+        {
+            var block = new MaterialPropertyBlock();
+            block.SetFloat(StageId, stage);
+            block.SetColor(TeamId, blue ? new Color(.07f, .57f, 1f) : new Color(1f, .26f, .23f));
+            var floor = stage < floors.Length ? blue ? floors[stage] : redFloors[stage] : null;
+            if (floor != null) block.SetTexture(FloorId, floor);
+            court.SetPropertyBlock(block);
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void Fresh() => Shader.SetGlobalFloat(WideId, 0f);
 
         /// <summary>Switches the arena to 2v2. 'online': the network session decides champions and who plays which fighter.</summary>
         public void Open(MatchManager match, bool online = false)
@@ -31,18 +59,9 @@ namespace DawnOfPlay.HitMaster
             arena.Shape = CourtShape.Rectangle;
             arena.playerIsland.gameObject.SetActive(false);
             arena.enemyIsland.gameObject.SetActive(false);
-            _decor = scenery[stages.Current];
-            _decorScale = _decor.localScale;
-            _decor.localScale = Vector3.Scale(_decorScale,new Vector3(1.83f,1,1.2f));
+            Lay(stages.Current);
             cameraRig.TeamView = true;
             extras.SetActive(true);
-            foreach (var court in courts)
-            {
-                var block = new MaterialPropertyBlock();
-                block.SetFloat("_Stage",stages.Current);
-                block.SetColor("_Team",court.transform.position.z < 0 ? new Color(.07f,.57f,1) : new Color(1,.26f,.23f));
-                court.SetPropertyBlock(block);
-            }
             _duelGoal = match.roundsToWin;
             match.roundsToWin = 2 + match.teamRespawns; // two fighters, and everyone who comes back
             _homeLabel = blue.text;
@@ -119,7 +138,7 @@ namespace DawnOfPlay.HitMaster
             rivalHud.gameObject.SetActive(false);
             extras.SetActive(false);
             cameraRig.TeamView = false;
-            _decor.localScale = _decorScale;
+            Lay(-1);
             match.player.opponent = match.enemy;
             match.enemy.opponent = match.player;
             Arena.Instance.playerIsland.gameObject.SetActive(true);

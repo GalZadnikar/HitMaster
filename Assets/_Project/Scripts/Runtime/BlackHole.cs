@@ -129,7 +129,11 @@ namespace DawnOfPlay.HitMaster
                 if (o.magnitude > biteRadius * _size) continue;
                 Vector3 away = o.sqrMagnitude > 0.01f ? o.normalized : Arena.Forward(Owner.team);
                 float damage = f.Hurt(_damage * (f.IsStunned ? Owner.Mods.stunDamage : 1f));
-                if (NetGame.Online) NetGame.Session.OnLocalHit(Owner, 0, f, damage, away, f.HealthAfter(damage), false);
+                if (NetGame.Online)
+                {
+                    if (f.WouldBlock) NetGame.Session.OnLocalBlock(Owner, 0, f);
+                    else NetGame.Session.OnLocalHit(Owner, 0, f, damage, away, f.HealthAfter(damage), false);
+                }
                 f.TakeHit(damage, away, Owner);
                 if (GameFeel.Instance != null) GameFeel.Instance.PlayHit(f, Owner, f.transform.position + Vector3.up, away, damage, _volley);
             }

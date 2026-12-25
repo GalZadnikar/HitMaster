@@ -21,7 +21,7 @@ namespace DawnOfPlay.HitMaster
 
         /// <summary>The champion the player will come back as.</summary>
         public int Choice { get; private set; }
-        /// <summary>The player tapped a hero: no need to wait for the clock.</summary>
+        /// <summary>The player pressed READY: no need to wait for the clock.</summary>
         public bool Decided => _decidedAt > 0f && Time.unscaledTime >= _decidedAt;
         float _decidedAt;
 
@@ -46,7 +46,7 @@ namespace DawnOfPlay.HitMaster
             _duration = Mathf.Max(.01f, seconds);
             _until = Time.unscaledTime + seconds;
             if (root != null) root.SetActive(true);
-            if (view != null) view.Show(seconds, current, Pick);
+            if (view != null) view.Show(seconds, current, Pick, Ready);
             Refresh();
         }
 
@@ -59,8 +59,14 @@ namespace DawnOfPlay.HitMaster
         {
             if (index < 0 || index >= Champions.Count || _decidedAt > 0f) return;
             Choice = index;
-            _decidedAt = Time.unscaledTime + 0.18f; // long enough to see what was tapped
+            if (view == null) Ready(); // the old picker has no READY: there a tap is all
             Refresh();
+        }
+
+        /// <summary>Back into the fight as the hero that is picked now.</summary>
+        public void Ready()
+        {
+            if (_decidedAt <= 0f) _decidedAt = Time.unscaledTime + 0.12f; // long enough to see the key give way
         }
 
         void Update()

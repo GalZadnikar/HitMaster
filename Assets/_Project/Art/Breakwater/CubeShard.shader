@@ -51,7 +51,7 @@ Shader "HitMaster/Cube Shard" {
                 float3 n = normalize(cross(ddx(i.world), ddy(i.world)));
                 n *= sign(dot(n, GetCameraPositionWS() - i.world));
                 half light = dot(n, normalize(float3(-.35, .85, -.45)));
-                half3 base = sqrt(i.color), deep = base * lerp(base, 1, .25) * .92;
+                half3 base = sqrt(saturate(i.color)), deep = base * lerp(base, 1, .25) * .92;
                 half3 col = light > .72 ? lerp(base, 1, .62) : light > .25 ? base : deep;
                 col *= col;
                 return half4(col * .84 * (1 + 1.38 * col * col * col), 1);     // only ever seen in a match, see _Match in Power Cube

@@ -11,6 +11,8 @@ namespace DawnOfPlay.HitMaster
         public BrawlTeam team;
         public int seat;
         public bool you;
+        /// <summary>He is played on another phone: this one only shows what he does.</summary>
+        public bool remote;
         public string name, flag;
         public Fighter body;
         /// <summary>null for the player of this phone.</summary>
@@ -24,10 +26,11 @@ namespace DawnOfPlay.HitMaster
         public int tokens;
         public bool ulti;
         public readonly List<Owned> owned = new List<Owned>();
-        public PerkOffer[] shop;
+        /// <summary>The three cards on his table in this round, null = none (any more).</summary>
+        public PerkOffer[] cards;
         /// <summary>K.O.s in the whole match, and those since he is a trophy hunter.</summary>
         public int kos, hunted;
-        /// <summary>The last round in which this bot went shopping.</summary>
+        /// <summary>The last round in which this bot took its cards.</summary>
         public int shopped;
 
         public int Count(Perk p)
@@ -106,6 +109,8 @@ namespace DawnOfPlay.HitMaster
         public int hp = Full;
         /// <summary>Wins in a row, and all of them.</summary>
         public int streak, wins;
+        /// <summary>Round by round: 1 = won, -1 = lost, 0 = rested.</summary>
+        public readonly List<int> results = new List<int>();
         /// <summary>1 to 4 once it is decided, 0 while the team is still in.</summary>
         public int place;
         public int rests;
@@ -114,7 +119,8 @@ namespace DawnOfPlay.HitMaster
         /// <summary>One of the two owns this card.</summary>
         public bool Has(string id) => heroes[0].Sum(id) > 0f || heroes[1].Sum(id) > 0f;
         public bool Out => hp <= 0;
-        public bool Yours => heroes[0].you;
+        public bool Yours => heroes[0].you || heroes[1].you;
+        public BrawlHero Mate(BrawlHero of) => heroes[1 - of.seat];
         /// <summary>Two wins in a row or more: it burns, and every win pays more.</summary>
         public bool OnFire => streak >= 2;
     }

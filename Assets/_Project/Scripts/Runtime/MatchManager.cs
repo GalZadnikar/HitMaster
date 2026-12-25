@@ -497,7 +497,7 @@ namespace DawnOfPlay.HitMaster
                 if (respawnPicker != null) respawnPicker.Show(respawnDelay, f.ChampionIndex);
             }
 
-            // a tap on a hero ends the wait; bots take a moment to 'choose' as well
+            // READY ends the wait; bots take a moment to 'choose' as well
             float until = Time.unscaledTime + (human ? respawnDelay : Random.Range(botPicks.x, botPicks.y));
             while (Time.unscaledTime < until && !(human && respawnPicker != null && respawnPicker.Decided)) yield return null;
 
@@ -729,7 +729,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Over the hero picker, in what is left of the screen below the health bars.</summary>
         Vector2 Lifted(RectTransform rt, Vector2 home)
         {
-            const float pickerTop = 1130f, hud = 210f;
+            const float pickerTop = 1200f, hud = 210f;
             float height = ((RectTransform)rt.parent).rect.height;
             float middle = Mathf.Max(pickerTop + 175f, (pickerTop + height - hud) * 0.5f + 40f);
             return new Vector2(home.x, middle - height * 0.5f);

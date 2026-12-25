@@ -47,6 +47,8 @@ namespace DawnOfPlay.HitMaster
         public float patchSpacing = 0.9f;
         [Tooltip("Fire: size of the patch left at the point of impact (x the prefab's radius).")]
         public float impactPatchScale = 1.6f;
+        [Tooltip("Whoever it hits is frozen in a block of ice for this many seconds. The next hit breaks it. (Frost's ulti; 0 = never.)")]
+        public float freezeTime;
 
         [Header("Boomerang")]
         public float returnSpeedMultiplier = 1.25f;
@@ -90,6 +92,9 @@ namespace DawnOfPlay.HitMaster
         public bool countdown;
         [Tooltip("It doesn't explode: this trap stays where it lands.")]
         public Trap leavesTrap;
+        [Tooltip("Optional: an explosion of its own, and the blast radius that was made for.")]
+        public GameObject blastVfx;
+        public float blastVfxRadius = 3f;
 
         [Header("Rolling ball")]
         [Tooltip("At its full size: how much bigger than at the start, how much harder it hits, and after how many metres that is.")]
@@ -148,7 +153,7 @@ namespace DawnOfPlay.HitMaster
         int _bounced;
         Vector3 _origin;
         FirePatch _lastIce;
-        bool _iceTrail, _catch;
+        bool _iceTrail, _burns, _catch;
         BoostMods _mods = BoostMods.None;
         bool _done, _returning, _waitingForEnd;
         /// <summary>Warp gates: it went through one (a shot does that once), and the seconds until it comes out.</summary>
@@ -183,7 +188,8 @@ namespace DawnOfPlay.HitMaster
             Power = spec.power;
             Ulti = spec.ulti;
             _catch = spec.volleyStart && !spec.ulti;
-            _iceTrail = kind == ShotKind.Frost && spec.iceTrail;
+            _iceTrail = kind == ShotKind.Frost && spec.marksGround;
+            _burns = kind == ShotKind.Fire && spec.marksGround;
             Target = spec.target;
             _origin = spec.origin;
             _baseDamage = Damage;
@@ -207,6 +213,13 @@ namespace DawnOfPlay.HitMaster
                     if (spinVisual != null) spinVisual.localScale *= 1.3f;
                     if (trail != null) trail.widthMultiplier *= 1.4f;
                 }
+            }
+            if (kind == ShotKind.Fire && !Ulti)
+            {
+                // everybody can see which one will set the ground on fire
+                float look = _burns ? 1.18f : 0.8f;
+                if (spinVisual != null) spinVisual.localScale *= look;
+                if (trail != null) trail.widthMultiplier *= look;
             }
 
             if (kind == ShotKind.Roller)
@@ -794,8 +807,14 @@ namespace DawnOfPlay.HitMaster
             FaceSplat.Put(faceSplat, victim);
             // tell the thrower's phone first, so the hit arrives before anything it causes
             if (NetGame.Online)
-                NetGame.Session.OnLocalHit(Owner, NetId, victim, damage, direction, victim.HealthAfter(damage), false);
+            {
+                if (victim.WouldBlock) NetGame.Session.OnLocalBlock(Owner, NetId, victim);
+                else NetGame.Session.OnLocalHit(Owner, NetId, victim, damage, direction, victim.HealthAfter(damage), false);
+            }
+            float before = victim.Health;
             victim.TakeHit(damage, direction, Owner);
+            if (freezeTime > 0f && victim.Health < before && victim.Freeze(freezeTime) && NetGame.Online)
+                NetGame.Session.OnLocalFreeze(victim, freezeTime);
             if (_mods.hitSlow > 0f && Owner.Kind == ShotKind.Roller && victim.IsAlive && victim.Chill(0.55f, _mods.hitSlow) && GameFeel.Instance != null)
                 GameFeel.Instance.PlayChill(victim);
             if (GameFeel.Instance != null) GameFeel.Instance.PlayHit(victim, Owner, point, direction, damage, Volley);
@@ -847,10 +866,10 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
-        /// <summary>Fire: burning ground where the shot ended. Void: the black hole.</summary>
+        /// <summary>Fire: burning ground where the shot ended, if it was the first one of a full hand. Void: the black hole.</summary>
         void ImpactPatch(Vector3 p)
         {
-            if (kind == ShotKind.Fire) TryPatch(p, impactPatchScale);
+            if (_burns) TryPatch(p, impactPatchScale);
             else if (kind == ShotKind.Void) OpenHole(p);
         }
 
@@ -867,6 +886,7 @@ namespace DawnOfPlay.HitMaster
             Team other = Owner.team == Team.Player ? Team.Enemy : Team.Player;
             if (!Here.IsOnIsland(other, p)) return;
             p.y = 0.03f;
+            if (_burns && !Ulti) FirePatch.MakeRoom(Owner);
             var patch = Instantiate(firePatchPrefab, p, Quaternion.identity, transform.parent);
             patch.Init(Owner, Power, scale, Ulti);
             if (_iceTrail)
@@ -1054,7 +1074,7 @@ namespace DawnOfPlay.HitMaster
             if (GameFeel.Instance != null)
             {
                 if (landVfx != null) GameFeel.Instance.PlayLanding(landVfx, centre);
-                else GameFeel.Instance.PlayExplosion(centre, blastRadius, Owner.team, hopping);
+                else GameFeel.Instance.PlayExplosion(centre, blastRadius, Owner.team, hopping, blastVfx, blastVfxRadius);
             }
             if (hopping)
             {

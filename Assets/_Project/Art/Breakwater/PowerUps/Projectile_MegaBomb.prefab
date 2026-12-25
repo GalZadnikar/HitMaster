@@ -9945,6 +9945,17 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 229161fc65f194eb4aaade32591cf35a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DawnOfPlay.HitMaster.Projectile
+  guardHealth: 80
+  guardTime: 12
+  guardSpeed: 2.8
+  guardSway: 1.5
+  guardReach: 2.1
+  guardAim: 0.5
+  guardDash: 0.26
+  guardRest: 0.8
+  guardDashSpeed: 10
+  guardBody: 0.6
+  guardGoneVfx: {fileID: 0}
   kind: 4
   spinVisual: {fileID: 8647184641106797403}
   trail: {fileID: 1906856257938574410}
@@ -9953,6 +9964,7 @@ MonoBehaviour:
   tintRenderers:
   - {fileID: 3783881682589836087}
   impactVfx: {fileID: 0}
+  landVfx: {fileID: 0}
   faceSplat: {fileID: 0}
   tintTrail: 0
   radius: 0.35
@@ -9963,6 +9975,7 @@ MonoBehaviour:
   firePatchPrefab: {fileID: 0}
   patchSpacing: 0.9
   impactPatchScale: 1.6
+  freezeTime: 0
   returnSpeedMultiplier: 1.25
   catchDistance: 0.9
   splitAngles:
@@ -9976,7 +9989,7 @@ MonoBehaviour:
   minSplitDistance: 1.5
   holePrefab: {fileID: 0}
   lobHeight: 9
-  blastRadius: 3.2
+  blastRadius: 3
   powerBlastScale: 1
   flightTime: {x: 1.9, y: 1.9}
   groundMarker: {fileID: 6362941844205173142}
@@ -9996,6 +10009,18 @@ MonoBehaviour:
   edgeDamage: 0.6
   countdown: 1
   leavesTrap: {fileID: 0}
+  blastVfx: {fileID: 5169802270373691462, guid: 3eb7763c47198104182ea38a0e36e216, type: 3}
+  blastVfxRadius: 3
+  growSize: 2.6
+  growDamage: 2.2
+  growDistance: 10
+  turnRate: 38
+  straightFor: 4
+  wings: []
+  strongerEach: 0
+  beams: []
+  beamTime: 0.42
+  beamLook: 1.5
 --- !u!1 &7223225407615722561
 GameObject:
   m_ObjectHideFlags: 0

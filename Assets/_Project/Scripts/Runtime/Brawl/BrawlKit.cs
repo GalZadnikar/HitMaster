@@ -14,6 +14,10 @@ namespace DawnOfPlay.HitMaster
         public BrawlBase stage;
         public Mesh chainLink, chainPeg, ringMesh;
         public Material chainMaterial, ringMaterial;
+        [Header("Poison gas (HitMaster > Art > Build the poison gas)")]
+        public Material gasGround;
+        public Material gasAbove;
+        public ParticleSystem gasClouds;
 
         [Header("Letters and pictures of the menu")]
         public RewardOpening.Skin skin = new RewardOpening.Skin();

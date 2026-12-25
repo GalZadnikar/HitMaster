@@ -77,33 +77,55 @@
 #endif
 #ifndef FREL
 #define FAMMO 3
-#define FREL 1.0f
+#define FREL 1.3f
 #define FDMG 19
 #endif
 static Hero H[NH]={
  {STRAIGHT,30,18,14.5f,.12f,1,1.15f,.25f,4.1f,100,20,17,8,.38f,BB(1,1,1,0,1,0,0),1,4,1,1,.55f,1,0,1,0,1,2,0,0,0,0,1,1,2.f,UN,1,1,0},
- {FIRE,20,13.5f,14.5f,.16f,2,1.6f,.35f,4.1f,95,20,17,8,.42f,BB(1,1,0,1,0,1,0),1,5,1,1,.55f,1,0,1,0,1,2,0,0,0,0,1,1,2.f,UN,1,1,0},
- {BOOM,19,15.5f,12.5f,.12f,1,2.6f,.35f,4.2f,95,20,17,8,.46f,BB(0,1,1,1,0,1,0),1,4,1,1,.55f,1,1,1,0,1,2,0,0,0,0,1,1,2.f,UN,1,1,0},
+ {FIRE,28,14.5f,14.5f,.16f,2,1.8f,.35f,4.1f,95,20,17,8,.42f,BB(1,1,0,1,0,1,0),1,5,1.33f,1.15f,.55f,1,0,1,0,1,2,0,0,0,0,1,1,2.f,UN,1,1,0},
+ {BOOM,20,15.5f,12.5f,.12f,1,2.6f,.35f,4.2f,95,20,17,8,.46f,BB(0,1,1,1,0,1,0),1,4,1,1,.55f,1,1,1,0,1,2,0,0,0,0,1,1,2.f,UN,1,1,0},
  {SPLIT,18,14,13,.12f,PAMMO,PREL,.25f,4.2f,90,16,17,9,.35f,BB(0,1,0,1,0,1,1),1,4,1,1,.55f,1,0,1,0,1,2,0,0,0,0,1,1,2.f,UN,1,1,0},
- {LOB,29,15,14.5f,.16f,2,2.6f,.45f,3.7f,115,20,17,8,.35f,BB(1,1,0,1,1,0,0),1,4,1,1,.55f,1,0,1,0,1,2,0,0,0,0,1,1,2.f,UN,1,1,0},
- {FROST,FDMG,16,14.5f,.1f,FAMMO,FREL,.18f,4.3f,90,20,17,8,.36f,BB(1,1,0,0,0,1,1),1,4,1,1,.55f,1,0,1,0,1,2,0,0,0,0,1,1,2.f,UN,1,1,0},
- {VOID,24,12.5f,14,.16f,2,2.2f,.35f,3.9f,105,24,13,14,.42f,BB(0,1,0,1,1,0,1),1,4,1,1,.55f,1,0,1,0,1,2,0,0,0,0,1,1,2.f,UN,1,1,0},
+ {LOB,29,16,14.5f,.16f,2,2.6f,.45f,3.7f,115,20,17,8,.35f,BB(1,1,0,1,1,0,0),1,4,1,1,.55f,1,0,1,0,1,2,0,0,0,0,1,1,2.f,UN,1,1,0},
+ {FROST,FDMG,16,14.5f,.1f,FAMMO,FREL,.18f,4.3f,90,20,17,8,.36f,BB(1,1,0,0,0,1,1),1,4,1,1,.55f,1,0,1,0,1,2,0,0,0,0,1,1,1.5f,UN,1,1,0},
+ {VOID,24,12.5f,14,.16f,2,2.3f,.35f,3.9f,105,24,13,14,.42f,BB(0,1,0,1,1,0,1),1,4,1,1,.55f,1,0,1,0,1,2,0,0,0,0,1,1,2.f,UN,1,1,0},
  {QUILLS,QD,QS,13.5f,.13f,QA,QR,.38f,4.2f,92,20,17,8,.17f,BB(1,1,0,1,0,0,1),1,4,1,1,.55f,1,0,1,0,1,2,0,0,0,0,1,1,1.5f,UN,1,1,0,.pel=2,.ppel=4,.upel=2,.full=3,.pang=QP,.uang=7},
  {ROLL,RD,RS,14.5f,.17f,3,RR_,.45f,3.95f,108,20,17,8,.36f,BB(0,1,1,0,1,0,1),1,4,1,1,.55f,1,0,1,0,1,2,0,0,0,0,1,1,RU,UN,1,1,0,.grow=2.8f,.gdmg=RG,.gdist=8.5f,.ulk=3,.ucd=5,.ubl=RB,.ufl=.75f},
  {SEEK,BDM,9.5f,15,.15f,2,BR,.4f,4.25f,96,20,17,8,.28f,BB(1,1,0,1,0,1,0),1,4,1,1,.55f,1,0,1,0,1,2,0,0,0,0,1,1,BU,UN,1,1,0,.pel=1,.ppel=2,.upel=5,.pang=30,.uang=14,.turn=BT,.str=BS,.ugap=.17f},
  {BEAM,VD,60,16,VW,1,VR,.35f,4.0f,75,20,17,8,VRAD,BB(0,1,0,1,0,1,1),1,4,1,1,.55f,1,0,1,0,1,2,0,0,0,0,1,1,VU,UN,1,1,0,.tapR=4.5f,.tapD=.5f,.ctime=VC,.cwalk=.62f,.uwind=.4f,.ulk=4,.upel=3,.ugap=.55f,.ubl=VB,.ufl=.7f,.ustr=.4f}};
 static const char*NAME[]={"Chopper","Blaze","Boomer","Prism","Bombo","Frost","Gulp","Quill","Rollo","Buzzy","Volt"};
-#define D0 .28f
-#define D1 .72f
+#ifndef D0
+#define D0 .26f
+#endif
+#ifndef D1
+#define D1 .78f
+#endif
+#ifndef RT0
 #define RT0 .34f
-#define RT1 .16f
-#define E0 9.f
-#define E1 2.f
+#endif
+#ifndef RT1
+#define RT1 .14f
+#endif
+#ifndef E0
+#define E0 9.5f
+#endif
+#ifndef E1
+#define E1 1.5f
+#endif
+#ifndef X0
 #define X0 .26f
+#endif
+#ifndef X1
 #define X1 .1f
+#endif
+#ifndef SL0
 #define SL0 .3f
+#endif
+#ifndef SL1
 #define SL1 .13f
-#define WAVE .1f
+#endif
+#ifndef WAVE
+#define WAVE .07f
+#endif
 //                          dodge think burst box err depth
 static const float ST[6][6]={{1,1,1,1,1,-1},{.88f,.6f,1.5f,.6f,1,.9f},{1.18f,1.3f,.7f,.9f,1,.1f},{.97f,1,.9f,1.8f,1,.5f},{1,1.5f,.4f,.7f,.6f,.25f},{.95f,.8f,1.2f,1,1.25f,.6f}};
 static const int THIRD[]={B_GIANT,B_DMG,B_TINY,B_DMG,B_GIANT,B_SPEED,B_GIANT,B_SPEED,B_GIANT,B_TINY,B_SPEED}; // with the special and healing: what a hero's boxes hold at first

@@ -28,6 +28,8 @@ namespace DawnOfPlay.HitMaster
         public float teamPitch = 56f;
         public float teamDistance = 30.8f;
         public float teamCentreZ = -1.65f;
+        [Tooltip("The closer cameras can lose an opponent at the side: his face waits at the edge (EdgeFaces). Arrow, field and ring of it.")]
+        public Sprite edgeArrow, edgeField, edgeRing;
         public bool TeamView { get; set; }
 
         /// <summary>
@@ -36,22 +38,27 @@ namespace DawnOfPlay.HitMaster
         /// </summary>
         public class TeamShot { public string name; public float pitch, distance, centreZ, follow, pan, pull, bars, barsUp; }
 
-        /// <summary>The first one is the camera of the game (its numbers come from the Inspector). The others are to try out: DEBUG > MATCH > 2v2 CAMERA.</summary>
+        /// <summary>
+        /// CLOSER is the camera of the game. The others can be picked with DEBUG > MATCH > 2v2 CAMERA: WIDE (its numbers come from the
+        /// Inspector) always has the whole arena in the picture.
+        /// </summary>
         public static readonly TeamShot[] TeamShots =
         {
-            new TeamShot { name = "AS NOW", pan = 1.6f, pull = 100f, bars = 0.84f, barsUp = 0.5f },
+            new TeamShot { name = "WIDE", pan = 1.6f, pull = 100f, bars = 0.84f, barsUp = 0.5f },
             new TeamShot { name = "CLOSER", pitch = 50f, distance = 27.6f, centreZ = -2.1f, follow = 0.42f, pan = 2.9f, pull = 2f, bars = 0.92f, barsUp = 0.3f },
             new TeamShot { name = "LIKE 1v1", pitch = 44f, distance = 24.75f, centreZ = -2.7f, follow = 0.5f, pan = 3.8f, pull = 1f, bars = 1f, barsUp = 0f },
         };
-        const string TeamShotKey = "hm.teamCamera";
+        // (a new key: what testers had picked while the wide one was the standard doesn't count any more)
+        const string TeamShotKey = "hm.teamCamera2";
+        const int Closer = 1;
         static int _teamShot = -1;
 
-        /// <summary>Which of them is used on this phone. Without the debug panel always the first.</summary>
+        /// <summary>Which of them is used on this phone. Without the debug panel always CLOSER.</summary>
         public static int TeamShotIndex
         {
             get
             {
-                if (_teamShot < 0) _teamShot = DebugMenu.Here ? Mathf.Clamp(PlayerPrefs.GetInt(TeamShotKey, 0), 0, TeamShots.Length - 1) : 0;
+                if (_teamShot < 0) _teamShot = DebugMenu.Here ? Mathf.Clamp(PlayerPrefs.GetInt(TeamShotKey, Closer), 0, TeamShots.Length - 1) : Closer;
                 return _teamShot;
             }
             set
@@ -135,7 +142,7 @@ namespace DawnOfPlay.HitMaster
 
             if (TeamView) Film(dt);
             else _filming = false;
-            if (TeamView && TeamShotIndex > 0) EdgeFaces.Want();
+            if (TeamView && TeamShotIndex > 0) EdgeFaces.Want(this);
             float targetX = follow ? (follow.position.x - focus.x - _basePosition.x) * (TeamView && TeamShotIndex > 0 ? Shot.follow : followFactor) : 0f;
             if (Mathf.Abs(targetX) > 8f) targetX = 0f;  // whoever it follows is somewhere else
             var rotation = TeamView ? Quaternion.Euler(_pitch,0,0) : _baseRotation;

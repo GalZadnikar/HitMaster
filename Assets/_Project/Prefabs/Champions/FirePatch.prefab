@@ -4991,7 +4991,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DawnOfPlay.HitMaster.FirePatch
   radius: 0.85
-  duration: 3
+  duration: 4
   tickDamage: 5
   tickInterval: 0.5
   slowMultiplier: 1

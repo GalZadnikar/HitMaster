@@ -1,21 +1,20 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using Random = UnityEngine.Random;
 
 namespace DawnOfPlay.HitMaster
 {
     /// <summary>
     /// One battle of the Arena mode, two against two: nobody comes back, the last team standing wins. Two of them can run at the same time
     /// on two arenas. It looks after everything that was picked and doesn't live in a hero's numbers: boxes and traps, second lives,
-    /// the chained beast. After a while the ground gets hot, so no battle goes on for ever.
+    /// the chained beast. After a while poison gas closes in (BrawlGas), so no battle goes on for ever.
     /// </summary>
     public class BrawlFight
     {
-        /// <summary>Seconds until the heat begins, how much it takes at first and how much more every second.</summary>
-        public const float HeatAfter = 28f, HeatFrom = 3f, HeatMore = 1.2f;
-        /// <summary>Every hit is this much harder than in a duel: nobody comes back here, and a fight should be over before the ground gets hot.</summary>
+        /// <summary>Every hit is this much harder than in a duel: nobody comes back here, and most fights should be over before the gas has closed in.</summary>
         public const float Harder = 1.3f;
+        /// <summary>The gas hurts in steps of this many seconds.</summary>
+        const float GasStep = 0.5f;
         /// <summary>Chained beast: how long it grows, which share of its health breaks the chain, and what it is worth when it holds out.</summary>
         public const float BeastTime = 8f, BeastBreak = 0.4f, BeastSize = 0.65f, BeastMight = 0.55f, BeastArmour = 0.3f;
 
@@ -25,11 +24,13 @@ namespace DawnOfPlay.HitMaster
         readonly BrawlKit _kit;
 
         public float time;
-        /// <summary>The round it belongs to: a long fight can still run when the player is back at the base.</summary>
-        public int round;
+        /// <summary>The round it belongs to (a long fight can still run when the player is back at the base), and which of the two it is.</summary>
+        public int round, index;
+        /// <summary>A friend's phone runs this match: it says who won, and it lets boxes and traps fall.</summary>
+        public bool follows;
         public bool live, done, booked;
         public BrawlTeam winner, loser;
-        public event Action<BrawlFight> Hot;
+        public event Action<BrawlFight> Gassed;
 
         class Extra { public float boxAt, trapAt, goneAt = -1f; public bool lastOne; }
         readonly Dictionary<BrawlHero, Extra> _extras = new Dictionary<BrawlHero, Extra>();
@@ -43,8 +44,8 @@ namespace DawnOfPlay.HitMaster
             public BrawlChains chains;
         }
         public readonly List<Beast> beasts = new List<Beast>();
-        float _heatAt = HeatAfter;
-        bool _heatTold;
+        BrawlGas _gas;
+        float _gasAt;
 
         public BrawlFight(BrawlTeam blue, BrawlTeam red, Arena arena, ArenaDirector director, BrawlKit kit)
         {
@@ -63,37 +64,40 @@ namespace DawnOfPlay.HitMaster
         /// <summary>All four on their places, as strong as they are by now, and still held.</summary>
         public void Place()
         {
-            foreach (var h in _everyone)
-            {
-                var team = h.team == blue ? Team.Player : Team.Enemy;
-                var f = h.body;
-                f.gameObject.SetActive(true);
-                f.team = team;
-                f.ground = null;
-                f.safe = false;
-                h.Dress();
-                f.ResetUlti();
-                bool beast = h.Sum("beast") > 0f;
-                float x = (h.seat == 0 ? -3f : 3f) * (team == Team.Player ? 1f : -1f);
-                f.transform.position = arena.ZoneCenter(team);
-                f.ResetForRound(arena.ZoneCenter(team) + (beast ? Vector3.zero : Vector3.right * x));
-                f.controlLocked = true;
-                f.Died -= OnDied;
-                f.Died += OnDied;
-                f.Rose -= OnRose;
-                f.Rose += OnRose;
-                f.Blocked -= OnBlocked;
-                f.Blocked += OnBlocked;
-                f.bubbles = Mathf.RoundToInt(h.Sum("bubble"));
-                f.might = Harder;
-                if (h.brain != null) { h.brain.enabled = true; h.brain.calm = 1f; h.brain.ResetTimers(); }
-                if (h.bar != null) h.bar.gameObject.SetActive(true);
-                _extras[h] = new Extra { boxAt = h.Every("boxes") * 0.5f, trapAt = h.Every("traps") * 0.55f };
-                float up = h.Sum("phoenix");
-                if (up > 0f) f.secondWind = up * 0.01f;
-                if (h.Sum("full") > 0f) f.AddUltiCharge(100000f);
-            }
+            foreach (var h in _everyone) Place(h);
             Aim();
+        }
+
+        /// <summary>One of them (once more, when a friend took another card at the last moment).</summary>
+        public void Place(BrawlHero h)
+        {
+            var team = h.team == blue ? Team.Player : Team.Enemy;
+            var f = h.body;
+            f.gameObject.SetActive(true);
+            f.team = team;
+            f.ground = null;
+            f.safe = false;
+            h.Dress();
+            f.ResetUlti();
+            bool beast = h.Sum("beast") > 0f;
+            float x = (h.seat == 0 ? -3f : 3f) * (team == Team.Player ? 1f : -1f);
+            f.transform.position = arena.ZoneCenter(team);
+            f.ResetForRound(arena.ZoneCenter(team) + (beast ? Vector3.zero : Vector3.right * x));
+            f.controlLocked = true;
+            f.Died -= OnDied;
+            f.Died += OnDied;
+            f.Rose -= OnRose;
+            f.Rose += OnRose;
+            f.Blocked -= OnBlocked;
+            f.Blocked += OnBlocked;
+            f.bubbles = Mathf.RoundToInt(h.Sum("bubble"));
+            f.might = Harder;
+            if (h.brain != null) { h.brain.enabled = true; h.brain.calm = 1f; h.brain.ResetTimers(); }
+            if (h.bar != null) h.bar.gameObject.SetActive(true);
+            _extras[h] = new Extra { boxAt = h.Every("boxes") * 0.5f, trapAt = h.Every("traps") * 0.55f };
+            float up = h.Sum("phoenix");
+            if (up > 0f) f.secondWind = up * 0.01f;
+            if (h.Sum("full") > 0f) f.AddUltiCharge(100000f);
         }
 
         public void Begin()
@@ -106,15 +110,16 @@ namespace DawnOfPlay.HitMaster
                 f.controlLocked = false;
                 if (h.brain != null) h.brain.ResetTimers();
                 if (h.Sum("triple") > 0f) f.HoldBonus(BonusType.TripleShot);
-                for (int n = Mathf.RoundToInt(h.Sum("head")); n > 0; n--) BonusBox.GiveBonus(f, Quick());
+                for (int n = Mathf.RoundToInt(h.Sum("head")); n > 0; n--) BonusBox.GiveBonus(f, Quick(h, n));
                 if (h.Sum("beast") > 0f) Chain(h);
             }
         }
 
-        static BonusType Quick()
+        /// <summary>Different in every round and for everybody, but the same on every phone.</summary>
+        BonusType Quick(BrawlHero h, int n)
         {
             var some = new[] { BonusType.Speed, BonusType.Damage, BonusType.RapidFire, BonusType.DoubleThrow, BonusType.Giant };
-            return some[Random.Range(0, some.Length)];
+            return some[(round * 7 + h.look * 3 + h.team.index * 2 + h.seat + n) % some.Length];
         }
 
         public void Tick(float dt)
@@ -131,8 +136,8 @@ namespace DawnOfPlay.HitMaster
                     pair.Key.body.Vanish();
                 }
             foreach (var b in beasts) Grow(b, dt);
-            Fall(dt);
-            Heat();
+            if (!follows) Fall(dt);
+            Gas();
         }
 
         // ------------------------------------------------------------------ who aims at whom
@@ -180,23 +185,34 @@ namespace DawnOfPlay.HitMaster
                 if (traps > 0f && time >= x.trapAt)
                 {
                     x.trapAt = time + traps;
-                    _director.DropTrap(own == Team.Player ? Team.Enemy : Team.Player, _director.trapPrefab, 4);
+                    _director.DropTrap(own == Team.Player ? Team.Enemy : Team.Player, 4);
                 }
             }
         }
 
-        void Heat()
+        void Gas()
         {
-            if (time < _heatAt) return;
-            if (!_heatTold) { _heatTold = true; Hot?.Invoke(this); }
-            _heatAt = time + 1f;
-            float amount = HeatFrom + HeatMore * (time - HeatAfter);
+            if (time < BrawlGas.After) return;
+            if (_gas == null)
+            {
+                _gas = BrawlGas.Over(arena, _kit);
+                _gasAt = time + 1f;
+                Gassed?.Invoke(this);
+            }
+            _gas.Close(time);
+            if (time < _gasAt) return;
+            _gasAt = time + GasStep;
+            float amount = (BrawlGas.Hurts + BrawlGas.HurtsMore * (time - BrawlGas.After)) * GasStep;
             foreach (var h in _everyone)
             {
                 var f = h.body;
+                // (whoever is played on another phone gets it from there)
+                if (!f.IsAlive || f.isRemote || !_gas.Hits(f.transform.position)) continue;
                 // everybody loses the same share, however much health he has
                 float now = amount * f.maxHealth * 0.01f;
-                if (f.IsAlive && f.TryBurn(now, 0.1f, null) && GameFeel.Instance != null) GameFeel.Instance.PlayBurn(f, now);
+                if (!f.TryBurn(now, 0.1f, null)) continue;
+                if (GameFeel.Instance != null) GameFeel.Instance.PlayPoison(f, now);
+                if (NetGame.Online) NetGame.Session.OnLocalHit(null, 0, f, now, Vector3.zero, f.Health, true);
             }
         }
 
@@ -256,8 +272,7 @@ namespace DawnOfPlay.HitMaster
         {
             var feel = GameFeel.Instance;
             if (feel == null) return;
-            feel.Popup("SECOND LIFE!", f.transform.position + Vector3.up * 2.6f, new Color(1f, 0.6f, 0.2f), 1.3f);
-            feel.PlayExplosion(f.transform.position, 1.8f, f.team, false);
+            feel.Popup("REVIVE!", f.transform.position + Vector3.up * 2.6f, new Color(1f, 0.85f, 0.25f), 1.5f);
         }
 
         static void OnBlocked(Fighter f)
@@ -273,7 +288,7 @@ namespace DawnOfPlay.HitMaster
             if (fallen == null) return;
             foreach (var h in _everyone) if (h.body == f.lastHitBy && h.team != fallen.team) { h.kos++; if (h.Sum("hunter") > 0f) h.hunted++; }
             var mate = fallen.team.heroes[1 - fallen.seat];
-            if (!mate.body.IsAlive) { Finish(Other(fallen.team)); return; }
+            if (!mate.body.IsAlive) { if (!follows) Finish(Other(fallen.team)); return; }
             _extras[fallen].goneAt = time + 1.5f;
             float last = mate.Sum("last");
             if (last > 0f && !_extras[mate].lastOne)
@@ -286,6 +301,15 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
+        /// <summary>From now on this phone decides about it (the one that did is gone). A team that is down already has lost.</summary>
+        public void Lead()
+        {
+            follows = false;
+            if (!live || done) return;
+            foreach (var t in new[] { blue, red })
+                if (!t.heroes[0].body.IsAlive && !t.heroes[1].body.IsAlive) { Finish(Other(t)); return; }
+        }
+
         public void Finish(BrawlTeam who)
         {
             if (done) return;
@@ -294,6 +318,7 @@ namespace DawnOfPlay.HitMaster
             loser = Other(who);
             foreach (var h in who.heroes) if (h.body.IsAlive) h.body.Celebrate();
             foreach (var h in _everyone) if (h.brain != null) h.brain.enabled = false;
+            if (_gas != null) _gas.Leave();
             // what is still in the air hurts nobody any more
             for (int i = Projectile.Active.Count - 1; i >= 0; i--)
                 if (arena.Has(Projectile.Active[i].transform.position)) Projectile.Active[i].Despawn();
@@ -305,6 +330,7 @@ namespace DawnOfPlay.HitMaster
             foreach (var h in _everyone) { h.body.Died -= OnDied; h.body.Rose -= OnRose; h.body.Blocked -= OnBlocked; }
             foreach (var b in beasts) if (b.chains != null) b.chains.Gone();
             beasts.Clear();
+            if (_gas != null) UnityEngine.Object.Destroy(_gas.gameObject);
             for (int i = Trap.All.Count - 1; i >= 0; i--) if (arena.Has(Trap.All[i].transform.position)) Trap.All[i].Remove();
             for (int i = BonusBox.All.Count - 1; i >= 0; i--) if (arena.Has(BonusBox.All[i].transform.position)) BonusBox.All[i].Remove(false);
             for (int i = BonusBox.Incoming.Count - 1; i >= 0; i--) if (arena.Has(BonusBox.Incoming[i].transform.position)) BonusBox.Incoming[i].Remove(false);

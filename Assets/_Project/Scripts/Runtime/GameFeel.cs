@@ -70,8 +70,10 @@ namespace DawnOfPlay.HitMaster
         public float koSlowMoDuration = 0.9f;
 
         [Header("Champions")]
-        [Tooltip("Explosion of a lobbed shot (built for a blast radius of 1.7 m, scaled to fit).")]
-        public GameObject explosionVfx;
+        [Tooltip("Explosion of a lobbed shot, and the small one when it hit nothing and hops on.")]
+        public GameObject explosionVfx, hopVfx;
+        [Tooltip("The blast radius both are made for (they are scaled to fit).")]
+        public float explosionRadius = 1.7f;
         public Color burnColor = new Color(1f, 0.6f, 0.15f);
         public Color denyColor = new Color(1f, 0.38f, 0.32f);
         [Range(0f, 1f)] public float explosionShake = 0.35f;
@@ -368,6 +370,15 @@ namespace DawnOfPlay.HitMaster
             if (victim.team == Team.Player) HitStop(hitStop);
         }
 
+        /// <summary>Beaten, but he will be back in a moment (Fighter.ComeBack).</summary>
+        public void PlayGone(Fighter fighter)
+        {
+            if (Far(fighter.transform.position)) return;
+            Spawn(koVfx, fighter.transform.position + Vector3.up, Quaternion.identity, ColorOf(fighter.team));
+            if (IsLocal(fighter)) Haptics.Play(HapticKind.Heavy);
+            if (cameraShake != null) cameraShake.AddTrauma(koShake * 0.7f);
+        }
+
         /// <summary>A hero is back on the ground after a K.O.</summary>
         public void PlayComeback(Fighter fighter)
         {
@@ -393,10 +404,43 @@ namespace DawnOfPlay.HitMaster
             if (IsLocal(victim)) Haptics.Play(HapticKind.Light);
         }
 
+        /// <summary>The colour of the poison gas in words and numbers.</summary>
+        public static readonly Color PoisonColor = new Color(0.72f, 1f, 0.26f);
+
+        /// <summary>Somebody stands in the poison gas of the Arena mode.</summary>
+        public void PlayPoison(Fighter victim, float amount)
+        {
+            if (Far(victim.transform.position)) return;
+            if (victim == localFighter) _streak = 0;
+            Popup("-" + Mathf.Max(1, Mathf.RoundToInt(amount)), victim.transform.position + Vector3.up * 2.1f, PoisonColor, 0.8f);
+            if (IsLocal(victim)) Haptics.Play(HapticKind.Light);
+        }
+
         public void PlayChill(Fighter victim)
         {
             if (Far(victim.transform.position)) return;
             Popup("SLOWED", victim.transform.position + Vector3.up * 2.1f, new Color(0.6f, 0.9f, 1f), 0.7f);
+        }
+
+        // ---- a block of ice (Frost's ulti)
+
+        static readonly Color IceColor = new Color(0.62f, 0.93f, 1f);
+
+        /// <summary>Somebody is caught in a block of ice.</summary>
+        public void PlayFreeze(Fighter victim)
+        {
+            if (Far(victim.transform.position)) return;
+            if (IsLocal(victim)) Haptics.Play(HapticKind.Heavy);
+            Popup("FROZEN!", victim.transform.position + Vector3.up * 3f, IceColor, 1.15f);
+            if (cameraShake != null) cameraShake.AddTrauma(trapShake * (victim.team == Team.Player ? 1f : 0.7f));
+        }
+
+        /// <summary>The ice is gone: broken by a hit, or melted.</summary>
+        public void PlayIceGone(Vector3 position, GameObject vfx, bool broken)
+        {
+            if (Far(position)) return;
+            Spawn(vfx, position, Quaternion.identity, Color.white);
+            if (broken && cameraShake != null) cameraShake.AddTrauma(boxBreakShake);
         }
 
         public void PlaySplit(Vector3 position, Team team)
@@ -430,19 +474,17 @@ namespace DawnOfPlay.HitMaster
             if (cameraShake != null) cameraShake.AddTrauma(holeCloseShake * size);
         }
 
-        public void PlayExplosion(Vector3 position, float radius, Team team, bool hopping)
+        /// <param name="hopping">It hit nothing and flies on: a small one, so that the bomb stays in sight.</param>
+        /// <param name="own">The bomb's own effect, made for a blast of 'ownRadius' (the mega bomb).</param>
+        public void PlayExplosion(Vector3 position, float radius, Team team, bool hopping, GameObject own = null, float ownRadius = 1f)
         {
             if (Far(position)) return;
             position.y = 0.1f;
-            var go = Spawn(explosionVfx != null ? explosionVfx : koVfx, position, Quaternion.identity, ColorOf(team));
-            if (go != null && explosionVfx != null) go.transform.localScale = Vector3.one * (radius / 1.7f);
-            if (hopping && go != null)
-            {
-                // Keep the full damage ring while leaving the rising bomb visible.
-                foreach (var ps in go.GetComponentsInChildren<ParticleSystem>())
-                    if (ps.name == "Smoke" || ps.name == "Fire") ps.gameObject.SetActive(false);
-            }
-            if (cameraShake != null) cameraShake.AddTrauma(explosionShake * (hopping ? .45f : 1f));
+            var vfx = own != null ? own : hopping && hopVfx != null ? hopVfx : explosionVfx;
+            var go = Spawn(vfx != null ? vfx : koVfx, position, Quaternion.identity, ColorOf(team));
+            if (go != null && vfx != null) go.transform.localScale = Vector3.one * (radius / Mathf.Max(0.1f, own != null ? ownRadius : explosionRadius));
+            if (cameraShake != null) cameraShake.AddTrauma(explosionShake * (own != null ? 1.7f : hopping ? .4f : 1.1f));
+            if (own != null) Haptics.Play(HapticKind.Heavy);
         }
 
         /// <summary>A lobbed shot with an effect of its own came down.</summary>

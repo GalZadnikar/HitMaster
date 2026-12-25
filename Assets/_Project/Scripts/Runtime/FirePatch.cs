@@ -23,8 +23,26 @@ namespace DawnOfPlay.HitMaster
         public ParticleSystem flames;
         public Transform glow;
 
+        /// <summary>So many normal fires of one thrower burn at the same time. With one more the oldest goes out. (The ulti's fire doesn't count.)</summary>
+        const int MostFires = 2;
+
         public Fighter Owner { get; private set; }
         public bool Burning => !_ending;
+        bool _fromUlti;
+
+        /// <summary>This thrower's next fire is about to start.</summary>
+        public static void MakeRoom(Fighter owner)
+        {
+            FirePatch oldest = null;
+            int burning = 0;
+            foreach (var patch in All)
+            {
+                if (patch.Owner != owner || patch._fromUlti || patch._ice || !patch.Burning) continue;
+                burning++;
+                if (oldest == null || patch._age > oldest._age) oldest = patch;
+            }
+            if (burning >= MostFires) oldest._age = Mathf.Max(oldest._age, oldest.duration - 0.25f);
+        }
 
         float _age;
         bool _ending;
@@ -63,6 +81,7 @@ namespace DawnOfPlay.HitMaster
         public void Init(Fighter owner, bool power, float sizeScale = 1f, bool ulti = false)
         {
             Owner = owner;
+            _fromUlti = ulti;
             var mods = owner.Mods;
             sizeScale *= mods.patchSize;
             duration *= mods.patchTime;

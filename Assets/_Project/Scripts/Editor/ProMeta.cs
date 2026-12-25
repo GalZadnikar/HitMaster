@@ -148,6 +148,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             menu.eventIcon = Spr(WarpIcon);
             ModeIcons(menu);
             menu.paidCell = Spr("Button/Button01_175_Purple");
+            HeroesKeys(menu);
             menu.seasonFrame = Spr("Frame/CardFrame08_Single_Purple");
             menu.seasonGold = Spr("Button/Button01_225_Yellow");
             menu.questIcons = QuestSprites();
@@ -206,6 +207,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             words.enableAutoSizing = true;      // all rewards of a season in one line
             words.fontSizeMin = 20;
             words.fontSizeMax = 34;
+            PageKeys(meta);
             AddPressFeel(meta);
 
             // the DEBUG button only shows while it knows the home screen
@@ -485,19 +487,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
             // ---- left: places to go. right: what you are working towards. Beside the hero, not at the top
             SideTile(home, "Shop", false, SideHigh, "Icon_ItemIcons/128/Icon_Shop", 112, 112, "SHOP");
-            var heroGlow = Glow(home, "Heroes glow", new Vector2(0, .5f), 24 + TileW * .5f, SideLow, TileW + 96, TileH + 96);
-            heroGlow.GetComponent<Image>().color = Hex("d98bff");
-            SideTile(home, "Heroes", false, SideLow, "Icon_ItemIcons/128/Icon_Cards", 112, 112, "HEROES");
-            var heroes = home.Find("Heroes");
-            var word = heroes.Find("Label").GetComponent<TMP_Text>();
-            word.enableAutoSizing = true;       // "POWER-UP!" is longer than "HEROES"
-            word.rectTransform.sizeDelta = new Vector2(TileW - 26, 38);
-            word.fontSizeMin = 20;
-            word.fontSizeMax = 30;
-            var calls = heroes.gameObject.AddComponent<UiAlive>();  // a power-up waits for one of them
-            calls.glow = heroGlow;
-            calls.hop = (RectTransform)heroes.Find("Icon");
-            calls.on = false;
+            HomeInvite(home);
             SideTile(home, "Quests", true, SideHigh, "Icon_ItemIcons/128/Icon_Quest", 112, 112, "QUESTS");
             SideTile(home, "Pack", true, SideLow, PackArt, 118, 118, "PACK");
             var pack = (RectTransform)home.Find("Pack/Icon");
@@ -522,7 +512,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Txt(free.transform, "Label", "FREE", 30, Middle, 0, 1, 90, 38);
             free.gameObject.SetActive(false);
 
-            // ---- the season as wide as INVITE below it, the daily wins centred over PLAY
+            // ---- the season as wide as HEROES below it, the daily wins centred over PLAY
             SeasonBadge(home);
             var daily = Box(home, "Daily", Bottom, 184, 468, 640, 108);    // its bottom edge is on one line with the season button
             var tab = Plate(daily, "Tab", Middle, 0, 77, 320, 54, Hex("0a0f26"), Hex("0a0f26"), 22, 22, 0, 0, 5);
@@ -542,20 +532,14 @@ namespace DawnOfPlay.HitMaster.EditorTools
                 Img(slot, "Done", "UI_Etc/Toggle01_Check_Green", Middle, 0, 0, 70, 70);
             }
 
-            // ---- what you play, who with, and PLAY
+            // ---- what you play, PLAY, and who as
             HomeMode(home);
-
-            var invite = Img(home, "Invite", "Button/Button01_175_Blue", Bottom, -342, 138, 348, 200);
-            Press(invite);
-            Img(invite.transform, "Icon", "Icon_ItemIcons/128/Icon_Friends", Middle, 0, 44, 132, 132);
-            var plus = Img(invite.transform, "Badge", "UI_Etc/ResourceBar_Btn_Single_Green", Middle, 66, 78, 52, 56);
-            Img(plus.transform, "Plus", "UI_Etc/ResourceBar_Btn_Icon_Add", Middle, 0, 2, 26, 26);
-            Txt(invite.transform, "Label", "INVITE", 52, Middle, 0, -48, 320, 62);
 
             var play = Img(home, "Play", "Button/Button01_225_Yellow", Bottom, 184, 138, 664, 200);
             Press(play);
             Txt(play.transform, "Label", "PLAY", 128, Middle, 0, 10, 600, 140);
             Shine(play.transform, "Button/Button01_225_Yellow", 14, .6f);
+            HomeHeroes(home);
 
             // ---- three wins in a row or more: a fire burns on PLAY
             var streak = Streak(home, Bottom, 440, 156, 136);
@@ -653,6 +637,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Object.DestroyImmediate(old.gameObject);
             var page = Stretch(menu.transform, "Heroes");
             MenuRoster(page);
+            PageKeys(menu.transform);
             AddPressFeel(page);
             page.SetSiblingIndex(place);
             page.gameObject.SetActive(on);

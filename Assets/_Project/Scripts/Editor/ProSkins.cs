@@ -26,6 +26,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             if (old) Object.DestroyImmediate(old.gameObject);
             var page = Stretch(menu.transform, "Skins");
             MenuSkins(page);
+            PageKeys(menu.transform);
             AddPressFeel(page);
             page.SetSiblingIndex(place);
             EditorUtility.SetDirty(menu);

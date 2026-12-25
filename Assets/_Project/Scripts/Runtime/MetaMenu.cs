@@ -51,6 +51,8 @@ namespace DawnOfPlay.HitMaster
         public Sprite upgradeReady, upgradeMissing, arrowReady, arrowMissing;
         [Tooltip("Gold = there is something to claim.")]
         public Sprite goldCell, navyCell, paidCell, seasonFrame, seasonGold;
+        [Tooltip("HEROES beside PLAY: blue, and pink while a power-up waits.")]
+        public Sprite heroesKey, heroesKeyUp;
         [Tooltip("A hero's bar: still collecting, enough cards, a power-up waits, nothing more to collect.")]
         public Sprite[] barFills = new Sprite[0];
         [Tooltip("Frames for the shop's hero cards, one per rarity, common first.")]
@@ -122,8 +124,11 @@ namespace DawnOfPlay.HitMaster
             _mode = Mathf.Clamp(PlayerPrefs.GetInt(TeamsKey, 0), Duel, Four);
             BuildRoster();
             Click("Top/Profile", OpenPlayer);
-            Click("Top/Back", GoBack);
-            Click("Top/All", () => ShowTab(Heroes));
+            // the way back is at the bottom on the left of every page, where the thumb is
+            foreach (string page in Pages) Click(page + "/BackKey", GoBack);
+            Click("Skins/BackKey", GoBack);
+            Click("Hero/HomeKey", () => ShowTab(Home));
+            Click("Skins/HomeKey", () => ShowTab(Home));
             Click("Hero/Prev", () => Browse(-1));
             Click("Hero/Next", () => Browse(1));
             Click("Top/Coins", () => ShopAt("Coins"));
@@ -360,16 +365,17 @@ namespace DawnOfPlay.HitMaster
                 foreach (var m in Net.Party)
                     if (!m.you) { _friends.Add(m.champion); newest = m.name; }
             int size = _friends.Count + 1;
-            bool changed = size != _partySize;
+            bool changed = size != _partySize, first = _partySize == 1 && size > 1;
             if (size > _partySize && newest != null) Toast(Guest ? "You are in the party!" : newest + " is here!");
             _partySize = size;
+            if (first && !Guest) TellMode();    // whatever was chosen before the friend came
             party.Show(_tab == HeroPage ? NoFriends : _friends);
             if (changed) Refresh();
             else PaintParty();
         }
         static readonly List<int> NoFriends = new List<int>();
 
-        static readonly string[] SideTiles = { "Shop", "Heroes", "Quests", "Pack", "Event" };
+        static readonly string[] SideTiles = { "Shop", "Invite", "Quests", "Pack", "Event" };
         readonly Dictionary<string, Vector2> _sideRest = new Dictionary<string, Vector2>();
 
         void PaintParty()
@@ -379,8 +385,6 @@ namespace DawnOfPlay.HitMaster
             Txt("Home/Play/Label", guest ? "WAITING" : "PLAY");
             Tint("Home/Play", guest ? new Color(0.72f, 0.78f, 0.9f) : Color.white);
             Txt("Home/Invite/Label", together ? "PARTY " + _partySize + "/" + NetSession.MaxTeamPlayers : open ? "ROOM OPEN" : "INVITE");
-            var label = T("Home/Invite/Label");
-            if (label) label.GetComponent<TMP_Text>().fontSize = together || open ? 40 : 52;
             bool crew = Playing == Crew, special = Playing == Special, four = Playing == Four;
             PaintEvent(special, together);
             Txt("Home/Mode/Name", special ? GameEvent.Name : four ? "ARENA" : crew ? "CREW BATTLE" : "QUICK DUEL");
@@ -394,7 +398,7 @@ namespace DawnOfPlay.HitMaster
                     side.anchoredPosition = _sideRest[tile] + Vector2.up * (_partySize > 1 ? 76f : 0f);
                 }
             Show("Home/Mode/Trophy", !together && !four);
-            Txt("Home/Mode/Reward", together ? (guest ? "HOST PICKS" : "FRIENDLY") : four ? "" : "+" + PlayerRank.WinTrophies(crew));
+            Txt("Home/Mode/Reward", guest ? "HOST PICKS" : four ? "" : together ? "FRIENDLY" : "+" + PlayerRank.WinTrophies(crew));
             for (int i = 0; i < 2; i++)
             {
                 Show("Modes/Panel/M" + i + "/Trophy", !together);
@@ -405,7 +409,8 @@ namespace DawnOfPlay.HitMaster
             Show("Modes/Panel/M0/On", !crew && !special && !four);
             Show("Modes/Panel/M2/On", four);
             Tint("Modes/Panel/M2/Edge", four ? Chosen : new Color(1f, 0.79f, 0.24f));
-            Show("Modes/Panel/M2/Closed", together);
+            Show("Modes/Panel/M2/Closed", _partySize > 2);
+            Txt("Modes/Panel/M2/Note", _partySize > 2 ? "Only for two players" : together ? "You two against 3 teams of bots" : "2v2v2v2  \u00b7  last team standing");
             Show("Modes/Panel/M1/On", crew);
             Txt("Modes/Panel/M0/Note", together ? "1v1 against your friend" : "1v1  \u00b7  first to 2 K.O.s");
             Txt("Modes/Panel/M1/Note", !together ? "2v2 with a bot, 2 respawns per team" : _partySize == 2 ? "You two against 2 bots" : "2v2, teams are mixed");
@@ -463,16 +468,14 @@ namespace DawnOfPlay.HitMaster
         public void ShowTab(int tab)
         {
             CloseSkins(false);
-            _tab = Mathf.Clamp(tab, 0, Pages.Length - 1);
+            tab = Mathf.Clamp(tab, 0, Pages.Length - 1);
+            if (tab == HeroPage && _tab != HeroPage) _cameFrom = _tab;
+            _tab = tab;
             if (_tab != HeroPage && Hero != null && Hero.ChampionIndex != Selected) ShowHero(Selected);
             for (int i = 0; i < Pages.Length; i++) Show(Pages[i], i == _tab);
             Show("Top/Profile", _tab == Home);
             Show("Top/Back", _tab != Home);
             Txt("Top/Back/Title", Titles[_tab]);
-            // a hero's page: one tap to the main menu, one to all heroes
-            Show("Top/All", _tab == HeroPage);
-            Show("Top/Back/Button/Icon", _tab != HeroPage);
-            Show("Top/Back/Button/Home", _tab == HeroPage);
             if (_tab == HeroPage) FitPage("Hero", 1580f);
             if (party != null) party.Show(_tab == HeroPage ? NoFriends : _friends);
             if (_tab == Quests) SortQuests();
@@ -490,6 +493,10 @@ namespace DawnOfPlay.HitMaster
             if (_tab == Quests) ScrollTo("Quests/View", 0, 10);
         }
 
+        /// <summary>The page a hero's page was opened from: BACK goes there.</summary>
+        int _cameFrom = Heroes;
+
+        /// <summary>One step back: out of a window, from the skins to the hero, from the hero to where he was opened, from there home.</summary>
         void GoBack()
         {
             bool Open(string path) { var t = T(path); return t && t.gameObject.activeSelf; }
@@ -505,7 +512,8 @@ namespace DawnOfPlay.HitMaster
             else if (Open("Boost")) CloseBoost();
             else if (Open("Box")) CloseBox();
             else if (SkinsOpen) CloseSkins(true);
-            else if (_tab != Home) ShowTab(Home); // from every page in one step
+            else if (_tab == HeroPage) ShowTab(_cameFrom);
+            else if (_tab != Home) ShowTab(Home);
         }
 
         /// <summary>The home screen with nothing on top of it.</summary>
@@ -596,6 +604,11 @@ namespace DawnOfPlay.HitMaster
             if (!isActiveAndEnabled) return true; // a match has begun by itself in the meantime
             if (InParty)
             {
+                if (Playing == Four && !Net.FriendKnowsArena)
+                {
+                    Toast("For the Arena you both need the same version");
+                    return false;
+                }
                 Net.HostStartParty();
                 return lobby.match.InMatch;
             }
@@ -921,7 +934,7 @@ namespace DawnOfPlay.HitMaster
             int powerUps = PlayerProfile.BoostsWaiting;
             bool powerUp = powerUps > 0;
             Alert("Home/Heroes/Alert", powerUp ? powerUps.ToString() : null);
-            Pic("Home/Heroes", powerUp ? paidCell : navyCell);
+            Pic("Home/Heroes", powerUp ? heroesKeyUp : heroesKey);
             Txt("Home/Heroes/Label", powerUp ? "POWER-UP!" : "HEROES");
             Alive("Home/Heroes", powerUp);
 

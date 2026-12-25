@@ -28,8 +28,8 @@ namespace DawnOfPlay.HitMaster
         bool _jumping;
         Coroutine _unfold;
 
-        /// <summary>What PLAY starts right now. A party of two may duel, more always play 2v2.</summary>
-        int Playing => InParty ? (Net.PartyCrew || _partySize > 2 ? Crew : Net.PartyEvent ? Special : Duel)
+        /// <summary>What PLAY starts right now. A party of two may choose, more always play 2v2.</summary>
+        int Playing => InParty ? (Net.PartyCrew || _partySize > 2 ? Crew : Net.PartyEvent ? Special : Net.PartyArena ? Four : Duel)
             : _mode == Special && !(GameEvent.Open && GameEvent.Unlocked) ? Duel : _mode;
 
         void WireModes()
@@ -38,7 +38,7 @@ namespace DawnOfPlay.HitMaster
             Click("Modes/Panel/Close", CloseModes);
             Click("Modes/Panel/M0", () => SetMode(Duel));
             Click("Modes/Panel/M1", () => SetMode(Crew));
-            Click("Modes/Panel/M2", () => { if (InParty) Toast("Arena is for you and a bot for now"); else SetMode(Four); });
+            Click("Modes/Panel/M2", () => SetMode(Four));
             Click(EventCard, PickEvent);
             Click("Modes/Panel/Arena/Previous", () => Arenas(-1));
             Click("Modes/Panel/Arena/Next", () => Arenas(1));
@@ -50,13 +50,19 @@ namespace DawnOfPlay.HitMaster
         {
             _mode = mode;
             PlayerPrefs.SetInt(TeamsKey, mode);
-            if (Net != null) Net.SetPartyMode(mode == Crew, mode == Special);
+            TellMode();
+        }
+
+        /// <summary>The party plays what the host chose.</summary>
+        void TellMode()
+        {
+            if (Net != null) Net.SetPartyMode(_mode == Crew, _mode == Special && GameEvent.Open && GameEvent.Unlocked, _mode == Four);
         }
 
         void SetMode(int mode)
         {
             if (_jumping) return;
-            if (InParty && mode != Crew && _partySize > 2) { Toast("With 3 or more it's always 2v2"); return; }
+            if (InParty && mode != Crew && _partySize > 2) { Toast(mode == Four ? "The Arena is for two players" : "With 3 or more it's always 2v2"); return; }
             Keep(mode);
             CloseModes();
             Refresh();

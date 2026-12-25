@@ -6,8 +6,7 @@ namespace DawnOfPlay.HitMaster
 {
     /// <summary>
     /// The closer 2v2 cameras (CameraShake.TeamShots) go along with the player and can lose an opponent at the side. His face waits at the
-    /// edge of the screen, at his height, until he is back in the picture. Made the first time such a camera films, out of the pictures of the
-    /// Arena mode; the camera of the game never needs it.
+    /// edge of the screen, at his height, until he is back in the picture. Made the first time such a camera films.
     /// </summary>
     public class EdgeFaces : MonoBehaviour
     {
@@ -17,7 +16,7 @@ namespace DawnOfPlay.HitMaster
         static int _wanted = -1;
         readonly List<Mark> _marks = new List<Mark>();
         MatchManager _match;
-        BrawlKit _kit;
+        CameraShake _look;
         RectTransform _layer;
         Camera _cam;
 
@@ -25,7 +24,7 @@ namespace DawnOfPlay.HitMaster
         static void Fresh() { _here = null; _wanted = -1; }
 
         /// <summary>A close camera is filming in this frame.</summary>
-        public static void Want()
+        public static void Want(CameraShake camera)
         {
             _wanted = Time.frameCount;
             if (_here != null) return;
@@ -42,13 +41,13 @@ namespace DawnOfPlay.HitMaster
             _here = go.AddComponent<EdgeFaces>();
             _here._match = match;
             _here._layer = r;
-            _here._kit = Resources.Load<BrawlKit>(BrawlKit.Path);
+            _here._look = camera;
         }
 
         void LateUpdate()
         {
             int shown = 0;
-            bool fights = _match != null && _kit != null && Time.frameCount - _wanted < 3 && (_match.MatchLive || _match.Mode == MatchMode.Brawl);
+            bool fights = _match != null && _look != null && Time.frameCount - _wanted < 3 && (_match.MatchLive || _match.Mode == MatchMode.Brawl);
             if (_cam == null) _cam = Camera.main;
             if (fights && _cam != null)
                 foreach (var f in Fighter.All)
@@ -85,14 +84,14 @@ namespace DawnOfPlay.HitMaster
             // the arrow turns around the face, so it always points out of the screen
             var m = new Mark { root = Box(transform, "Face") };
             m.arrow = Box(m.root, "Arrow");
-            Part(m.arrow, "Tip", _kit.next, 40f, 62f, 0f, red);
-            var field = Part(m.root, "Field", _kit.faceField, 88f, 0f, 0f, Color.white);
+            Part(m.arrow, "Tip", _look.edgeArrow, 40f, 62f, 0f, red);
+            var field = Part(m.root, "Field", _look.edgeField, 88f, 0f, 0f, Color.white);
             field.gameObject.AddComponent<Mask>();
             var picture = Part(field.transform, "Picture", null, 88f, 0f, 0f, Color.white);
             picture.rectTransform.anchorMin = picture.rectTransform.anchorMax = picture.rectTransform.pivot = new Vector2(0.5f, 0f);
             picture.preserveAspect = true;
             picture.enabled = false;
-            Part(m.root, "Ring", _kit.faceRing, 96f, 0f, -2f, red);
+            Part(m.root, "Ring", _look.edgeRing, 96f, 0f, -2f, red);
             m.face = m.root.gameObject.AddComponent<HeroFace>();
             m.face.picture = picture;
             return m;

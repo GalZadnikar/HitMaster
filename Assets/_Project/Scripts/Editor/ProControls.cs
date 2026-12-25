@@ -345,7 +345,9 @@ namespace DawnOfPlay.HitMaster.EditorTools
 
             var give = Img(sheet.transform, "Give", "Button/Button01_175_Red", Top, 0, -716, 720, 168);
             Press(give);
-            Img(give.transform, "Flag", "IconMisc/Icon_PictoIcon_Exit_l", Middle, -270, 22, 70, 70).preserveAspect = true;
+            // a white flag: giving up, at a glance (Tools/draw_white_flag.py; until 25 Dec 2026 a door stood here)
+            AsSprite(WhiteFlag);
+            Img(give.transform, "Flag", WhiteFlag, Middle, -276, 6, 96, 96).preserveAspect = true;
             Txt(give.transform, "Label", "SURRENDER", 66, Middle, 20, 26, 520, 80);
             var cost = Txt(give.transform, "Cost", "Counts as a loss", 30, Middle, 0, -32, 680, 40);
             cost.enableAutoSizing = true;

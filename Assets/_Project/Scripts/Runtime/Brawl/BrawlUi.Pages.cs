@@ -6,12 +6,15 @@ using UnityEngine.UI;
 
 namespace DawnOfPlay.HitMaster
 {
-    // Arena mode: the loading screen with all four teams, the result, and the way out.
+    // Arena mode: the loading screen with all four teams, the result, the match menu (settings and the way out) and the quick chat.
     public partial class BrawlUi
     {
-        RectTransform _loading, _result, _leave;
+        RectTransform _loading, _result, _leave, _leaveDim;
         CanvasGroup _loadingGroup;
-        TMP_Text _leaveLine;
+        TMP_Text _leaveLine, _hapticState;
+        Image _hapticSwitch;
+        /// <summary>The quick chat of every match (EmoteChatView): its button is there during the player's fights.</summary>
+        GameObject _chat;
         class Bar { public RectTransform fill; public float speed, shown; }
         readonly List<Bar> _bars = new List<Bar>();
         bool _isLoading;
@@ -19,22 +22,39 @@ namespace DawnOfPlay.HitMaster
 
         void MakePages()
         {
-            // the small way out, beside the bar with the rounds
-            _menu = Key(_safe, "Menu", K.round, 84f, 84f, 486f, -246f, null, 0f, AskToLeave, Top);
-            _menu.color = new Color(0.16f, 0.3f, 0.72f);
-            Art(_menu.transform, "Cross", K.close, 40f, 40f, 0f, 0f, Color.white);
+            // The settings, at the right under the teams: the same gear as on the home screen. Leaving is in there, under a white flag.
+            // (Until 25 Dec 2026 an X stood here. Nobody could tell that it asks "stay or leave?", the user neither.)
+            _menu = Key(_safe, "Menu", K.navy, 92f, 92f, 484f, -250f, null, 0f, AskToLeave, Top);
+            Art(_menu.transform, "Gear", K.gear, 52f, 54f, 0f, 3f, Color.white);
             TwinStickInput.Blockers.Add(_menu.rectTransform);
+            var chat = _m.match.hudRoot.GetComponentInChildren<EmoteChatView>(true);
+            _chat = chat != null ? chat.gameObject : null;
 
-            // ---- leaving
+            // ---- the match menu: go on, the vibration, or leave. The fights never wait for it, as in every other match.
             _leave = Stretch(Box(_root, "Leave", 0f, 0f, 0f, 0f));
-            var dim = Art(_leave, "Dim", null, 4000f, 4000f, 0f, 0f, new Color(Deep.r, Deep.g, Deep.b, 0.8f));
+            var dim = Art(_leave, "Dim", null, 4000f, 4000f, 0f, 0f, new Color(Deep.r, Deep.g, Deep.b, 0.62f));
             dim.raycastTarget = true;
-            Art(_leave, "Window", K.plate, 860f, 520f, 0f, 0f, _m.teams[0].color);
-            Art(_leave, "Inner", K.plate, 848f, 508f, 0f, 0f, Navy);
-            Letters(_leave, "LEAVE THE ARENA?", 66f, 0f, 160f, 780f, Color.white, null, 0f, 40f);
-            _leaveLine = Letters(_leave, "", 36f, 0f, 50f, 740f, Soft, null, 100f, 26f);
-            Key(_leave, "Stay", K.skin.green, 370f, 140f, -200f, -130f, "STAY", 56f, () => _leave.gameObject.SetActive(false));
-            Key(_leave, "Go", K.red, 370f, 140f, 200f, -130f, "LEAVE", 56f, () => _m.Leave());
+            dim.gameObject.AddComponent<Button>().onClick.AddListener(CloseMenu);
+            _leaveDim = dim.rectTransform;
+            Art(_leave, "Window", K.plate, 860f, 800f, 0f, 0f, _m.teams[0].color);
+            Art(_leave, "Inner", K.plate, 848f, 788f, 0f, 0f, Navy).raycastTarget = true;     // (a tap beside the keys doesn't close it)
+            Letters(_leave, "MATCH MENU", 76f, 0f, 302f, 780f, Gold, null, 0f, 40f);
+            Key(_leave, "Stay", K.skin.green, 720f, 172f, 0f, 132f, "KEEP FIGHTING", 72f, CloseMenu);
+            var haptic = Key(_leave, "Haptic", K.plate, 720f, 116f, 0f, -42f, null, 0f, () =>
+            {
+                Haptics.Enabled = !Haptics.Enabled;
+                Haptics.Play(HapticKind.Medium);
+                PaintMenu();
+            });
+            haptic.color = new Color(0.1f, 0.16f, 0.42f);
+            Art(haptic.transform, "Icon", K.haptic, 60f, 60f, -292f, 0f, Color.white);
+            Letters(haptic.transform, "VIBRATION", 46f, -96f, 2f, 300f, Color.white).alignment = TextAlignmentOptions.Left;
+            _hapticSwitch = Art(haptic.transform, "Switch", K.skin.green, 160f, 76f, 256f, 0f, Color.white);
+            _hapticState = Letters(haptic.transform, "ON", 40f, 256f, 4f, 150f, Color.white);
+            var go = Key(_leave, "Go", K.red, 720f, 172f, 0f, -226f, null, 0f, () => { CloseMenu(); _m.Leave(); });
+            Art(go.transform, "Flag", K.flag, 96f, 96f, -276f, 6f, Color.white);
+            Letters(go.transform, "LEAVE ARENA", 62f, 36f, 28f, 500f, Color.white, null, 0f, 36f);
+            _leaveLine = Letters(go.transform, "", 28f, 36f, -36f, 520f, new Color(1f, 0.92f, 0.88f), null, 0f, 18f);
             _leave.gameObject.SetActive(false);
 
             // ---- loading
@@ -77,13 +97,14 @@ namespace DawnOfPlay.HitMaster
             "The first card is free. After that every card has its price.",
             "You can reroll every card once a round.",
             "Hide the cards and practise at the dummy. They wait for you.",
-            "The bar on top shows what the cards of the next rounds are about.",
+            "Every round the cards are about something else: boosts, stats, boxes, your hero's power.",
             "Lose a fight and your team loses health. At 0 you are out.",
             "A skull means: one more lost fight and that team is out.",
             "Two wins in a row? You burn, and every win pays more tokens.",
             "Cards with a hero's face are only for that hero.",
             "After " + BrawlGas.After + " seconds poison gas closes in. Get to the middle.",
-            "Prism cards are the strongest. A purple gem on the bar means: prism round.",
+            "Prism cards are the strongest. In a prism round two of the three are prisms.",
+            "A match pays coins and XP for every round you are in, and more for your place.",
             "Somebody in chains? Hit him before he is a giant.",
         };
 
@@ -110,22 +131,53 @@ namespace DawnOfPlay.HitMaster
                 }
             }
             bool over = _result != null || _loading.gameObject.activeSelf;
-            if (_menu.gameObject.activeSelf == over) { _menu.gameObject.SetActive(!over); _roundBar.gameObject.SetActive(!over); }
+            if (_menu.gameObject.activeSelf == over) _menu.gameObject.SetActive(!over);
+            // Emotes are for the fight: the button is there while the player's hero stands in one. (At the base its tray would lie under READY and CARDS.)
+            if (_chat == null) return;
+            var fight = _m.AtBase ? null : _m.FightOf(_m.me.team);
+            bool talk = !over && fight != null && !fight.done && _m.me.body != null && _m.me.body.IsAlive;
+            if (_chat.activeSelf != talk) _chat.SetActive(talk);
         }
 
+        /// <summary>The gear, the phone's back button or Escape: opens the match menu, or closes it again.</summary>
         void AskToLeave()
         {
             if (_result != null || _loading.gameObject.activeSelf) return;
-            _leaveLine.text = _m.friend == null ? "Your partner goes with you, and there is no reward." : "A bot plays on for you, and there is no reward.";
+            if (_leave.gameObject.activeSelf) { CloseMenu(); return; }
             _leave.SetAsLastSibling();
-            _leave.gameObject.SetActive(!_leave.gameObject.activeSelf);
+            _leave.gameObject.SetActive(true);
+            // a thumb on the window is no throw
+            if (!TwinStickInput.Blockers.Contains(_leaveDim)) TwinStickInput.Blockers.Add(_leaveDim);
+            Haptics.Play(HapticKind.Light);
+            PaintMenu();
+        }
+
+        void CloseMenu()
+        {
+            if (!_leave.gameObject.activeSelf) return;
+            _leave.gameObject.SetActive(false);
+            TwinStickInput.Blockers.Remove(_leaveDim);
+            TwinStickInput.IgnoreNewTouches(0.25f);     // the tap that closes it is no throw either
+        }
+
+        void PaintMenu()
+        {
+            _leaveLine.text = _m.friend == null ? "Your partner goes with you. No reward." : "A bot plays on for you. No reward.";
+            _hapticSwitch.sprite = Haptics.Enabled ? K.skin.green : K.gray;
+            _hapticState.text = Haptics.Enabled ? "ON" : "OFF";
+        }
+
+        void OnDestroy()
+        {
+            if (_leaveDim != null) TwinStickInput.Blockers.Remove(_leaveDim);
+            if (_menu != null) TwinStickInput.Blockers.Remove(_menu.rectTransform);
         }
 
         // ------------------------------------------------------------------ the end
 
         public void Result()
         {
-            _leave.gameObject.SetActive(false);
+            CloseMenu();
             Home(false);
             StartCoroutine(ShowResult());
         }
@@ -166,12 +218,15 @@ namespace DawnOfPlay.HitMaster
                 Letters(row, t.wins + (t.wins == 1 ? " WIN" : " WINS"), 34f, 408f, 0f, 150f, Color.white, null, 0f, 20f);
                 row.localScale = Vector3.one * 0.001f;
             }
-            var pay = Box(_result, "Reward", 700f, 130f, 0f, -430f);
+            var pay = Box(_result, "Reward", 700f, 130f, 0f, -416f);
             Art(pay, "Back", K.plate, 620f, 120f, 0f, 0f, Navy);
             Art(pay, "Coins", K.coins, 84f, 84f, -230f, 0f, Color.white);
             Letters(pay, "+" + _m.Reward.coins, 56f, -120f, 0f, 170f, Gold);
             Art(pay, "XP", K.star, 84f, 84f, 60f, 0f, Color.white);
             Letters(pay, "+" + _m.Reward.xp + " XP", 50f, 190f, 0f, 220f, Color.white, null, 0f, 30f);
+            // why it is this much: a longer match pays more
+            int bonus = PlayerProfile.BrawlPlaceCoins(mine.place);
+            Letters(pay, _m.Rounds + (_m.Rounds == 1 ? " ROUND" : " ROUNDS") + " PLAYED" + (bonus > 0 ? "  \u00b7  " + Place(mine.place) + " PLACE BONUS" : ""), 30f, 0f, -92f, 900f, Soft, null, 0f, 20f);
             var keys = Box(_result, "Keys", 0f, 0f, 0f, -640f);
             // the host starts the next one for both; the friend only has to stay here
             bool waits = _m.Follows;
@@ -198,7 +253,7 @@ namespace DawnOfPlay.HitMaster
         public void FriendGone(string name)
         {
             Refresh();
-            _leave.gameObject.SetActive(false);
+            CloseMenu();
             if (_waitLine != null) _waitLine.text = name + " LEFT";
         }
 

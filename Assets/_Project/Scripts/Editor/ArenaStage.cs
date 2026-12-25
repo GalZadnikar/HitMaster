@@ -64,6 +64,18 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Debug.Log("Base of the Arena mode built.");
         }
 
+        /// <summary>Only the letters and pictures of the mode's screens, without building the base again: after a new card, or a new picture.</summary>
+        [MenuItem("HitMaster/Art/Refresh the pictures of the Arena mode")]
+        public static void Pictures()
+        {
+            var kit = AssetDatabase.LoadAssetAtPath<BrawlKit>(KitFile);
+            if (Application.isPlaying || !kit) { Debug.LogWarning("Build the base of the Arena mode first (not in Play mode)."); return; }
+            ProLobby.DressArena(kit);
+            EditorUtility.SetDirty(kit);
+            AssetDatabase.SaveAssets();
+            Debug.Log("Pictures of the Arena mode refreshed: " + kit.icons.Length + " card pictures.");
+        }
+
         /// <summary>
         /// The picture on the mode's card: the base with all eight heroes in their parts, looking at the camera. Play the mode, and run it
         /// while everybody is at the base. Then HitMaster > Refresh Mode Window (not in Play mode).

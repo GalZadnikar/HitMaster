@@ -231,6 +231,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             arrow.GetComponent<UiFloat>().speed = .9f;
             boost.star = Img(bar, "Star", "Icon_ItemIcons/128/Icon_Star", Vector2.up * .5f, 4, 2, h * 1.7f, h * 1.7f).rectTransform;
             Padlock(bar, h);
+            Img(bar, "Coin", "UI_Etc/ResourceBar_Icon_Coin", Vector2.up * .5f, 4, 2, h * 1.48f, h * 1.48f);     // he can be bought
             Img(bar, "Ticket", PassTicket, Vector2.up * .5f, 8, 2, h * 1.36f, h * 1.16f).preserveAspect = true;
             return bar;
         }

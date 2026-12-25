@@ -14,7 +14,8 @@ namespace DawnOfPlay.HitMaster
     /// A splitter champion with a bolt in the air splits it with the next fire press.
     ///
     /// Aim assist (manual aim only, this phone only - nothing changes for the network):
-    ///   - lobbed shots: the landing ring jumps onto a box or opponent it is close to and turns green;
+    ///   - lobbed shots: the landing ring jumps onto a box it is close to and turns green. On an opponent it only locks when it is
+    ///     right on him; around that it is pulled towards him, less and less, so a bomb can be put in front of him or beside him;
     ///   - aim stick pulled towards your own side: locks onto your own box (any champion);
     ///   - the stick is smoothed a little, and the shot uses the aim from just before the thumb lifted.
     /// </summary>
@@ -41,6 +42,8 @@ namespace DawnOfPlay.HitMaster
         public float magnetRadius = 2f;
         [Tooltip("Lobbed shots: a locked ring lets go once the aim is this far from the target (must be larger than the magnet radius).")]
         public float magnetRelease = 2.8f;
+        [Tooltip("Lobbed shots at an opponent: the ring only locks onto him when it is this close (metres). From here to the magnet radius it is only pulled towards him, so the player can aim a bit in front of him or to his side.")]
+        public float opponentLock = 0.75f;
         [Tooltip("Aim stick pulled towards your own side: locks onto your own box within this angle of the stick.")]
         [Range(10f, 120f)] public float ownBoxAngle = 75f;
         [Tooltip("The same in the arena with the warp gates, where throwing backwards also hits the opponent.")]
@@ -78,6 +81,8 @@ namespace DawnOfPlay.HitMaster
         bool _stickAiming;
         BonusBox _lockBox;
         Fighter _lockFighter;
+        /// <summary>The opponent the ring is pulled towards without being locked onto him.</summary>
+        Fighter _pullFighter;
         /// <summary>The locked target is on the other side of the player's own warp gate.</summary>
         bool _lockThrough;
         readonly AimSample[] _history = new AimSample[16];
@@ -441,7 +446,7 @@ namespace DawnOfPlay.HitMaster
                 to.y = 0f;
                 if (!LobReaches(to.magnitude, blast + f.hitRadius * 0.5f)) continue;
                 float d = FlatDistance(ring, at);
-                if (f == _lockFighter) d -= keep;
+                if (f == _lockFighter || f == _pullFighter) d -= keep;
                 if (d < bestDist)
                 {
                     bestDist = d;
@@ -450,10 +455,31 @@ namespace DawnOfPlay.HitMaster
                     bestThrough = through;
                 }
             }
+            bool held = bestFighter != null && bestFighter == _lockFighter;
             _lockBox = bestBox;
             _lockFighter = bestFighter;
+            _pullFighter = null;
             _lockThrough = bestThrough;
             if (bestBox == null && bestFighter == null) return false;
+            if (bestFighter != null)
+            {
+                // An opponent moves, and a bomb hops on: sometimes it has to land in front of him or beside him. So the ring only
+                // locks when it is right on him. Around that it follows the thumb, only closer to him than the thumb says: at the
+                // edge of the lock it is on him, at the magnet radius it is where the thumb points, with no jump in between.
+                Vector3 on = Locked();
+                float raw = FlatDistance(ring, on), core = Mathf.Min(opponentLock, magnetRadius - 0.1f);
+                if (raw > core + (held ? 0.15f : 0f))
+                {
+                    _lockFighter = null;
+                    _pullFighter = bestFighter;
+                    float part = Mathf.Clamp01((raw - core) / Mathf.Max(0.1f, magnetRadius - core));
+                    Vector3 off = ring - on;
+                    off.y = 0f;
+                    // (further out than the magnet reaches he only holds on to the target a little longer: there the ring is the thumb's)
+                    AimAt(on + off.normalized * (raw >= magnetRadius ? raw : magnetRadius * part), me, ref dir, ref distance);
+                    return false;
+                }
+            }
             AimAt(Locked(), me, ref dir, ref distance);
             return true;
         }
@@ -490,6 +516,7 @@ namespace DawnOfPlay.HitMaster
         {
             _lockBox = null;
             _lockFighter = null;
+            _pullFighter = null;
         }
 
         void Record(Vector3 dir, float distance)

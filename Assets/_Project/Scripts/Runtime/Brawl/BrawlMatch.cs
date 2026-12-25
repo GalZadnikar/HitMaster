@@ -978,7 +978,9 @@ namespace DawnOfPlay.HitMaster
             foreach (var t in teams) if (t.place == 0) left.Add(t);
             left.Sort((a, b) => b.hp != a.hp ? b.hp - a.hp : b.wins - a.wins);
             for (int i = 0; i < left.Count; i++) { left[i].place = i + 1; left[i].stillIn = true; }
-            Reward = PlayerProfile.GrantBrawl(me.team.place);
+            // paid by its length: every round the team was in, and something for the place
+            Rounds = Mathf.Max(1, me.team.results.Count);
+            Reward = PlayerProfile.GrantBrawl(me.team.place, Rounds);
             Seconds = Time.realtimeSinceStartup - _started;
             _ui.Result();
             Ended?.Invoke(this);
@@ -1019,5 +1021,7 @@ namespace DawnOfPlay.HitMaster
 
         public MatchReward Reward { get; private set; }
         public float Seconds { get; private set; }
+        /// <summary>Rounds the player's team was in (fought or rested) when its match ended: the reward goes by them.</summary>
+        public int Rounds { get; private set; }
     }
 }

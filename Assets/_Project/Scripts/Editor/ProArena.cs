@@ -8,6 +8,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
     internal static partial class ProLobby
     {
         /// <summary>Letters and pictures of the Arena mode's screens (ArenaStage.Build calls it).</summary>
+        internal const string WhiteFlag = "Assets/_Project/Art/Breakwater/Controls/WhiteFlag.png";
+
         internal static void DressArena(BrawlKit kit)
         {
             const string token = "Assets/_Project/Art/Breakwater/ArenaToken.png";
@@ -49,11 +51,18 @@ namespace DawnOfPlay.HitMaster.EditorTools
             kit.trophy = Spr("IconMisc/Icon_ImageIcon_Trophy_m");
             kit.coins = Spr("UI_Etc/ResourceBar_Icon_Coin");
             kit.xp = Spr("Icon_ItemIcons/128/Icon_Star");
+            // the match menu: the gear of the home screen, and the white flag on LEAVE (Tools/draw_white_flag.py)
+            AsSprite(WhiteFlag);
+            kit.navy = Spr("Button/Button_Square03_Navy");
+            kit.gear = Spr("IconMisc/Icon_PictoIcon_Setting");
+            kit.haptic = Spr("IconMisc/Icon_PictoIcon_Haptic");
+            kit.flag = Spr(WhiteFlag);
             foreach (var field in typeof(BrawlKit).GetFields())
                 if (field.FieldType == typeof(Sprite) && !(Sprite)field.GetValue(kit)) Debug.LogWarning("Arena mode: no picture for '" + field.Name + "'");
 
             var names = new HashSet<string>(Boosts.Icons);
             foreach (var p in Perks.All) names.Add(p.icon);
+            foreach (string name in Perks.HeroIcons) names.Add(name);
             var icons = new List<Sprite>();
             foreach (string name in names)
             {

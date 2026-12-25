@@ -133,7 +133,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>What a hit does to this fighter right now (a boomerang may be sharper on the way back, and some boosts punish the stunned).</summary>
         float HitDamage(Fighter victim) => victim.Hurt(Damage * (_returning ? _mods.returnDamage : 1f) * (victim.IsStunned ? _mods.stunDamage : 1f));
         /// <summary>Flies on after a hit: boomerangs, snowballs with the right power-up, and somebody who was sent out.</summary>
-        bool FliesOn => kind == ShotKind.Boomerang || kind == ShotKind.Beam || kind == ShotKind.Guard || (kind == ShotKind.Frost && _mods.pierce);
+        bool FliesOn => kind == ShotKind.Boomerang || kind == ShotKind.Beam || kind == ShotKind.Guard || (_mods.pierce && (kind == ShotKind.Frost || kind == ShotKind.Straight));
         /// <summary>Breaks its way through boxes: what flies on, and a boulder.</summary>
         bool ThroughBoxes => FliesOn || (kind == ShotKind.Roller && Ulti);
         /// <summary>One of several quills that left the hand together, and not the one in the middle: it keeps quiet when it misses.</summary>
@@ -815,7 +815,7 @@ namespace DawnOfPlay.HitMaster
             victim.TakeHit(damage, direction, Owner);
             if (freezeTime > 0f && victim.Health < before && victim.Freeze(freezeTime) && NetGame.Online)
                 NetGame.Session.OnLocalFreeze(victim, freezeTime);
-            if (_mods.hitSlow > 0f && Owner.Kind == ShotKind.Roller && victim.IsAlive && victim.Chill(0.55f, _mods.hitSlow) && GameFeel.Instance != null)
+            if (_mods.hitSlow > 0f && victim.IsAlive && victim.Chill(0.55f, _mods.hitSlow) && GameFeel.Instance != null)
                 GameFeel.Instance.PlayChill(victim);
             if (GameFeel.Instance != null) GameFeel.Instance.PlayHit(victim, Owner, point, direction, damage, Volley);
         }

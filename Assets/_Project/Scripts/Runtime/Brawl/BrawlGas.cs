@@ -4,9 +4,10 @@ using UnityEngine;
 namespace DawnOfPlay.HitMaster
 {
     /// <summary>
-    /// Poison gas. When a fight of the Arena mode takes long, it closes in from all sides to the middle of the arena and pushes both teams
+    /// Poison gas. When a fight takes long, it closes in from all sides to the middle of the arena and pushes both teams
     /// together. Whoever stands in it loses health, more the longer the fight lasts, and in the end nothing is free any more. So no fight
     /// goes on for ever. It depends on nothing but the time of the fight, so everybody sees the same.
+    /// The numbers here are those of the Arena mode (BrawlFight lets it come); every other match has it later and slower (MatchGas).
     /// </summary>
     public class BrawlGas : MonoBehaviour
     {
@@ -26,6 +27,7 @@ namespace DawnOfPlay.HitMaster
 
         Arena _arena;
         Vector2 _wide, _half;
+        float _after = After, _closing = Closing;
         readonly Renderer[] _layers = new Renderer[2];
         MaterialPropertyBlock _block;
         ParticleSystem _clouds, _skulls;
@@ -35,21 +37,27 @@ namespace DawnOfPlay.HitMaster
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Fresh() => All.Clear();
 
-        /// <summary>Lets it come over this arena.</summary>
-        public static BrawlGas Over(Arena arena, BrawlKit kit)
+        /// <summary>Lets it come over this arena, with the times of the Arena mode.</summary>
+        public static BrawlGas Over(Arena arena, BrawlKit kit) =>
+            Over(arena, kit != null ? kit.gasGround : null, kit != null ? kit.gasAbove : null, kit != null ? kit.gasClouds : null, After, Closing);
+
+        /// <summary>'after' = the second of the fight it comes in, 'closing' = seconds from then until only the small place is left.</summary>
+        public static BrawlGas Over(Arena arena, Material ground, Material above, ParticleSystem clouds, float after, float closing)
         {
             var gas = new GameObject("Poison gas").AddComponent<BrawlGas>();
             gas.transform.SetParent(arena.transform, false);
             gas._arena = arena;
+            gas._after = after;
+            gas._closing = Mathf.Max(1f, closing);
             gas._wide = gas._half = new Vector2(arena.HalfWidth + 0.9f, arena.waterGap * 0.5f + arena.islandRadius + arena.backLimit + 0.9f);
             gas._block = new MaterialPropertyBlock();
-            if (kit != null && kit.gasGround != null)
+            if (ground != null)
             {
-                gas._layers[0] = gas.Layer("Ground", kit.gasGround, 0.08f);
-                gas._layers[1] = gas.Layer("Above", kit.gasAbove, 1.2f);
-                if (kit.gasClouds != null)
+                gas._layers[0] = gas.Layer("Ground", ground, 0.08f);
+                gas._layers[1] = gas.Layer("Above", above, 1.2f);
+                if (clouds != null)
                 {
-                    gas._clouds = Instantiate(kit.gasClouds, gas.transform);
+                    gas._clouds = Instantiate(clouds, gas.transform);
                     var skulls = gas._clouds.transform.Find("Skulls");
                     if (skulls != null) gas._skulls = skulls.GetComponent<ParticleSystem>();
                 }
@@ -86,7 +94,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Where it is after this many seconds of the fight.</summary>
         public void Close(float time)
         {
-            float gone = (time - After) / Closing;
+            float gone = (time - _after) / _closing;
             _half = new Vector2(Mathf.Max(0f, Mathf.LerpUnclamped(_wide.x, SmallX, gone)), Mathf.Max(0f, Mathf.LerpUnclamped(_wide.y, SmallZ, gone)));
         }
 

@@ -11,7 +11,7 @@ namespace DawnOfPlay.HitMaster
     /// <summary>
     /// Everything the Arena mode shows on the screen, made from code with the menu's letters and pictures (BrawlKit). It lies in the match's
     /// canvas over the sticks. This part: the teams on top, the words in the middle, the gates between base and fight, and the small helpers.
-    /// Other parts: BrawlUi.Cards.cs (the base: cards, tokens, clock, and the bar with the rounds), BrawlUi.Pages.cs (loading, result, leaving).
+    /// Other parts: BrawlUi.Cards.cs (the base: cards, tokens, clock), BrawlUi.Pages.cs (loading, result, the match menu and the quick chat).
     /// </summary>
     public partial class BrawlUi : MonoBehaviour
     {
@@ -46,7 +46,6 @@ namespace DawnOfPlay.HitMaster
             ui._safe.gameObject.AddComponent<SafeArea>();
             ui.MakePoison();
             ui.MakePlates();
-            ui.MakeRounds();
             ui.MakeCards();
             ui.MakeBanner();
             ui.MakeGates();
@@ -168,7 +167,8 @@ namespace DawnOfPlay.HitMaster
         readonly Plate[] _plates = new Plate[4];
         TMP_Text _info;
         RectTransform _top;
-        const float PlateW = 254f, PlateH = 142f, InfoY = -322f;
+        /// <summary>(The line with the round stands right under the teams since 25 Dec 2026: the bar with the pictures of all rounds between them is gone, the user's wish.)</summary>
+        const float PlateW = 254f, PlateH = 142f, InfoY = -238f;
 
         void MakePlates()
         {
@@ -263,7 +263,6 @@ namespace DawnOfPlay.HitMaster
             }
             if (_m.pairs.Count > 0 && next == null && !_m.me.team.Out) _info.text = "ROUND " + _m.round + "  \u00b7  YOU REST";
             else _info.text = "ROUND " + _m.round + "  \u00b7  LOSERS LOSE " + BrawlMatch.LossIn(_m.round);
-            RefreshRounds();
             RefreshCards();
         }
 
@@ -301,28 +300,7 @@ namespace DawnOfPlay.HitMaster
         bool _warned;
 
         /// <summary>Green light along the edge of the screen, for as long as the player stands in the gas.</summary>
-        void MakePoison()
-        {
-            var box = Stretch(Box(_root, "Poison", 0f, 0f, 0f, 0f));
-            box.SetAsFirstSibling();
-            _poison = box.gameObject.AddComponent<CanvasGroup>();
-            _poison.blocksRaycasts = false;
-            _poison.alpha = 0f;
-            for (int i = 0; i < 4; i++)
-            {
-                // a plate fades towards its lower edge: each is turned so that this edge looks to the middle
-                bool side = i > 1;
-                var r = Box(box, "Edge", 3000f, side ? 210f : 330f, 0f, 0f, i == 0 ? Top : i == 1 ? Low : new Vector2(i == 2 ? 0f : 1f, 0.5f));
-                r.pivot = Top;
-                r.anchoredPosition = Vector2.zero;
-                r.localRotation = Quaternion.Euler(0f, 0f, i == 0 ? 0f : i == 1 ? 180f : i == 2 ? 90f : -90f);
-                var edge = r.gameObject.AddComponent<UiShape>();
-                edge.color = new Color(0.4f, 0.95f, 0.12f, 0.9f);
-                edge.bottom = new Color(0.4f, 0.95f, 0.12f, 0f);
-                edge.outline = 0f;
-                edge.raycastTarget = false;
-            }
-        }
+        void MakePoison() => _poison = PoisonEdge.On(_root);     // (the same one as in every other match, see MatchGas)
 
         /// <summary>The line under the teams counts down to the gas.</summary>
         void TickGas(float dt)
@@ -522,7 +500,6 @@ namespace DawnOfPlay.HitMaster
             float dt = Time.unscaledDeltaTime;
             TickPlates(dt);
             TickGas(dt);
-            TickRounds(dt);
             TickCards(dt);
             TickPages(dt);
             var keys = Keyboard.current;

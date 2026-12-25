@@ -374,7 +374,7 @@ namespace DawnOfPlay.HitMaster.EditorTools
             b.arrow = tail;
             b.icon = icon;
             b.text = words;
-            b.animated = SheetPlayer(bubble, 0, 0, 200);
+            b.animated = SheetPlayer(bubble, 0, 0, EmoteSize);     // (200 until 25 Dec 2026: the user wanted it a bit smaller)
             b.mineColor = Hex("2f86ff");
             b.othersColor = Hex("ff5757");
             bubble.gameObject.SetActive(false);
@@ -450,6 +450,9 @@ namespace DawnOfPlay.HitMaster.EditorTools
             grid.childAlignment = TextAnchor.UpperCenter;
             return box;
         }
+
+        /// <summary>How big an emote is over the head of whoever sent it.</summary>
+        const float EmoteSize = 170;
 
         static EmoteSheetPlayer SheetPlayer(Transform parent, float x, float y, float size)
         {

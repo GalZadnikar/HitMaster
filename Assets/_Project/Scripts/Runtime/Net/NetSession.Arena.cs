@@ -43,7 +43,7 @@ namespace DawnOfPlay.HitMaster
         /// Two phones can only play the Arena mode together when they have the same one: raise it whenever its cards or messages change
         /// (see Op.Hello). 1 = a game from before phones said it.
         /// </summary>
-        const byte Build = 2;
+        const byte Build = 3;
 
         /// <summary>The party is in the Arena mode right now.</summary>
         public bool InArena { get; private set; }

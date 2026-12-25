@@ -205,11 +205,117 @@ namespace DawnOfPlay.HitMaster
                     }
                     if (o.tweak == null || Array.IndexOf(Everybodys, o.icon) >= 0) continue;
                     bool best = step == Boosts.Steps - 1;
-                    list.Add(new Perk { kind = PerkKind.Hero, id = "own" + step + i, name = o.name, icon = o.icon, text = o.text, v = best ? new float[] { 0, 0, 1 } : new float[] { 0, 1, 0 }, most = 1, hero = def,
-                        act = OnTop(o) });
+                    var own = new Perk { kind = PerkKind.Hero, id = "own" + step + i, name = o.name, icon = o.icon, text = o.text, v = best ? new float[] { 0, 0, 1 } : new float[] { 0, 1, 0 }, most = 1, hero = def,
+                        act = OnTop(o) };
+                    // what is about boxes is of no use where none fall
+                    if (Array.IndexOf(BoxIcons, o.icon) >= 0) own.when = h => h.team.Has("boxes") || h.team.Has("head");
+                    list.Add(own);
                 }
             }
+            // (at the end: phones tell each other a card by its place in this list)
+            list.AddRange(OnlyHere(def));
             return _own[def] = list.ToArray();
+        }
+
+        static readonly string[] BoxIcons = { "PU_BoxBreaker", "PU_LuckyBox" };
+
+        // ---- what a hero can only get here: one or two cards each that change the way he plays
+
+        /// <summary>
+        /// The user's idea (25 Dec 2026), after a match as Bombo with bigger blasts, three bombs at once and a quick ulti: every hero should
+        /// have picks that can turn a match into something like that. A rare one costs like every rare card, a prism like every prism.
+        /// They only change numbers that the heroes' own boosts change, too, so every phone works them out the same way.
+        /// </summary>
+        static Perk Rare(ChampionDef def, string id, string name, string icon, string text, Perk.Act act) =>
+            new Perk { kind = PerkKind.Hero, id = id, name = name, icon = icon, text = text, v = new float[] { 0, 1, 0 }, most = 1, hero = def, act = act };
+
+        static Perk Top(ChampionDef def, string id, string name, string icon, string text, Perk.Act act) =>
+            new Perk { kind = PerkKind.Hero, id = id, name = name, icon = icon, text = text, v = new float[] { 0, 0, 1 }, most = 1, hero = def, act = act };
+
+        /// <summary>Their pictures (HitMaster > Art > Refresh the pictures of the Arena mode collects them).</summary>
+        public static readonly string[] HeroIcons =
+        {
+            "Icon_Battle", "Icon_Food_Can", "Icon_Pumkin", "Icon_Potion02_Red", "Icon_Horsesheos", "Icon_Flippers", "Icon_Gem04_Octagon_Purple", "Icon_Gem01_Pruple",
+            "Icon_Missile", "Icon_Gem03_Diamond_Blue", "Icon_Gem02_Hexagon_Blue", "Icon_Timer", "Icon_Potion02_Purple", "Icon_Food_Pizza", "Icon_Laurel", "Icon_Nut",
+            "Icon_Shovel", "Icon_Friends", "Icon_Target", "Icon_Bolt",
+        };
+
+        static Perk[] OnlyHere(ChampionDef d)
+        {
+            switch (d.kind)
+            {
+                case ShotKind.Straight:     // Chopper: a hail of cleavers, or one that nothing stops
+                    return new[]
+                    {
+                        Rare(d, "grinder", "MEAT GRINDER", "Icon_Food_Can", "Carry two more cleavers and reload 25% faster. Each one hits 20% weaker.", (ref BoostMods m, float v) => { m.ammo += 2; m.reload *= .75f; m.damage *= .8f; }),
+                        Top(d, "cut", "CUT THROUGH", "Icon_Battle", "Cleavers cut right through heroes and boxes.", (ref BoostMods m, float v) => m.pierce = true),
+                    };
+                case ShotKind.Fire:         // Blaze: the whole island burns
+                    return new[]
+                    {
+                        Rare(d, "thrower", "FLAMETHROWER", "Icon_Potion02_Red", "Carry two more fireballs. Each one hits 15% weaker.", (ref BoostMods m, float v) => { m.ammo += 2; m.damage *= .85f; }),
+                        Top(d, "starter", "FIRESTARTER", "Icon_Pumkin", "Every fireball sets the ground on fire, and four fires burn at once.", (ref BoostMods m, float v) => { m.alwaysFire = true; m.moreFires += 2; }),
+                    };
+                case ShotKind.Boomerang:    // Boomer: always one in the air
+                    return new[]
+                    {
+                        Rare(d, "bigrang", "BIG RANG", "Icon_Flippers", "Boomerangs are 50% bigger and hit 30% harder on the way back.", (ref BoostMods m, float v) => { m.shotSize *= 1.5f; m.returnDamage *= 1.3f; }),
+                        Top(d, "juggler", "JUGGLER", "Icon_Horsesheos", "Carry two more boomerangs.", (ref BoostMods m, float v) => m.ammo += 2),
+                    };
+                case ShotKind.Splitter:     // Prism: shards everywhere, or a bolt that needs no split
+                    return new[]
+                    {
+                        Rare(d, "lance", "PRISM LANCE", "Icon_Gem01_Pruple", "The bolt itself hits 60% harder and flies 25% faster.", (ref BoostMods m, float v) => { m.damage *= 1.6f; m.shotSpeed *= 1.25f; }),
+                        Top(d, "ring", "KALEIDOSCOPE", "Icon_Gem04_Octagon_Purple", "Every bolt bursts into eight shards, all around.", (ref BoostMods m, float v) => m.ring = true),
+                    };
+                case ShotKind.Lob:          // Bombo: (his other cards are his own boosts)
+                    return new[]
+                    {
+                        Rare(d, "carpet", "CARPET BOMBER", "Icon_Missile", "Carry two more bombs. Blasts are 12% smaller.", (ref BoostMods m, float v) => { m.ammo += 2; m.blast *= .88f; }),
+                    };
+                case ShotKind.Frost:        // Frost: freeze them, then break them
+                    return new[]
+                    {
+                        Rare(d, "snowfight", "SNOWBALL FIGHT", "Icon_Gem02_Hexagon_Blue", "Carry three more snowballs. Each one hits 15% weaker.", (ref BoostMods m, float v) => { m.ammo += 3; m.damage *= .85f; }),
+                        Rare(d, "frostbite", "FROSTBITE", "Icon_Timer", "Every snowball that hits slows for 1.5 s.", (ref BoostMods m, float v) => m.hitSlow = Mathf.Max(m.hitSlow, 1.5f)),
+                        Top(d, "shatter", "SHATTER", "Icon_Gem03_Diamond_Blue", "Hits on frozen or stunned heroes do triple damage.", (ref BoostMods m, float v) => m.stunDamage *= 3f),
+                    };
+                case ShotKind.Void:         // Gulp: nobody walks out of it
+                    return new[]
+                    {
+                        Rare(d, "helping", "THIRD HELPING", "Icon_Food_Pizza", "Carry one more black hole and reload 20% faster.", (ref BoostMods m, float v) => { m.ammo += 1; m.reload *= .8f; }),
+                        Top(d, "singular", "SINGULARITY", "Icon_Potion02_Purple", "Black holes are 30% wider and pull 60% harder.", (ref BoostMods m, float v) => { m.holeSize *= 1.3f; m.holePull *= 1.6f; }),
+                    };
+                case ShotKind.Quills:       // Quill: a shotgun
+                    return new[]
+                    {
+                        Rare(d, "quickdraw", "QUICK DRAW", "Icon_Timer", "Reload 30% faster, and quills fly 20% faster.", (ref BoostMods m, float v) => { m.reload *= .7f; m.shotSpeed *= 1.2f; }),
+                        Top(d, "porcupine", "PORCUPINE", "Icon_Laurel", "Four more quills in every throw. Each one hits 45% weaker.", (ref BoostMods m, float v) => { m.extraQuills += 4; m.damage *= .55f; }),
+                    };
+                case ShotKind.Roller:       // Rollo: boulders and mud
+                {
+                    var mud = Rare(d, "mudfactory", "MUD FACTORY", "Icon_Shovel", "MUD BOMB is ready twice as fast.", (ref BoostMods m, float v) => m.ultiCharge *= 2f);
+                    mud.when = h => h.ulti;
+                    return new[]
+                    {
+                        mud,
+                        Top(d, "avalanche", "AVALANCHE", "Icon_Nut", "Balls are 35% bigger and grow three times as fast.", (ref BoostMods m, float v) => { m.shotSize *= 1.35f; m.grow *= .33f; }),
+                    };
+                }
+                case ShotKind.Seeker:       // Buzzy: a cloud of bees
+                    return new[]
+                    {
+                        Rare(d, "killer", "KILLER BEES", "Icon_Target", "Bees turn 40% sharper and fly 20% faster.", (ref BoostMods m, float v) => { m.turn *= 1.4f; m.shotSpeed *= 1.2f; }),
+                        Top(d, "hive", "BEEHIVE", "Icon_Friends", "Carry three more bees and reload 30% faster. Each one stings 25% weaker.", (ref BoostMods m, float v) => { m.ammo += 3; m.reload *= .7f; m.damage *= .75f; }),
+                    };
+                case ShotKind.Beam:         // Volt: no more standing still
+                    return new[]
+                    {
+                        Rare(d, "battery", "SPARE BATTERY", "Icon_Food_Can", "Carry a second charge.", (ref BoostMods m, float v) => m.ammo += 1),
+                        Top(d, "overcharge", "OVERCHARGE", "Icon_Bolt", "Charge twice as fast, and run at full speed while you charge.", (ref BoostMods m, float v) => { m.charge *= .5f; m.chargeWalk = Mathf.Max(m.chargeWalk, 1f); }),
+                    };
+            }
+            return new Perk[0];
         }
 
         // ---- dealing

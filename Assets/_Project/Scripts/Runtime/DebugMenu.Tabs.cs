@@ -387,6 +387,7 @@ namespace DawnOfPlay.HitMaster
             Head("END IT");
             Row(B("WIN", () => { Close(); match.DecideNow(true); }, Look.Green), B("LOSE", () => { Close(); match.DecideNow(false); }, Look.Red));
             Row(B("K.O. HIM", () => Knock(match.enemy, match.player)), B("K.O. ME", () => Knock(match.player, match.enemy)));
+            Row(B("POISON GAS IN 5 SECONDS", () => { Close(); match.Gas.Hurry(5f); }, Look.Purple));
             Head("ME");
             Row(B("FULL HEALTH", () => match.player.SetNetworkHealth(match.player.maxHealth)), B("ULTI READY", Ulti, Look.Purple));
             var mine = new List<Knob>();

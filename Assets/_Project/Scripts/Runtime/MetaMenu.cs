@@ -1001,8 +1001,8 @@ namespace DawnOfPlay.HitMaster
         /// The one bar at the foot of a hero's card, always in the same place and of the same size (the user's wish, 24 Dec 2026: no second button
         /// that looks almost like it). The sign at its left end and the colour tell what it is about: blue = still collecting, green with an
         /// arrow = enough cards, violet with a star that jumps = brings a power-up, gold = nothing more to collect. A hero the player does not
-        /// have has a lock and his price: an empty bar while coins are missing, a gold one when he can be bought. The season's prize has the
-        /// ticket of the pass.
+        /// have has a lock, and the bar fills with the coins towards his price; once he can be bought it is green with a coin and says BUY
+        /// (the user's choice, 25 Dec 2026: see Own, he is in colour then). The season's prize has the ticket of the pass.
         /// </summary>
         void PaintBar(string bar, int hero, bool own)
         {
@@ -1013,37 +1013,34 @@ namespace DawnOfPlay.HitMaster
             Show(bar + "/Count", own || prize);
             Txt(bar + "/Count", prize ? "SEASON PASS" : boost ? "POWER-UP!" : max ? "MAX" : cards + " / " + need);
             Tint(bar + "/Count", prize ? passInk : Color.white);
-            Bar(bar + "/Fill", max || boost || rich ? 1f : own ? cards / (float)Mathf.Max(1, need) : 0f);
-            Pic(bar + "/Fill", barFills.Length > 3 ? barFills[boost ? 2 : enough ? 1 : max || rich ? 3 : 0] : null);
+            Bar(bar + "/Fill", max || boost || rich ? 1f : own ? cards / (float)Mathf.Max(1, need) : prize || !Champions.Visible(hero) ? 0f : PlayerProfile.Coins / (float)Mathf.Max(1, PlayerProfile.UnlockCost(hero)));
+            Pic(bar + "/Fill", barFills.Length > 3 ? barFills[boost ? 2 : enough || rich ? 1 : max || !own ? 3 : 0] : null);
             Tint(bar + "/Fill", boost ? new Color(0.79f, 0.3f, 1f) : Color.white);
             Show(bar + "/Boost", boost);
             Show(bar + "/Star", boost);
             Show(bar + "/Arrow", enough);
             Show(bar + "/Ticket", prize);
-            Show(bar + "/Lock", !own && !prize);
+            Show(bar + "/Lock", !own && !prize && !rich);
+            Show(bar + "/Coin", rich);
             if (own || prize) return;
-            Txt(bar + "/Price/Amount", PlayerProfile.UnlockCost(hero).ToString("N0"));
-            Tint(bar + "/Price/Amount", rich ? Color.white : quiet);
-            if (T(bar + "/Lock") is Transform sign && sign.TryGetComponent<UiLock>(out var padlock)) padlock.Ready = rich;
+            Show(bar + "/Price/Icon", false);       // the big coin at the left end says it, or the number of coins so far
+            string price = PlayerProfile.UnlockCost(hero).ToString("N0");
+            Txt(bar + "/Price/Amount", rich ? "BUY  " + price : PlayerProfile.Coins.ToString("N0") + " / " + price);
+            Tint(bar + "/Price/Amount", Color.white);
         }
         /// <summary>Words on the card of a hero the player does not have, and the yellow of the season pass.</summary>
         static readonly Color quiet = new Color32(205, 213, 228, 255), passInk = new Color32(255, 214, 58, 255);
 
-        /// <summary>A hero of the player's in his colours, one he does not have yet all in grey.</summary>
+        /// <summary>A hero of the player's in his colours, one he does not have yet all in grey. As soon as he can be bought he and what is behind
+        /// him are in colour, and only the frame is still grey, so he is seen at once and still doesn't look like one of the player's own.</summary>
         static void Own(Transform card, int hero, bool own)
         {
             var face = card.Find("Pop/Face");
-            if (face && face.TryGetComponent<Image>(out var picture)) picture.material = own ? null : HeroBackdrop.GreyPicture;
-            if (own)
-            {
-                HeroBackdrop.On(card.Find("Art/Rays"), Skins.Worn(hero));
-                RarityFrame.On(card, hero);
-            }
-            else
-            {
-                HeroBackdrop.Grey(card.Find("Art/Rays"));
-                RarityFrame.Grey(card, hero);
-            }
+            if (face && face.TryGetComponent<Image>(out var picture)) picture.material = own || PlayerProfile.CanUnlock(hero) ? null : HeroBackdrop.GreyPicture;
+            if (own || PlayerProfile.CanUnlock(hero)) HeroBackdrop.On(card.Find("Art/Rays"), Skins.Worn(hero));
+            else HeroBackdrop.Grey(card.Find("Art/Rays"));
+            if (own) RarityFrame.On(card, hero);
+            else RarityFrame.Grey(card, hero);
         }
 
         void PaintHero(int hero)

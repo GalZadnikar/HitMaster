@@ -22,6 +22,10 @@ namespace DawnOfPlay.HitMaster
         public GameObject hitVfx;
         public GameObject koVfx;
         public GameObject throwVfx;
+        [Header("Poison gas of a long match (MatchGas; set by HitMaster > Art > Build the poison gas)")]
+        public Material gasGround;
+        public Material gasAbove;
+        public ParticleSystem gasClouds;
         public GameObject missVfx;
         public GameObject splashVfx;
         [Tooltip("Ring + sparks used for bonus pick-ups, broken boxes and traps. Tinted at spawn.")]
@@ -407,7 +411,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>The colour of the poison gas in words and numbers.</summary>
         public static readonly Color PoisonColor = new Color(0.72f, 1f, 0.26f);
 
-        /// <summary>Somebody stands in the poison gas of the Arena mode.</summary>
+        /// <summary>Somebody stands in the poison gas of a long fight.</summary>
         public void PlayPoison(Fighter victim, float amount)
         {
             if (Far(victim.transform.position)) return;

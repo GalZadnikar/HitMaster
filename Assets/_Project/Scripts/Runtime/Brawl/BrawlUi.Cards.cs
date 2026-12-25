@@ -9,7 +9,7 @@ namespace DawnOfPlay.HitMaster
 {
     // Arena mode: the screen at the base. It is the training ground, and three cards lie over it until the player hides them (or can't pay
     // any of them). In the first round one card is free, later each has a price; a new one comes for one that was bought, and every place
-    // can be swapped once a round. On top: the bar with the rounds.
+    // can be swapped once a round.
     //   With cards: the bar with tokens, clock and READY is the upper edge of the table and comes and goes with it.
     //   Training  : the base fills the screen like a match. The clock hangs under the teams, READY and CARDS stand in a row over the sticks.
     public partial class BrawlUi
@@ -29,7 +29,7 @@ namespace DawnOfPlay.HitMaster
 
         const float CardW = 338f, CardH = 484f, CardStep = 352f, CardY = 450f, DockY = 800f, TableH = 744f;
         /// <summary>How far the table slides down until nothing of it is left. While he trains: the row of keys over the sticks, his cards above it, the clock on top.</summary>
-        const float Slide = 930f, RowY = 466f, RowH = 112f, ShowW = 330f, ReadyW = 290f, RowGap = 30f, OwnY = 586f, TimerY = -384f;
+        const float Slide = 930f, RowY = 466f, RowH = 112f, ShowW = 330f, ReadyW = 290f, RowGap = 30f, OwnY = 586f, TimerY = -306f;
 
         Card MakeCard(Transform parent, float x, Action tap, Action swap)
         {
@@ -459,80 +459,6 @@ namespace DawnOfPlay.HitMaster
                 c.group.alpha = _closeAt > 0f && _m.Free ? 1f - Ease(1f - (_closeAt - Time.unscaledTime) / 0.3f) : Mathf.Clamp01(t * 2f);
                 c.root.anchoredPosition = new Vector2((i - 1) * CardStep, CardY - (t < 1f ? 170f * (1f - Bounce(t)) : 0f));
                 Kick(c, dt);
-            }
-        }
-
-        // ------------------------------------------------------------------ the bar with the rounds
-
-        class Node { public RectTransform root; public Image ring, inside, icon; public TMP_Text number; public int round; public float pop; }
-        readonly Node[] _nodes = new Node[9];
-        RectTransform _roundBar, _roundLine;
-        const float NodeStep = 94f;
-
-        /// <summary>What the cards of a round are about, as a picture: a present first, then what comes in turn.</summary>
-        static string RoundIcon(int round)
-        {
-            if (round == 1) return "Icon_Gift";
-            switch (Perks.RoundOf(round - 1))
-            {
-                case PerkKind.Body: return "Icon_Food_Meat";
-                case PerkKind.Stats: return "Icon_Sword";
-                case PerkKind.Boxes: return "PU_LuckyBox";
-                case PerkKind.Hero: return "Icon_Star_Red";
-                default: return "Icon_Gem03_Diamond_Purple";
-            }
-        }
-
-        void MakeRounds()
-        {
-            _roundBar = Box(_safe, "Rounds", 900f, 80f, -38f, -246f, Top);
-            float all = NodeStep * (_nodes.Length - 1);
-            Art(_roundBar, "Line back", K.plate, all + 14f, 20f, 0f, 0f, Deep);
-            var line = Art(_roundBar, "Line", K.plate, 20f, 12f, -all * 0.5f, 0f, Gold);
-            line.rectTransform.pivot = new Vector2(0f, 0.5f);
-            _roundLine = line.rectTransform;
-            for (int i = 0; i < _nodes.Length; i++)
-            {
-                var n = _nodes[i] = new Node { root = Box(_roundBar, "Round", 64f, 64f, i * NodeStep - all * 0.5f, 0f) };
-                Art(n.root, "Edge", K.round, 70f, 70f, 0f, 0f, Deep);
-                n.ring = Art(n.root, "Ring", K.round, 62f, 62f, 0f, 0f, Color.white);
-                n.inside = Art(n.root, "Inside", K.round, 52f, 52f, 0f, 0f, Navy);
-                n.icon = Art(n.root, "Icon", null, 42f, 42f, 0f, 0f, Color.white);
-                n.number = Letters(n.root, "", 24f, 0f, -43f, 60f, Color.white);
-            }
-        }
-
-        void RefreshRounds()
-        {
-            if (_roundBar == null) return;
-            var mine = _m.me.team.results;
-            int now = _m.round, first = Mathf.Max(1, now - 5);     // a long match: the bar moves along
-            _roundLine.sizeDelta = new Vector2(20f + NodeStep * (now - first), 12f);
-            for (int i = 0; i < _nodes.Length; i++)
-            {
-                var n = _nodes[i];
-                int round = first + i;
-                bool past = round <= mine.Count && round < now, here = round == now;
-                int how = past ? mine[round - 1] : 0;
-                if (n.round != (past ? -round : round)) { n.round = past ? -round : round; if (past || here) n.pop = 1f; }
-                n.ring.color = past ? (how > 0 ? new Color(0.35f, 0.86f, 0.32f) : how < 0 ? Bad : new Color(0.5f, 0.56f, 0.75f)) : here ? Gold : new Color(0.24f, 0.33f, 0.62f);
-                n.inside.color = past ? Color.Lerp(n.ring.color, Deep, 0.25f) : here ? new Color(0.16f, 0.24f, 0.6f) : Navy;
-                n.icon.sprite = past ? (how > 0 ? K.check : how < 0 ? K.close : K.back) : K.Icon(RoundIcon(round));
-                n.icon.enabled = !past || how != 0;
-                n.icon.color = past || here ? Color.white : new Color(1f, 1f, 1f, 0.62f);
-                n.icon.rectTransform.sizeDelta = Vector2.one * (past ? 34f : 42f);
-                n.number.text = here ? round.ToString() : "";
-            }
-        }
-
-        void TickRounds(float dt)
-        {
-            float beat = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 4f);
-            foreach (var n in _nodes)
-            {
-                n.pop = Mathf.MoveTowards(n.pop, 0f, dt / 0.4f);
-                float size = n.round == _m.round ? 1.28f + 0.05f * beat : 1f;
-                n.root.localScale = Vector3.one * size * (n.pop > 0f ? Mathf.Lerp(0.5f, 1f, Bounce(1f - n.pop)) : 1f);
             }
         }
     }

@@ -55,8 +55,30 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Lifted(root);
             kit.gasClouds = SaveVfx(root.gameObject, "VFX_PoisonGas").GetComponent<ParticleSystem>();
             EditorUtility.SetDirty(kit);
+            HandToMatches(kit);
             AssetDatabase.SaveAssets();
             Debug.Log("Poison gas built.");
+        }
+
+        /// <summary>Every other match has the same gas when it takes too long (MatchGas): the open scene's GameFeel gets its pictures. Save the scene afterwards.</summary>
+        static void HandToMatches(BrawlKit kit)
+        {
+            var feel = Object.FindFirstObjectByType<GameFeel>(FindObjectsInactive.Include);
+            if (!feel) return;
+            feel.gasGround = kit.gasGround;
+            feel.gasAbove = kit.gasAbove;
+            feel.gasClouds = kit.gasClouds;
+            EditorUtility.SetDirty(feel);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(feel.gameObject.scene);
+        }
+
+        [MenuItem("HitMaster/Art/Poison gas for every match (hand it to the open scene)")]
+        public static void GasForEveryMatch()
+        {
+            var kit = AssetDatabase.LoadAssetAtPath<BrawlKit>(ArenaStage.KitFile);
+            if (!kit || !kit.gasGround || Application.isPlaying) { Debug.LogWarning("Build the poison gas first (not in Play mode)."); return; }
+            HandToMatches(kit);
+            Debug.Log("The open scene's matches have the poison gas. Save the scene.");
         }
 
         static Material GasMaterial(string name, string picture, int queue, System.Action<Material> set)

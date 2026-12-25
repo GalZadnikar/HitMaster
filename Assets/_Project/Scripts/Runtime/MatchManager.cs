@@ -118,6 +118,10 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Test hook: decides the champion a fighter comes back as.</summary>
         [NonSerialized] public Func<Fighter, int> respawnChampionOverride;
 
+        /// <summary>Poison gas that ends a match which takes too long (see MatchGas).</summary>
+        public MatchGas Gas => _gas ?? (_gas = new MatchGas(this));
+        MatchGas _gas;
+
         int _playerScore, _enemyScore;
         readonly System.Collections.Generic.Dictionary<Fighter, float> _backAt = new System.Collections.Generic.Dictionary<Fighter, float>();
         readonly System.Collections.Generic.HashSet<Fighter> _out = new System.Collections.Generic.HashSet<Fighter>();
@@ -282,11 +286,21 @@ namespace DawnOfPlay.HitMaster
             BeginFight();
         }
 
+        void Update()
+        {
+            // (the Arena mode has its own gas in every fight, the first lesson has none)
+            if (_gas != null) _gas.Tick(MatchLive && Mode != MatchMode.Brawl && Mode != MatchMode.Tutorial ? Time.deltaTime : 0f);
+        }
+
+        /// <summary>A big word in the middle of the screen with a line under it, for whoever has something to say about this match (the gas).</summary>
+        public void Say(string text, Color color, float seconds, string under = null) { if (MatchLive) ShowBanner(text, color, seconds, under); }
+
         void BeginFight()
         {
             Fighter.HoldFire = false;
             MatchLive = true;
             if (Mode == MatchMode.Tutorial) return; // it brings its own boxes and traps, and says when the fight begins
+            Gas.Begin();
             if (director != null && Mode != MatchMode.Client) director.BeginRound();
             // the event's rule in one line, until the player has seen it a few times
             if (Arena.Instance != null && Arena.Instance.Warps && GameEvent.TakeTip()) ShowBanner("FIGHT!", Color.white, 2.8f, "THROW BACKWARDS TO HIT FROM BEHIND");
@@ -362,6 +376,7 @@ namespace DawnOfPlay.HitMaster
 
         void ClearArena()
         {
+            if (_gas != null) _gas.Clear();
             if (director != null)
             {
                 director.StopRound();
@@ -556,12 +571,13 @@ namespace DawnOfPlay.HitMaster
         {
             var arena = Arena.Instance;
             if (arena == null) return team == Team.Player ? playerSpawn.position : enemySpawn.position;
+            // (with poison gas over the arena: in what is still free of it)
             for (int i = 0; i < 20; i++)
             {
-                Vector3 p = arena.RandomPointInZone(team);
+                Vector3 p = BrawlGas.Free(arena.RandomPointInZone(team), 1f);
                 if (IsSafe(p, team)) return p;
             }
-            return arena.ZoneCenter(team);
+            return BrawlGas.Free(arena.ZoneCenter(team), 1f);
         }
 
         static bool IsSafe(Vector3 p, Team team)
@@ -652,6 +668,7 @@ namespace DawnOfPlay.HitMaster
             if (BookRank(playerWon) && !_gaveUp) LastReward = PlayerProfile.GrantMatch(playerWon, stats, Teams, player.ChampionIndex, Arena.Instance != null && Arena.Instance.Warps);
             MatchLive = false;
             _resultPlayerWon = playerWon;
+            if (_gas != null) _gas.End();
             // what the loser still has in the air doesn't hit the winner any more
             for (int i = Projectile.Active.Count - 1; i >= 0; i--)
                 if (Projectile.Active[i].Owner != null && (Projectile.Active[i].Owner.team == Team.Player) != playerWon) Projectile.Active[i].Despawn();

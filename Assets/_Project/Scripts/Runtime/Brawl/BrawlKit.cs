@@ -24,6 +24,8 @@ namespace DawnOfPlay.HitMaster
         public Sprite plate, round, faceField, faceRing, window, glow, ray, check, close, back, next;
         public Sprite token, fire, skull, swap, eye, shop, dummy, crown, lockIcon, star, trophy, coins, xp;
         public Sprite red, gray, purple, sky;
+        [Tooltip("The match menu: the gear on its key, the white flag on LEAVE, the vibration row.")]
+        public Sprite navy, gear, flag, haptic;
         [Tooltip("The flame of a win streak, as a sheet of pictures.")]
         public Texture2D flames;
 

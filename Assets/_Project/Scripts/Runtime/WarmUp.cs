@@ -84,6 +84,7 @@ namespace DawnOfPlay.HitMaster
             {
                 foreach (var fx in new[] { feel.throwVfx, feel.hitVfx, feel.koVfx, feel.missVfx, feel.splashVfx, feel.burstVfx, feel.explosionVfx, feel.hopVfx, feel.healVfx, feel.blockerLandVfx, feel.blockerBreakVfx, feel.boxBreakVfx }) Add(fx);
                 foreach (var fx in feel.hazardVfx) Add(fx);
+                if (feel.gasClouds != null) Add(feel.gasClouds.gameObject);
             }
             var director = match.director;
             if (director != null)

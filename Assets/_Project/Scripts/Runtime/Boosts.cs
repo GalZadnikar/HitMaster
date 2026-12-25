@@ -32,8 +32,13 @@ namespace DawnOfPlay.HitMaster
         public float patchSize, patchTime, burn, iceSpeed;
         /// <summary>Every snowball leaves ice, not only the one from a full hand.</summary>
         public bool alwaysIce;
-        /// <summary>Snowballs fly on through heroes and boxes.</summary>
+        /// <summary>Snowballs (and, in the Arena mode, cleavers) fly on through heroes and boxes.</summary>
         public bool pierce;
+        /// <summary>Arena mode only (see Perks): every fireball leaves fire, not only the first one of a full hand, and so many more fires burn at once.</summary>
+        public bool alwaysFire;
+        public int moreFires;
+        /// <summary>Arena mode only: a bolt bursts into eight shards, all around.</summary>
+        public bool ring;
         /// <summary>Boomerang: damage on the way back, and how much of a throw a catch gives back.</summary>
         public float returnDamage, catchAmmo;
         /// <summary>Seconds that a thrown trap holds longer.</summary>
@@ -50,7 +55,9 @@ namespace DawnOfPlay.HitMaster
         public int extraQuills;
         /// <summary>That many more quills in the first throw from a full hand.</summary>
         public int fullHand;
-        public float spread, turn, grow, hitSlow;
+        public float spread, turn, grow;
+        /// <summary>Seconds a hit slows whoever it lands on (0 = not at all).</summary>
+        public float hitSlow;
         /// <summary>Beam: seconds to a full charge, walking speed while charging, and a second beam with this share of the damage (0 = none).</summary>
         public float charge, chargeWalk, echo;
 
@@ -65,6 +72,7 @@ namespace DawnOfPlay.HitMaster
             moreBoxes += o.moreBoxes; boostTime *= o.boostTime;
             patchSize *= o.patchSize; patchTime *= o.patchTime; burn *= o.burn; iceSpeed *= o.iceSpeed;
             alwaysIce |= o.alwaysIce; pierce |= o.pierce; starburst |= o.starburst; bouncy |= o.bouncy;
+            alwaysFire |= o.alwaysFire; moreFires += o.moreFires; ring |= o.ring;
             returnDamage *= o.returnDamage; catchAmmo *= o.catchAmmo; trapTime += o.trapTime;
             shardDelay *= o.shardDelay; shardSize *= o.shardSize; shardDamage *= o.shardDamage;
             flight *= o.flight; blast *= o.blast; holePull *= o.holePull; holeSize *= o.holeSize;

@@ -78,6 +78,10 @@ MonoBehaviour:
   gray: {fileID: 21300000, guid: ff2b49ab7be714a8b951d7cd112d06e3, type: 3}
   purple: {fileID: 21300000, guid: bc24e99fda5dd4195877764282aae823, type: 3}
   sky: {fileID: 21300000, guid: 57982e225db534168bc75466ad5be9de, type: 3}
+  navy: {fileID: 21300000, guid: fb4ddd419e9fb4bcd8d3c4ded642e4f4, type: 3}
+  gear: {fileID: 21300000, guid: bb686ea4c141046129a10074d93b72fd, type: 3}
+  flag: {fileID: 21300000, guid: 66a8c43be07bb40aeaccfb5354bd735f, type: 3}
+  haptic: {fileID: 21300000, guid: f6de2a7823f2e4282b6a118ee77c977e, type: 3}
   flames: {fileID: 2800000, guid: 01d0906b9de45465588ff11a4bcc181b, type: 3}
   icons:
   - {fileID: 21300000, guid: 21cc1b81d76504d088ae8268fe5286e0, type: 3}
@@ -148,3 +152,21 @@ MonoBehaviour:
   - {fileID: 21300000, guid: 520df1b99cf8b49c9ae30503ca636ca3, type: 3}
   - {fileID: 21300000, guid: d696fceca4c164275a7601cd8213acf6, type: 3}
   - {fileID: 21300000, guid: 8ff133579bcb14533bcae0e2e37ce9fe, type: 3}
+  - {fileID: 21300000, guid: 1a62a92f3752e4aba801604f6a85b82e, type: 3}
+  - {fileID: 21300000, guid: 21a1ae425f1b141c98749e851413e0b4, type: 3}
+  - {fileID: 21300000, guid: c269f8d3688d646ce9487eafb7a3e5ac, type: 3}
+  - {fileID: 21300000, guid: 642386f77d8a94c13b5341e5d9a01a03, type: 3}
+  - {fileID: 21300000, guid: 550b80d4ab6a04ef495e0f6b0938d447, type: 3}
+  - {fileID: 21300000, guid: 56167c848515f441694cb011478f4ddc, type: 3}
+  - {fileID: 21300000, guid: 0beab7d0bc017416e97a675051382f7c, type: 3}
+  - {fileID: 21300000, guid: fb3c6e32e4e2345aaa36ef880a441f92, type: 3}
+  - {fileID: 21300000, guid: a0aca8f55f20043aa820967787d70baa, type: 3}
+  - {fileID: 21300000, guid: 0a726717a1c004fad811f62c6e5503cf, type: 3}
+  - {fileID: 21300000, guid: 0a3d05ad0128046b38d3ba4a8dac46ea, type: 3}
+  - {fileID: 21300000, guid: 6bebd007f5b0445588674f877c7c03f8, type: 3}
+  - {fileID: 21300000, guid: 71fcf2ecafa82467c9ac67ee5c710b9e, type: 3}
+  - {fileID: 21300000, guid: a8d869ed488b14d75abb8a0acba051ca, type: 3}
+  - {fileID: 21300000, guid: 08106b8429f964b9db369217a2ea8db9, type: 3}
+  - {fileID: 21300000, guid: b07423dbe4dad42b191d69e4adb2282a, type: 3}
+  - {fileID: 21300000, guid: e702bd0a8f63749369ddc70e6ad44faf, type: 3}
+  - {fileID: 21300000, guid: fd58669eaba7f4da6a013006a932ecc1, type: 3}

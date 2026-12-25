@@ -149,7 +149,7 @@ namespace DawnOfPlay.HitMaster
         public Vector3 Velocity { get; private set; }
         public bool IceReady => Kind == ShotKind.Frost && (Ammo >= maxAmmo || (Mods.alwaysIce && Ammo >= 1f));
         /// <summary>The next fireball sets the ground on fire: only the first one from a full hand does (and the ulti).</summary>
-        public bool FireReady => Kind == ShotKind.Fire && HandFull;
+        public bool FireReady => Kind == ShotKind.Fire && (HandFull || (Mods.alwaysFire && Ammo >= 1f));
         /// <summary>0..maxAmmo, with the fraction showing how far the next one has reloaded.</summary>
         public float Ammo { get; private set; }
         /// <summary>Reload progress of the next shot when empty: 1 = just emptied, 0 = can throw.</summary>
@@ -532,7 +532,8 @@ namespace DawnOfPlay.HitMaster
             if (IsCharging) TickCharge(dt);
             if (!isRemote && UltiByTime && HasUlti && IsAlive && !HoldFire && UltiCharge < 1f)
             {
-                UltiCharge = Mathf.Min(1f, UltiCharge + dt / Champion.ultiCooldown);
+                // (what makes an ulti charge faster makes this clock run faster, too)
+                UltiCharge = Mathf.Min(1f, UltiCharge + dt * Mathf.Max(0.1f, Mods.ultiCharge) / Champion.ultiCooldown);
                 if (UltiReady) UltiCharged?.Invoke(this);
             }
 
@@ -1150,12 +1151,12 @@ namespace DawnOfPlay.HitMaster
             return projectile;
         }
 
-        static readonly float[] Starburst = { -90f, -60f, 0f, 60f, 90f };
+        static readonly float[] Starburst = { -90f, -60f, 0f, 60f, 90f }, Ring = { 0f, 45f, 90f, 135f, 180f, 225f, 270f, 315f };
 
         /// <summary>Called by a splitter bolt of this fighter: create the shards and tell everyone the bolt is gone.</summary>
         public void SpawnSplitChildren(Projectile bolt, Vector3 point, bool power)
         {
-            float[] angles = Mods.starburst ? Starburst : power ? bolt.powerSplitAngles : bolt.splitAngles;
+            float[] angles = Mods.ring ? Ring : Mods.starburst ? Starburst : power ? bolt.powerSplitAngles : bolt.splitAngles;
             float childDamage = SecondDamage(bolt.Ulti);
             float childSpeed = Champion != null ? Champion.childSpeed : projectileSpeed;
             float childRange = Champion != null ? Champion.childRange : range * 0.5f;

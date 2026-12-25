@@ -165,9 +165,10 @@ namespace DawnOfPlay.HitMaster
             bool on = !_hidden && !(arena && BrawlMatch.Now != null && BrawlMatch.Now.CardsOpen) && (fight || (menu != null && menu.AtHome && lobby.root.activeInHierarchy));
             Show("Safe/Open", on);
             if (!on) return;
-            // home: under the buttons on the left. In a match: across from the chat button. In the Arena mode its keys are on the right (and at the base the tokens lie further down)
-            _open.anchorMin = _open.anchorMax = new Vector2(fight && !arena ? 1f : 0f, 0.5f);
-            _open.anchoredPosition = arena ? new Vector2(66f, BrawlMatch.Now != null && BrawlMatch.Now.AtBase ? 170f : -150f) : fight ? new Vector2(-66f, -150f) : new Vector2(70f, 76f);
+            // home: under the buttons on the left. In a match, and in a fight of the Arena mode: across from the chat button. At the base of the Arena mode its keys are on the right, and the tokens lie further down
+            bool atBase = arena && BrawlMatch.Now != null && BrawlMatch.Now.AtBase;
+            _open.anchorMin = _open.anchorMax = new Vector2(fight && !atBase ? 1f : 0f, 0.5f);
+            _open.anchoredPosition = atBase ? new Vector2(66f, 170f) : fight ? new Vector2(-66f, -150f) : new Vector2(70f, 76f);
             Txt("Safe/Open/Label", _fps ? _frames + " FPS\n<size=70%>worst " + _slowest.ToString("0") + " ms</size>" : Cheating ? "CHEATS" : "DEBUG");
         }
 

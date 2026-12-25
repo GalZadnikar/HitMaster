@@ -41,7 +41,7 @@ namespace DawnOfPlay.HitMaster
                 burning++;
                 if (oldest == null || patch._age > oldest._age) oldest = patch;
             }
-            if (burning >= MostFires) oldest._age = Mathf.Max(oldest._age, oldest.duration - 0.25f);
+            if (burning >= MostFires + (owner != null ? owner.Mods.moreFires : 0)) oldest._age = Mathf.Max(oldest._age, oldest.duration - 0.25f);
         }
 
         float _age;

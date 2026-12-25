@@ -665,14 +665,24 @@ namespace DawnOfPlay.HitMaster
             return r;
         }
 
-        /// <summary>Coins and XP of the Arena mode, by place (1 to 4). It stands on its own: no trophies, no quests, no pack progress.</summary>
-        static readonly int[] BrawlCoins = { 120, 80, 55, 35 }, BrawlXp = { 120, 90, 70, 50 };
+        /// <summary>
+        /// Coins and XP of the Arena mode: so much for every round the player's team was in (a fight or a rest), and on top for its place
+        /// (1 to 4). A round takes about as long as a duel, and a match five to nine of them, so it pays by its length (the user's wish,
+        /// 25 Dec 2026; before it was 120 / 80 / 55 / 35 coins by place alone, whatever the length). A little less a minute than duels,
+        /// which also bring trophies, quests and packs. The mode stands on its own: no trophies, no quests, no pack progress.
+        /// </summary>
+        public const int BrawlRoundCoins = 22, BrawlRoundXp = 25;
+        static readonly int[] BrawlCoins = { 70, 40, 20, 0 }, BrawlXp = { 60, 35, 15, 0 };
+        /// <summary>What a place is worth on top of the rounds.</summary>
+        public static int BrawlPlaceCoins(int place) => BrawlCoins[Mathf.Clamp(place - 1, 0, 3)];
 
-        public static MatchReward GrantBrawl(int place)
+        public static MatchReward GrantBrawl(int place, int rounds)
         {
             var d = D;
             int i = Mathf.Clamp(place - 1, 0, 3);
-            var r = new MatchReward { granted = true, coins = BrawlCoins[i], xp = BrawlXp[i], passXp = BrawlXp[i], packProgress = d.packProgress, bonus = new RewardLine[0], goals = "" };
+            rounds = Mathf.Clamp(rounds, 1, 12);
+            int coins = BrawlRoundCoins * rounds + BrawlCoins[i], xp = BrawlRoundXp * rounds + BrawlXp[i];
+            var r = new MatchReward { granted = true, coins = coins, xp = xp, passXp = xp, packProgress = d.packProgress, bonus = new RewardLine[0], goals = "" };
             d.coins += r.coins;
             d.xp += r.xp;
             int extras = PassExtras;

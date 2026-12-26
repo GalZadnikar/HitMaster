@@ -5,10 +5,10 @@ using UnityEngine;
 
 namespace DawnOfPlay.HitMaster
 {
-    // The Arena mode with a friend: the two phones are the blue team, and the host's phone plays the bots of all teams.
-    // Shots, hits, boxes and traps travel as in every other match, with a seat for each of the eight heroes. Nobody turns the map: both
-    // players stand on the same side. What is special about the mode (rounds, cards, who fights whom) has messages of its own, which
-    // BrawlMatch.Online writes and reads.
+    // The Arena mode with one to three friends: two players are one team, three or four are two teams, and the host's phone plays all bots.
+    // Shots, hits, boxes and traps travel as in every other match, with a seat for each of the eight heroes. Every phone shows its own team in
+    // front, and there are three places at once (the base and two fights): how this phone sees each of them, BrawlMatch.places says.
+    // What is special about the mode (rounds, cards, who fights whom) has messages of its own, which BrawlMatch.Online writes and reads.
     public partial class NetSession
     {
         /// <summary>What a message of the Arena mode is about.</summary>
@@ -16,7 +16,7 @@ namespace DawnOfPlay.HitMaster
         {
             /// <summary>Host: it begins, with these eight heroes.</summary>
             Start,
-            /// <summary>Friend: everybody stands on his place here (and at the very beginning: my stage is built).</summary>
+            /// <summary>Friend, to the host: everybody stands on his place here (and at the very beginning: my stage is built).</summary>
             Placed,
             /// <summary>Host: who fights whom in this round.</summary>
             Pairs,
@@ -30,40 +30,59 @@ namespace DawnOfPlay.HitMaster
             Card,
             /// <summary>The player is ready for the next round, or not any more.</summary>
             Ready,
+            /// <summary>Host: a friend is gone, a bot plays his hero from now on.</summary>
+            Left,
         }
 
-        /// <summary>One of the eight, as the host tells the friend at the start.</summary>
+        /// <summary>What a friend has to tell all the others, so the host passes it on.</summary>
+        static bool PassedOn(ArenaWord word) => word == ArenaWord.Card || word == ArenaWord.Ready;
+
+        /// <summary>One of the eight, as the host tells the friends at the start.</summary>
         public struct ArenaHero
         {
             public string name, flag;
             public int look;
+            /// <summary>A player (not a bot), the one whose phone runs the match, and the one who plays on this phone.</summary>
+            public bool human, host, you;
+            /// <summary>Only on the host's phone: who plays him, 0 = nobody (a bot, a pretend friend, or the host himself).</summary>
+            public ulong phone;
+        }
+
+        /// <summary>A part of the map: its middle in the messages, its middle on this phone, and how many quarter turns this phone sees it turned.</summary>
+        public struct ArenaPlace
+        {
+            public Vector3 shared, here;
+            public int turns;
         }
 
         /// <summary>
         /// Two phones can only play the Arena mode together when they have the same one: raise it whenever its cards or messages change
         /// (see Op.Hello). 1 = a game from before phones said it.
         /// </summary>
-        const byte Build = 3;
+        const byte Build = 4;
 
         /// <summary>The party is in the Arena mode right now.</summary>
         public bool InArena { get; private set; }
-        /// <summary>The host wants to play the Arena mode (for two; with more it's a crew battle).</summary>
+        /// <summary>The host wants to play the Arena mode.</summary>
         public bool PartyArena { get; private set; }
-        /// <summary>The Arena mode begins. On the friend's phone with the eight heroes, on the host's with null.</summary>
+        /// <summary>The Arena mode begins. On a friend's phone with the eight heroes, on the host's with null.</summary>
         public event Action<List<ArenaHero>> ArenaBegan;
 
-        Peer ArenaPeer => _peers.Find(p => p.ready);
-        /// <summary>The friend has the same version of it.</summary>
-        public bool FriendKnowsArena => ArenaPeer != null && (ArenaPeer.pretend || ArenaPeer.build == Build);
-        /// <summary>Host: the friend who comes along.</summary>
-        public PartyMember ArenaFriend => ArenaPeer == null ? default : new PartyMember { name = ArenaPeer.name, flag = ArenaPeer.flag, champion = ArenaPeer.champion };
-        /// <summary>There is no phone behind him (debug panel): a bot plays with his name.</summary>
-        public bool ArenaFriendPretends => ArenaPeer != null && ArenaPeer.pretend;
+        /// <summary>Host: a friend whose game has another version of it. Null when all have the same one.</summary>
+        public string ArenaStranger => _peers.Find(p => p.ready && !p.pretend && p.build != Build)?.name;
 
-        /// <summary>Host: takes the friend into the Arena mode, for the first time or once more after a match.</summary>
+        /// <summary>Host: everybody who comes along. (A pretend friend has no phone: a bot plays with his name.)</summary>
+        public List<ArenaHero> ArenaFriends()
+        {
+            var list = new List<ArenaHero>();
+            foreach (var p in _peers) if (p.ready) list.Add(new ArenaHero { name = p.name, flag = p.flag, look = p.champion, human = true, phone = p.pretend ? 0 : p.id });
+            return list;
+        }
+
+        /// <summary>Host: takes the friends into the Arena mode, for the first time or once more after a match.</summary>
         public void HostStartArena()
         {
-            if (!IsHost || !Teams || ArenaPeer == null) return;
+            if (!IsHost || !Teams || ReadyPeers() == 0) return;
             CloseRoom();
             EmptyArena();
             _netMatch++;
@@ -80,31 +99,38 @@ namespace DawnOfPlay.HitMaster
             _shots.Clear();
         }
 
-        /// <summary>Host: the eight heroes are picked, so the friend can build his stage.</summary>
+        /// <summary>Host: the eight heroes are picked, so the friends can build their stages. Each of them hears which one is his.</summary>
         public void SendArenaStart(List<ArenaHero> heroes)
         {
-            var w = ArenaMessage(ArenaWord.Start);
-            w.WriteValueSafe(_netMatch);
-            w.WriteValueSafe((byte)heroes.Count);
-            foreach (var h in heroes)
+            foreach (var p in _peers)
             {
-                w.WriteValueSafe(h.name ?? "");
-                w.WriteValueSafe(h.flag ?? "");
-                w.WriteValueSafe((byte)h.look);
+                int yours = p.ready && !p.pretend ? heroes.FindIndex(h => h.phone == p.id) : -1;
+                if (yours < 0) continue;
+                var w = ArenaMessage(ArenaWord.Start);
+                w.WriteValueSafe(_netMatch);
+                w.WriteValueSafe((byte)yours);
+                w.WriteValueSafe((byte)heroes.Count);
+                foreach (var h in heroes)
+                {
+                    w.WriteValueSafe(h.name ?? "");
+                    w.WriteValueSafe(h.flag ?? "");
+                    w.WriteValueSafe((byte)h.look);
+                    w.WriteValueSafe(h.human);
+                    w.WriteValueSafe(h.host);
+                }
+                SendTo(w, p.id);
             }
-            SendAll(w);
         }
 
-        /// <summary>The eight bodies stand: from now on everybody's phone tells the others what its heroes do.</summary>
-        public void ArenaSeats(Fighter[] bodies, int mine, int friend, params ArenaDirector[] directors)
+        /// <summary>The eight bodies stand: from now on everybody's phone tells the others what its heroes do. 'phones' = on the host's phone who plays them, 0 = this one.</summary>
+        public void ArenaSeats(Fighter[] bodies, int mine, ulong[] phones, params ArenaDirector[] directors)
         {
             EmptyArena();
             _seats = new Seat[bodies.Length];
-            bool pretend = ArenaFriendPretends;
             for (int i = 0; i < bodies.Length; i++)
             {
-                bool far = i == friend && !pretend;
-                _seats[i] = new Seat { fighter = bodies[i], bot = i != mine && !far, owner = IsHost && !far ? _nm.LocalClientId : IsHost ? ArenaPeer.id : NetworkManager.ServerClientId };
+                bool far = IsHost && phones[i] != 0;
+                _seats[i] = new Seat { fighter = bodies[i], bot = i != mine && !far, owner = far ? phones[i] : IsHost ? _nm.LocalClientId : NetworkManager.ServerClientId };
                 _seatOf[bodies[i]] = i;
             }
             _mySeat = mine;
@@ -138,6 +164,7 @@ namespace DawnOfPlay.HitMaster
             }
             if (IsHost) return;
             r.ReadValueSafe(out byte netMatch);
+            r.ReadValueSafe(out byte yours);
             r.ReadValueSafe(out byte count);
             var heroes = new List<ArenaHero>();
             for (int i = 0; i < count; i++)
@@ -146,7 +173,10 @@ namespace DawnOfPlay.HitMaster
                 r.ReadValueSafe(out h.name);
                 r.ReadValueSafe(out h.flag);
                 r.ReadValueSafe(out byte look);
+                r.ReadValueSafe(out h.human);
+                r.ReadValueSafe(out h.host);
                 h.look = look;
+                h.you = i == yours;
                 heroes.Add(h);
             }
             EmptyArena();
@@ -157,17 +187,79 @@ namespace DawnOfPlay.HitMaster
             ArenaBegan?.Invoke(heroes);
         }
 
-        /// <summary>The other phone left in the middle of it. Bots play on for it (BrawlMatch.FriendLeft), and there is nobody to tell any more.</summary>
+        /// <summary>Host: a friend left in the middle of it. A bot here plays his hero from now on; the others hear about it and stay.</summary>
+        void ArenaLeft(Peer gone)
+        {
+            if (!_peers.Exists(p => p.ready && !p.pretend)) { ArenaAlone(); return; }
+            var game = BrawlMatch.Now;
+            int seat = game != null ? game.SeatOfPhone(gone.id) : -1;
+            if (seat < 0) return;
+            if (seat < _seats.Length)
+            {
+                _seats[seat].bot = true;
+                _seats[seat].owner = _nm.LocalClientId;
+                if (_seats[seat].fighter != null) _seats[seat].fighter.isRemote = false;
+            }
+            var w = ArenaMessage(ArenaWord.Left);
+            w.WriteValueSafe((byte)seat);
+            SendArena(w);
+            game.FriendLeft(seat);
+        }
+
+        /// <summary>There is no other phone left. Bots play on for everybody who was played there (BrawlMatch.Alone), and there is nobody to tell any more.</summary>
         void ArenaAlone()
         {
             foreach (var s in _seats) if (s.fighter != null) s.fighter.isRemote = false;
             EmptyArena();
             InArena = InMatch = _fromParty = false;
-            if (BrawlMatch.Now != null) BrawlMatch.Now.FriendLeft();
+            if (BrawlMatch.Now != null) BrawlMatch.Now.Alone();
         }
 
         /// <summary>A place in the other arena, or still at the base: whoever sent it hasn't come along yet, or is there already.</summary>
         bool Elsewhere(Fighter f, Vector3 position) => InArena && (position - f.transform.position).sqrMagnitude > 400f;
+
+        // ---- the map in the messages, and the map on this phone
+
+        /// <summary>To the right by so many quarters of a circle, seen from above.</summary>
+        static Vector3 Turn(Vector3 v, int quarters)
+        {
+            switch (quarters & 3)
+            {
+                case 1: return new Vector3(v.z, v.y, -v.x);
+                case 2: return new Vector3(-v.x, v.y, -v.z);
+                case 3: return new Vector3(-v.z, v.y, v.x);
+                default: return v;
+            }
+        }
+
+        /// <summary>
+        /// The part of the map around a point. In every other match the map is one place, and a phone on the red team sees it turned half round.
+        /// In the Arena mode there are three, and each can be turned in its own way. 'told' = the point comes from a message.
+        /// </summary>
+        ArenaPlace Around(Vector3 p, bool told)
+        {
+            if (!InArena || BrawlMatch.Now == null) return new ArenaPlace { turns = Flipped ? 2 : 0 };
+            foreach (var place in BrawlMatch.Now.places)
+            {
+                Vector3 o = p - (told ? place.shared : place.here);
+                if (o.x * o.x + o.z * o.z < 900f) return place;
+            }
+            return default;     // nowhere: it stays as it is
+        }
+
+        static Vector3 Tell(ArenaPlace at, Vector3 here) => at.shared + Turn(here - at.here, -at.turns);
+        static Vector3 Hear(ArenaPlace at, Vector3 told) => at.here + Turn(told - at.shared, at.turns);
+        /// <summary>For messages: a place on this phone's map.</summary>
+        Vector3 Tell(Vector3 here) => Tell(Around(here, false), here);
+        /// <summary>From a message: a place on this phone's map.</summary>
+        Vector3 Hear(Vector3 told) => Hear(Around(told, true), told);
+        /// <summary>The same for a direction, at the place where this fighter stands.</summary>
+        Vector3 TellWay(Vector3 way, Fighter of) => Turn(way, -Around(of.transform.position, false).turns);
+        Vector3 HearWay(Vector3 way, Fighter of) => Turn(way, Around(of.transform.position, false).turns);
+
+        /// <summary>Whose side of an arena it is, as a colour in the messages: 0 = the lower one on the map that all share, 1 = the upper one.</summary>
+        static byte ColorOf(Team side, ArenaPlace at) => (byte)((side == Team.Player) != (at.turns == 2) ? 0 : 1);
+        static Team SideOf(byte color, ArenaPlace at) => (color == 0) != (at.turns == 2) ? Team.Player : Team.Enemy;
 
         // ---- cards that change what a hit does
 

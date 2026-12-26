@@ -36,7 +36,7 @@ namespace DawnOfPlay.HitMaster
             dim.raycastTarget = true;
             dim.gameObject.AddComponent<Button>().onClick.AddListener(CloseMenu);
             _leaveDim = dim.rectTransform;
-            Art(_leave, "Window", K.plate, 860f, 800f, 0f, 0f, _m.teams[0].color);
+            Art(_leave, "Window", K.plate, 860f, 800f, 0f, 0f, _m.me.team.color);
             Art(_leave, "Inner", K.plate, 848f, 788f, 0f, 0f, Navy).raycastTarget = true;     // (a tap beside the keys doesn't close it)
             Letters(_leave, "MATCH MENU", 76f, 0f, 302f, 780f, Gold, null, 0f, 40f);
             Key(_leave, "Stay", K.skin.green, 720f, 172f, 0f, 132f, "KEEP FIGHTING", 72f, CloseMenu);
@@ -67,7 +67,7 @@ namespace DawnOfPlay.HitMaster
             Letters(_loading, "FOUR TEAMS  \u00b7  THE LAST ONE STANDING WINS", 38f, 0f, 640f, 1000f, Soft, null, 0f, 24f);
             for (int t = 0; t < 4; t++)
             {
-                var team = _m.teams[t];
+                var team = _m.order[t];
                 float y = 450f - t * 300f;
                 var row = Box(_loading, team.name, 1000f, 272f, 0f, y);
                 Art(row, "Edge", K.plate, 1000f, 272f, 0f, 0f, team.color);
@@ -99,6 +99,9 @@ namespace DawnOfPlay.HitMaster
             "Hide the cards and practise at the dummy. They wait for you.",
             "Every round the cards are about something else: boosts, stats, boxes, your hero's power.",
             "Lose a fight and your team loses health. At 0 you are out.",
+            "Buy nothing in a round and you get " + BrawlMatch.SaveTokens + " tokens on top. Good for waiting for a prism.",
+            "Three teams left? Whoever has no opponent fights ghosts, and there is nothing to lose.",
+            "A heart next to a health bar means REVIVE: you have to beat that one twice.",
             "A skull means: one more lost fight and that team is out.",
             "Two wins in a row? You burn, and every win pays more tokens.",
             "Cards with a hero's face are only for that hero.",
@@ -162,7 +165,9 @@ namespace DawnOfPlay.HitMaster
 
         void PaintMenu()
         {
-            _leaveLine.text = _m.friend == null ? "Your partner goes with you. No reward." : "A bot plays on for you. No reward.";
+            // (if the host goes, every friend plays on with bots)
+            _leaveLine.text = _m.me.team.Out ? (_m.Online && !_m.Follows ? "Your friends play on with bots. You keep your reward." : "You keep your reward.")
+                : !_m.Online ? "Your partner goes with you. No reward." : _m.Follows ? "A bot plays on for you. No reward." : "Your friends play on with bots. No reward.";
             _hapticSwitch.sprite = Haptics.Enabled ? K.skin.green : K.gray;
             _hapticState.text = Haptics.Enabled ? "ON" : "OFF";
         }
@@ -228,9 +233,9 @@ namespace DawnOfPlay.HitMaster
             int bonus = PlayerProfile.BrawlPlaceCoins(mine.place);
             Letters(pay, _m.Rounds + (_m.Rounds == 1 ? " ROUND" : " ROUNDS") + " PLAYED" + (bonus > 0 ? "  \u00b7  " + Place(mine.place) + " PLACE BONUS" : ""), 30f, 0f, -92f, 900f, Soft, null, 0f, 20f);
             var keys = Box(_result, "Keys", 0f, 0f, 0f, -640f);
-            // the host starts the next one for both; the friend only has to stay here
+            // the host starts the next one for everybody; the friends only have to stay here
             bool waits = _m.Follows;
-            if (waits) _waitLine = Letters(keys, "PLAY AGAIN?  " + _m.friend.name + " STARTS IT", 36f, 0f, 116f, 1000f, Soft, null, 0f, 22f);
+            if (waits) _waitLine = Letters(keys, "PLAY AGAIN?  " + (_m.host != null ? _m.host.name : "THE HOST") + " STARTS IT", 36f, 0f, 116f, 1000f, Soft, null, 0f, 22f);
             else Key(keys, "Again", K.skin.blue, 420f, 160f, -230f, 0f, "PLAY AGAIN", 54f, Again);
             Key(keys, "Go on", K.skin.green, 420f, 160f, waits ? 0f : 230f, 0f, "CONTINUE", 58f, () => _m.Leave());
             Haptics.Play(won ? HapticKind.Success : HapticKind.Medium);
@@ -249,12 +254,14 @@ namespace DawnOfPlay.HitMaster
 
         TMP_Text _waitLine;
 
-        /// <summary>The other phone is gone.</summary>
+        /// <summary>Another phone is gone.</summary>
         public void FriendGone(string name)
         {
+            ShowMates();
+            RefreshOwn();
             Refresh();
             CloseMenu();
-            if (_waitLine != null) _waitLine.text = name + " LEFT";
+            if (_waitLine != null && !_m.Follows) _waitLine.text = name + " LEFT";
         }
 
         void Again()
@@ -262,7 +269,7 @@ namespace DawnOfPlay.HitMaster
             var lobby = _m.lobby;
             if (_m.Online)
             {
-                lobby.net.HostStartArena();     // on both phones (LobbyMenu opens it)
+                lobby.net.HostStartArena();     // on all phones (LobbyMenu opens it)
                 return;
             }
             _m.Close();

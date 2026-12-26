@@ -96,6 +96,9 @@ namespace DawnOfPlay.HitMaster
             list.Add(fast);
             list.Add(P(PerkKind.Stats, "big", "BIG SHOTS", "Icon_Bomb_Bomb", 15, 25, 42, "Your shots are {0}% bigger.", (ref BoostMods m, float v) => { m.shotSize *= 1 + v * .01f; m.shardSize *= 1 + v * .01f; m.blast *= 1 + v * .005f; m.patchSize *= 1 + v * .005f; m.holeSize *= 1 + v * .006f; }));
             list.Add(P(PerkKind.Stats, "vampire", "VAMPIRE", "Icon_Tooth", 15, 25, 42, "{0}% of your damage heals you.", (ref BoostMods m, float v) => m.lifeSteal += v * .01f));
+            var far = P(PerkKind.Stats, "far", "LONG SHOT", "PU_LongShot", 18, 30, 50, "The farther away they stand, the harder you hit: up to {0}% more.", (ref BoostMods m, float v) => m.far += v * .01f);
+            far.most = 2;
+            list.Add(far);
             var hot = P(PerkKind.Stats, "hot", "HOT BLOOD", "Icon_Energy_Yellow", 25, 45, 80, "Your ulti charges {0}% faster.", (ref BoostMods m, float v) => m.ultiCharge *= 1 + v * .01f);
             hot.when = h => h.ulti;
             list.Add(hot);
@@ -113,6 +116,26 @@ namespace DawnOfPlay.HitMaster
             var thorns = P(PerkKind.Body, "thorns", "THORNS", "Icon_GearWheels", 24, 40, 66, "Whoever hits you takes {0}% of it too.", (ref BoostMods m, float v) => m.thorns += v * .01f);
             thorns.most = 2;
             list.Add(thorns);
+            var rage = P(PerkKind.Body, "rage", "RAGE", "PU_Rage", 30, 50, 80, "Below half your health you hit {0}% harder.", (ref BoostMods m, float v) => m.rage += v * .01f);
+            rage.most = 2;
+            list.Add(rage);
+            var heat = P(PerkKind.Body, "heat", "HOT HAND", "PU_HotHand", 9, 15, 25, "Every hit makes you {0}% stronger until the fight is over, five times at most.", (ref BoostMods m, float v) => m.heat += v * .01f);
+            heat.most = 2;
+            list.Add(heat);
+            var twin = P(PerkKind.Body, "twin", "DOUBLE SHOT", "PU_TwoShots", 0, 40, 0, "You always throw two at once. Each one is {0}% weaker.", (ref BoostMods m, float v) => { m.twin = true; m.damage *= 1 - v * .01f; m.shardDamage *= 1 - v * .01f; });
+            twin.most = 1;
+            twin.fits = Shoots;
+            twin.when = h => h.Sum("triple") <= 0f;         // one of the two is enough
+            list.Add(twin);
+            var treat = P(PerkKind.Body, "treat", "TRIPLE TREAT", "PU_ThreeShots", 6, 4, 0, "", (ref BoostMods m, float v) => m.threeEvery = BoostMods.Sooner(m.threeEvery, Mathf.RoundToInt(v)));
+            treat.most = 1;
+            treat.fits = Shoots;
+            treat.say = v => "Every " + (v > 5 ? "6th" : "4th") + " throw is three at once.";
+            treat.when = h => h.Sum("triple") <= 0f;        // (then they are all three at once)
+            list.Add(treat);
+            var doctor = P(PerkKind.Body, "doctor", "TEAM DOCTOR", "Icon_Emergency_Bag", 25, 40, 65, "{0}% of your damage heals your partner.");
+            doctor.most = 2;
+            list.Add(doctor);
             var last = P(PerkKind.Body, "last", "LAST ONE STANDING", "Icon_Crown", 32, 52, 90, "Your partner is down? {0}% more damage and speed, and health back.");
             last.most = 1;
             list.Add(last);
@@ -123,6 +146,7 @@ namespace DawnOfPlay.HitMaster
             var lucky = P(PerkKind.Body, "free", "LUCKY THROW", "Icon_Dice", 6, 4, 3, "A free throw follows every {0}. one.", (ref BoostMods m, float v) => m.freeThrowEvery = m.freeThrowEvery > 0 ? Mathf.Min(m.freeThrowEvery, Mathf.RoundToInt(v)) : Mathf.RoundToInt(v));
             lucky.most = 1;
             lucky.say = v => "A free throw follows every " + (v > 5 ? "6th" : v > 3 ? "4th" : "3rd") + " one.";
+            lucky.when = h => h.Sum(FreeThrow) <= 0f;       // (their own card does it more often)
             list.Add(lucky);
             var second = P(PerkKind.Body, "phoenix", "REVIVE", "Icon_Potion01_Red", 0, 40, 100, "");
             second.say = v => "Once a fight you come back to life with " + (v < 100 ? Mathf.RoundToInt(v) + "% health." : "all your health.");
@@ -138,8 +162,17 @@ namespace DawnOfPlay.HitMaster
             list.Add(hunter);
 
             // ---- what falls from the sky. Nothing does until somebody picks it.
-            list.Add(P(PerkKind.Boxes, "boxes", "BOX DROP", "PU_LuckyBox", 11, 8, 5, "A boost box falls on your side every {0} s."));
-            list.Add(P(PerkKind.Boxes, "traps", "TRAPPER", "Icon_Bomb_LandMine", 11, 8, 5, "A trap opens on their side every {0} s."));
+            // (Each of these three only once, or the same card came back in another colour again and again: the user, 26 Dec 2026.)
+            var boxes = P(PerkKind.Boxes, "boxes", "BOX DROP", "PU_LuckyBox", 11, 8, 5, "A boost box falls on your side every {0} s.");
+            boxes.most = 1;
+            list.Add(boxes);
+            var traps = P(PerkKind.Boxes, "traps", "TRAPPER", "Icon_Bomb_LandMine", 11, 8, 5, "A trap opens on their side every {0} s.");
+            traps.most = 1;
+            list.Add(traps);
+            var snacks = P(PerkKind.Boxes, "snacks", "SNACK DROP", "PU_HealBox", 12, 9, 6, "A box that heals you falls on your side every {0} s.");
+            snacks.most = 1;
+            snacks.fits = d => d.Allows(BonusType.Heal);
+            list.Add(snacks);
             var longer = P(PerkKind.Boxes, "long", "LONG BOOSTS", "Icon_Hourglass", 45, 80, 140, "Boosts from boxes last {0}% longer.", (ref BoostMods m, float v) => m.boostTime *= 1 + v * .01f);
             longer.when = h => h.team.Has("boxes") || h.team.Has("head");      // no use without boosts
             list.Add(longer);
@@ -147,6 +180,10 @@ namespace DawnOfPlay.HitMaster
             head.most = 1;
             head.say = v => v < 2 ? "Begin every fight with a random boost." : "Begin every fight with " + v + " random boosts.";
             list.Add(head);
+            var money = P(PerkKind.Boxes, "money", "MONEY TALKS", "PU_Money", 4, 7, 12, "You hit {0}% harder for every 100 tokens in your pocket (" + BrawlHero.MostHundreds + "00 at most).");
+            money.most = 1;
+            list.Add(money);
+            list.Add(P(PerkKind.Boxes, Mystery, "MYSTERY CARD", "PU_Mystery", 0, 1, 0, "Nobody knows what is in it. A rare card, or with luck a prism!"));
             var bank = P(PerkKind.Boxes, "bank", "PIGGY BANK", "Icon_Golds", 35, 60, 100, "{0} more tokens after every round.");
             bank.most = 2;
             list.Add(bank);
@@ -159,7 +196,11 @@ namespace DawnOfPlay.HitMaster
             var triple = P(PerkKind.Prism, "triple", "TRIPLE SHOT", "Icon_Star_Red", 0, 0, 40, "You always throw three at once. Each one is {0}% weaker.", (ref BoostMods m, float v) => { m.damage *= 1 - v * .01f; m.shardDamage *= 1 - v * .01f; });
             triple.most = 1;
             triple.fits = Shoots;
+            triple.when = h => h.Sum("twin") <= 0f;
             list.Add(triple);
+            var echo = P(PerkKind.Prism, "echo", "ECHO", "PU_Echo", 0, 0, 40, "Every throw comes a second time right after it, with {0}% of the damage.", (ref BoostMods m, float v) => { m.again = Mathf.Max(m.again, v * .01f); m.echo = Mathf.Max(m.echo, v * .01f); });
+            echo.most = 1;
+            list.Add(echo);
             var full = P(PerkKind.Prism, "full", "READY TO BLOW", "Icon_Energy_Green", 0, 0, 1, "Your ulti is full at the start of every fight.");
             full.most = 1;
             full.when = h => h.ulti;
@@ -181,6 +222,35 @@ namespace DawnOfPlay.HitMaster
             var own = BoostMods.None;
             o.tweak(ref own);
             m.Add(own);
+        };
+
+        const string FreeThrow = "own free";
+        /// <summary>Whoever takes this one gets another card instead (Surprise).</summary>
+        public const string Mystery = "mystery";
+        const float SurprisePrism = 0.4f;
+
+        struct Better { public string text; public Perk.Act act; }
+
+        /// <summary>
+        /// The heroes' own boosts come with the small numbers of the other matches. Here such a card costs as much as every other one of its
+        /// strength, and these did less than the card that everybody can get for that price, or even for half of it: FREE THROW, a prism, was
+        /// the rare LUCKY THROW (the user saw it, 26 Dec 2026). What only one hero can have has to be better than what everybody can have.
+        /// Next to each: what everybody gets for the same tokens.
+        /// </summary>
+        static readonly Dictionary<string, Better> WorthMore = new Dictionary<string, Better>
+        {
+            { "FREE THROW", new Better { text = "A free cleaver follows every 2nd throw.", act = (ref BoostMods m, float v) => m.freeThrowEvery = 2 } },            // LUCKY THROW: every 3rd
+            { "LITTLE SISTER", new Better { text = "A free bee follows every 2nd throw.", act = (ref BoostMods m, float v) => m.freeThrowEvery = 2 } },
+            { "SHARPENED", new Better { text = "Quills hit 35% harder.", act = (ref BoostMods m, float v) => m.damage *= 1.35f } },                                 // POWER: 29%
+            { "BIG STING", new Better { text = "Bees sting 35% harder.", act = (ref BoostMods m, float v) => m.damage *= 1.35f } },
+            { "SHARP SHARDS", new Better { text = "Shards hit 45% harder.", act = (ref BoostMods m, float v) => m.shardDamage *= 1.45f } },
+            { "AFTERSHOCK", new Better { text = "A second beam follows in the same place, with 40% of the damage.", act = (ref BoostMods m, float v) => m.echo = Mathf.Max(m.echo, 0.4f) } },
+            { "MEGA BLAST", new Better { text = "Blasts are 25% wider.", act = (ref BoostMods m, float v) => m.blast *= 1.25f } },                                  // BIG SHOTS: 21%
+            { "WIDE HOLE", new Better { text = "Black holes are 35% wider.", act = (ref BoostMods m, float v) => m.holeSize *= 1.35f } },                           // BIG SHOTS: 25%
+            { "FAST RANG", new Better { text = "The boomerang flies 25% faster.", act = (ref BoostMods m, float v) => m.shotSpeed *= 1.25f } },                     // FAST SHOTS: 18%
+            { "FAST SNOW", new Better { text = "Snowballs fly 25% faster.", act = (ref BoostMods m, float v) => m.shotSpeed *= 1.25f } },
+            { "SHORT FUSE", new Better { text = "Bombs land 18% sooner.", act = (ref BoostMods m, float v) => m.flight *= 0.82f } },                                // FAST SHOTS: 15%
+            { "QUICK DROP", new Better { text = "Bombs land another 18% sooner.", act = (ref BoostMods m, float v) => m.flight *= 0.82f } },
         };
 
         public static Perk[] Own(int hero)
@@ -207,6 +277,8 @@ namespace DawnOfPlay.HitMaster
                     bool best = step == Boosts.Steps - 1;
                     var own = new Perk { kind = PerkKind.Hero, id = "own" + step + i, name = o.name, icon = o.icon, text = o.text, v = best ? new float[] { 0, 0, 1 } : new float[] { 0, 1, 0 }, most = 1, hero = def,
                         act = OnTop(o) };
+                    if (WorthMore.TryGetValue(o.name, out var better)) { own.text = better.text; own.act = better.act; }
+                    if (o.name == "FREE THROW" || o.name == "LITTLE SISTER") own.id = FreeThrow;
                     // what is about boxes is of no use where none fall
                     if (Array.IndexOf(BoxIcons, o.icon) >= 0) own.when = h => h.team.Has("boxes") || h.team.Has("head");
                     list.Add(own);
@@ -320,7 +392,8 @@ namespace DawnOfPlay.HitMaster
 
         // ---- dealing
 
-        static bool Open(BrawlHero h, Perk p) => h.Count(p) < p.most && (p.fits == null || p.fits(h.Def)) && (p.when == null || p.when(h));
+        /// <summary>This hero can have it, and it is of use to him with what he has.</summary>
+        public static bool Open(BrawlHero h, Perk p) => h.Count(p) < p.most && (p.fits == null || p.fits(h.Def)) && (p.when == null || p.when(h));
 
         /// <summary>The better ones come more often from round to round.</summary>
         static PerkTier DrawTier(int round)
@@ -346,19 +419,39 @@ namespace DawnOfPlay.HitMaster
                 if (plain && tier == PerkTier.Prism) tier = PerkTier.Rare;
                 pool.Clear();
                 foreach (var p in All)
-                    if (p.In(tier) && p.kind != PerkKind.Prism && (only == null || only == PerkKind.Prism || p.kind == only) && !there.Contains(p) && Open(h, p)) pool.Add(p);
+                    if (p.In(tier) && p.kind != PerkKind.Prism && (only == null || only == PerkKind.Prism || p.kind == only) && !there.Contains(p) && Open(h, p)) Put(pool, h, p, 1);
                 if (only == null || only == PerkKind.Hero || only == PerkKind.Prism)
                     foreach (var p in own)
                         if (p.In(tier) && !there.Contains(p) && Open(h, p))
-                        {
-                            pool.Add(p);
-                            // the ulti is what everybody waits for
-                            if (p.ulti) { pool.Add(p); if (only == PerkKind.Hero) { pool.Add(p); pool.Add(p); } }
-                        }
+                            Put(pool, h, p, !p.ulti ? 1 : only == PerkKind.Hero ? 4 : 2);     // the ulti is what everybody waits for
                 if (pool.Count > 0) return new PerkOffer { perk = pool[Random.Range(0, pool.Count)], tier = tier };
             }
             // a hero has everything of this kind: anything else
             return only != null ? Draw(h, null, round, not) : new PerkOffer { perk = All[Random.Range(0, 4)], tier = PerkTier.Common };
+        }
+
+        /// <summary>Into the drawing pot. What he has already comes half as often as something new: more variety from round to round.</summary>
+        static void Put(List<Perk> pool, BrawlHero h, Perk p, int times)
+        {
+            if (h.Count(p) == 0) times *= 2;
+            for (int i = 0; i < times; i++) pool.Add(p);
+        }
+
+        /// <summary>What was in the MYSTERY CARD: anything this hero can have, his own cards too, but nothing common.</summary>
+        public static PerkOffer Surprise(BrawlHero h, int round, IEnumerable<PerkOffer> not)
+        {
+            var there = new HashSet<Perk>();
+            if (not != null) foreach (var o in not) if (o != null) there.Add(o.perk);
+            var pool = new List<Perk>();
+            bool prism = Random.value < SurprisePrism;
+            for (int turn = 0; turn < 2; turn++, prism = !prism)
+            {
+                var tier = prism ? PerkTier.Prism : PerkTier.Rare;
+                foreach (var p in All) if (p.In(tier) && p.kind != PerkKind.Prism && p.id != Mystery && !there.Contains(p) && Open(h, p)) Put(pool, h, p, 1);
+                foreach (var p in Own(h.Hero)) if (p.In(tier) && !there.Contains(p) && Open(h, p)) Put(pool, h, p, 1);
+                if (pool.Count > 0) return new PerkOffer { perk = pool[Random.Range(0, pool.Count)], tier = tier };
+            }
+            return new PerkOffer { perk = All[Random.Range(0, 4)], tier = PerkTier.Rare };
         }
 
         public static PerkOffer[] Deal(BrawlHero h, PerkKind? only, int round)
@@ -371,13 +464,9 @@ namespace DawnOfPlay.HitMaster
                 three[big] = Big(h);
                 three[(big + Random.Range(1, 3)) % 3] = Draw(h, null, round, three, true);
             }
-            // in the round of the boxes there is always a box and a trap to choose
-            for (int i = 0; i < 3; i++)
-            {
-                if (three[i] != null) continue;
-                string sure = only != PerkKind.Boxes ? null : i == 0 ? "boxes" : i == 1 ? "traps" : null;
-                three[i] = (sure != null ? One(h, sure, round) : null) ?? Draw(h, only, round, three);
-            }
+            // in the round of the boxes there is always a box or a trap to choose
+            if (only == PerkKind.Boxes) three[Random.Range(0, 3)] = One(h, Random.value < 0.5f ? "boxes" : "traps", round);
+            for (int i = 0; i < 3; i++) if (three[i] == null) three[i] = Draw(h, only, round, three);
             return three;
         }
 
@@ -410,6 +499,7 @@ namespace DawnOfPlay.HitMaster
             float worth = o.tier == PerkTier.Common ? 1f : o.tier == PerkTier.Rare ? 1.7f : 2.7f;
             if (o.perk.ulti) worth *= 1.5f;
             if (o.perk.hero != null) worth *= 1.15f;
+            if (o.perk.id == "money") worth *= 0.2f;        // they spend what they have
             return worth * Random.Range(0.7f, 1.35f);
         }
     }

@@ -6,47 +6,77 @@ using Word = DawnOfPlay.HitMaster.NetSession.ArenaWord;
 
 namespace DawnOfPlay.HitMaster
 {
-    // The Arena mode with a friend. Both phones run the whole match with the same eight heroes, and agree like this:
-    //  - the host's phone decides who fights whom, on which map, when a fight begins and who won it. The friend's phone follows;
+    // The Arena mode with friends: two players are one team, three or four are two teams (with three, somebody has a bot at his side).
+    // All phones run the whole match with the same eight heroes, and agree like this:
+    //  - the host's phone decides who fights whom, on which map, when a fight begins and who won it. The others follow;
     //  - everybody's phone deals, pays and rerolls the cards of its own player (the host's also those of the bots) and tells what was taken;
     //  - health of the teams, tokens and streaks follow from who won, so every phone works them out for itself;
-    //  - what happens in a fight (shots, hits, boxes) goes the same way as in every match with friends, see NetSession.
-    // If one of them leaves, bots take whatever that phone played, and the other one goes on alone. The friend's phone then decides everything itself.
+    //  - what happens in a fight (shots, hits, boxes) goes the same way as in every match with friends, see NetSession;
+    //  - everybody sees his own team in front at the base and at the bottom of its arena. Messages speak of one map for all, on which the
+    //    teams stand in the order of their numbers; 'places' says how this phone sees the base and each of the two fights.
+    // The match goes on until no team of players is in any more. Whoever is out before his friends stays as a ghost: he trains, fights when
+    // there are three teams left, and watches the final.
+    // If a friend leaves, a bot on the host's phone takes his hero. If the host leaves, everybody else goes on alone: his phone then decides
+    // everything itself, and bots play all the others.
     public partial class BrawlMatch
     {
         NetSession _net;
         List<NetSession.ArenaHero> _told;
 
-        /// <summary>The friend who plays the other hero of the team. Null when a bot does.</summary>
-        public BrawlHero friend;
+        /// <summary>The other players, wherever they are. One who left is a bot from then on.</summary>
+        public readonly List<BrawlHero> friends = new List<BrawlHero>();
+        /// <summary>On a friend's phone: the one whose phone runs the match.</summary>
+        public BrawlHero host;
         /// <summary>There is another phone in this match.</summary>
         public bool Online => _net != null;
         /// <summary>A friend's phone runs this match, and this one follows.</summary>
         public bool Follows => _net != null && !_net.IsHost;
-        /// <summary>The friend doesn't want to wait for the clock.</summary>
-        public bool FriendReady => friend != null && _readyFor == round;
-        int _readyFor;
+        /// <summary>This friend doesn't want to wait for the clock. (Nobody waits for one who is out, or who isn't there at all.)</summary>
+        public bool ReadyFor(BrawlHero h) => h.readyFor == round || h.team.Out || !(h.remote || h.you) || (h.you && Ready);
+        /// <summary>Everybody who has something to decide has decided.</summary>
+        bool AllReady => (Ready || me.team.Out) && friends.TrueForAll(ReadyFor);
 
         /// <summary>What the host said about a round.</summary>
         class Call { public int round, stage; public readonly List<BrawlTeam[]> pairs = new List<BrawlTeam[]>(); }
         Call _call, _next;
-        /// <summary>The last round whose fights have begun, and the last one for which the friend stood on his place (0 = his stage is built).</summary>
-        int _went, _placedFor = -1;
+        /// <summary>The last round whose fights have begun.</summary>
+        int _went;
         /// <summary>A fight that was over before it was set up here.</summary>
         struct Early { public int round, index, winner, loser; }
         readonly List<Early> _early = new List<Early>();
 
+        // ------------------------------------------------------------------ one map for all
+
+        /// <summary>The base and the fights: where they are on the map that all phones share, where here, and how far this phone sees them turned.</summary>
+        public readonly List<NetSession.ArenaPlace> places = new List<NetSession.ArenaPlace>();
+
+        void Lay()
+        {
+            places.Clear();
+            places.Add(new NetSession.ArenaPlace { shared = BaseAt, here = BaseAt, turns = me.team.index });
+            foreach (var f in fights)
+                places.Add(new NetSession.ArenaPlace { shared = f.index == 0 ? Arena.Instance.transform.position : SecondAt, here = f.arena.transform.position, turns = f.turned ? 2 : 0 });
+        }
+
         // ------------------------------------------------------------------ the heroes
 
-        /// <summary>Host: the friend is the second one of the team.</summary>
-        void Welcome(BrawlHero h)
+        /// <summary>Host: everybody from the party. Two are always one team, more are mixed anew for every match.</summary>
+        void Welcome(List<BrawlHero> players)
         {
-            var who = _net.ArenaFriend;
-            h.name = Short(who.name);
-            h.flag = who.flag;
-            h.look = who.champion;
-            h.remote = !_net.ArenaFriendPretends;
-            if (h.remote) friend = h;
+            foreach (var who in _net.ArenaFriends())
+            {
+                var h = new BrawlHero { human = true, name = Short(who.name), flag = who.flag, look = who.look, remote = who.phone != 0, phone = who.phone };
+                players.Add(h);
+                friends.Add(h);
+            }
+            if (players.Count < 3) return;
+            for (int i = players.Count - 1; i > 0; i--)
+            {
+                int k = Random.Range(0, i + 1);
+                var h = players[i];
+                players[i] = players[k];
+                players[k] = h;
+            }
         }
 
         /// <summary>A phone's own name can be long.</summary>
@@ -55,11 +85,11 @@ namespace DawnOfPlay.HitMaster
         void TellHeroes()
         {
             var list = new List<NetSession.ArenaHero>();
-            foreach (var h in _all) list.Add(new NetSession.ArenaHero { name = h.you ? NetSession.LocalName : h.name, flag = h.you ? PlayerProfile.Flag : h.flag, look = h.look });
+            foreach (var h in _all) list.Add(new NetSession.ArenaHero { name = h.you ? NetSession.LocalName : h.name, flag = h.you ? PlayerProfile.Flag : h.flag, look = h.look, human = h.human, host = h.you, phone = h.phone });
             _net.SendArenaStart(list);
         }
 
-        /// <summary>The friend's phone: the same eight, only that the second one is the player here.</summary>
+        /// <summary>A friend's phone: the same eight, only that the player here is another one of them.</summary>
         void Meet(List<NetSession.ArenaHero> told)
         {
             for (int t = 0; t < 4; t++)
@@ -68,47 +98,73 @@ namespace DawnOfPlay.HitMaster
                 for (int seat = 0; seat < 2; seat++)
                 {
                     var who = told[t * 2 + seat];
-                    var h = team.heroes[seat] = new BrawlHero { team = team, seat = seat, tokens = StartTokens, name = Short(who.name), flag = who.flag, look = who.look, remote = true };
+                    var h = team.heroes[seat] = new BrawlHero { team = team, seat = seat, tokens = StartTokens, name = Short(who.name), flag = who.flag, look = who.look, human = who.human, you = who.you, remote = !who.you };
                     _all.Add(h);
+                    if (who.you) me = h;
+                    else if (who.human) friends.Add(h);
+                    if (who.host) host = h;
                 }
             }
-            me = teams[0].heroes[1];
-            me.you = true;
-            me.remote = false;
-            friend = teams[0].heroes[0];
         }
 
         /// <summary>Everybody has a body: shots and hits can travel.</summary>
         void Connect()
         {
             var bodies = new Fighter[_all.Count];
-            for (int i = 0; i < bodies.Length; i++) bodies[i] = _all[i].body;
-            _net.ArenaSeats(bodies, _all.IndexOf(me), _all.IndexOf(me.team.Mate(me)), match.director, _director2);
+            var phones = new ulong[_all.Count];
+            for (int i = 0; i < bodies.Length; i++)
+            {
+                bodies[i] = _all[i].body;
+                phones[i] = _all[i].remote ? _all[i].phone : 0;
+            }
+            _net.ArenaSeats(bodies, _all.IndexOf(me), phones, match.director, _director2);
         }
 
         public ArenaDirector DirectorAt(Vector3 p) => _second != null && _second.Has(p) ? _director2 : match.director;
 
-        /// <summary>
-        /// The other phone is gone. Bots play on for everybody it played: on the host's phone that is only the friend, on the friend's phone
-        /// it is all the others, and this phone runs the match from now on.
-        /// </summary>
-        public void FriendLeft()
+        // ------------------------------------------------------------------ somebody leaves
+
+        /// <summary>Host: the hero who is played on this phone, -1 = none.</summary>
+        public int SeatOfPhone(ulong phone) => _all.FindIndex(h => h.remote && h.phone == phone);
+
+        /// <summary>One of several friends is gone. A bot on the host's phone plays his hero from now on, and all the others stay.</summary>
+        public void FriendLeft(int seat)
         {
-            var h = friend;
+            var h = seat >= 0 && seat < _all.Count ? _all[seat] : null;
+            if (h == null || !h.human || h.you) return;
+            h.human = false;
+            friends.Remove(h);
+            if (!Follows) TakeOver(h);
+            Gone(h.name, "A BOT PLAYS ON");
+        }
+
+        /// <summary>
+        /// There is no other phone any more. Bots play on for everybody who was played elsewhere: on the host's phone that is only the last
+        /// friend, on a friend's phone it is all the others, and this phone runs the match from now on.
+        /// </summary>
+        public void Alone()
+        {
             bool followed = Follows;
+            string who = followed ? host != null ? host.name : "THE HOST" : friends.Count > 0 ? friends[friends.Count - 1].name : null;
+            bool several = followed && friends.Count > 1;
             _net = null;
-            friend = null;
             _call = null;
-            if (h == null) return;
-            foreach (var hero in _all) if (hero.remote) TakeOver(hero);
+            foreach (var h in friends) h.human = false;
+            friends.Clear();
+            foreach (var h in _all) if (h.remote) TakeOver(h);
             if (followed) foreach (var f in fights) f.Lead();
-            if (AtBase && pairs.Count == 0 && _home != null && OtherFight == null && !ComingBack)
+            if (AtBase && pairs.Count == 0 && _home != null && OtherFight == null && !ComingBack && !Over)
             {
                 Pair();
-                _home.Paint(teams, Next(me.team));
+                _home.Paint(order, Next(me.team));
             }
-            _ui.FriendGone(h.name);
-            if (h.body != null && !_over) _ui.Banner(h.name + " LEFT", Color.white, 2f, "A BOT PLAYS ON FOR YOUR FRIEND");
+            if (who != null) Gone(who, several ? "BOTS PLAY ON FOR YOUR FRIENDS" : "A BOT PLAYS ON FOR YOUR FRIEND");
+        }
+
+        void Gone(string who, string under)
+        {
+            _ui.FriendGone(who);
+            if (me.body != null && !_over) _ui.Banner(who + " LEFT", Color.white, 2f, under);
         }
 
         void TakeOver(BrawlHero h)
@@ -122,7 +178,7 @@ namespace DawnOfPlay.HitMaster
                 var fight = h.body.safe ? null : FightOf(h.team);
                 h.brain.Meet(null, PlayerRank.BotSkill);
                 h.brain.calm = h.body.safe ? 3f : 1f;
-                h.brain.enabled = !h.team.Out && (fight == null || !fight.done);
+                h.brain.enabled = h.body.gameObject.activeSelf && (fight == null || !fight.done);
                 h.brain.ResetTimers();
             }
             if (Free && h.owned.Count > 0) h.shopped = round;     // he took his present already
@@ -131,7 +187,10 @@ namespace DawnOfPlay.HitMaster
 
         // ------------------------------------------------------------------ waiting for each other
 
-        /// <summary>Before the first round: until the other phone has built its stage, too.</summary>
+        /// <summary>Host: on every friend's phone everybody stands on his place for this round.</summary>
+        bool AllPlaced(int of) => friends.TrueForAll(h => !h.remote || h.placedFor >= of);
+
+        /// <summary>Before the first round: until all phones have built their stage.</summary>
         IEnumerator Meet()
         {
             if (Follows)
@@ -140,17 +199,17 @@ namespace DawnOfPlay.HitMaster
                 while (Follows && _next == null && _call == null) yield return null;
                 if (Follows) FollowPairs();
                 else if (pairs.Count == 0) Pair();
-                _home.Paint(teams, Next(me.team));
+                _home.Paint(order, Next(me.team));
             }
-            else if (friend != null)
+            else if (Online)
             {
                 float until = Time.unscaledTime + 15f;
-                while (friend != null && _placedFor < 0 && Time.unscaledTime < until) yield return null;
+                while (Online && !AllPlaced(0) && Time.unscaledTime < until) yield return null;
                 TellPairs();
             }
         }
 
-        /// <summary>Everybody stands on his place: the fights begin on both phones at the same time.</summary>
+        /// <summary>Everybody stands on his place: the fights begin on all phones at the same time.</summary>
         IEnumerator Together()
         {
             if (Follows)
@@ -159,9 +218,9 @@ namespace DawnOfPlay.HitMaster
                 yield break;
             }
             float until = Time.unscaledTime + 5f;
-            while (friend != null && _placedFor < round && Time.unscaledTime < until) yield return null;
+            while (Online && !AllPlaced(round) && Time.unscaledTime < until) yield return null;
             _went = round;
-            if (friend == null) yield break;
+            if (!Online) yield break;
             var w = _net.ArenaMessage(Word.Go);
             w.WriteValueSafe((byte)round);
             _net.SendArena(w);
@@ -198,7 +257,7 @@ namespace DawnOfPlay.HitMaster
 
         void TellPairs()
         {
-            if (friend == null || Follows) return;
+            if (!Online || Follows) return;
             var w = _net.ArenaMessage(Word.Pairs);
             Write(w);
             _net.SendArena(w);
@@ -206,25 +265,27 @@ namespace DawnOfPlay.HitMaster
 
         void TellFight()
         {
-            if (friend == null) return;
+            if (!Online) return;
             var w = _net.ArenaMessage(Word.Fight);
             Write(w);
             _net.SendArena(w);
         }
 
-        /// <summary>The friend: everybody stands on his place for this round (0 = the stage is built).</summary>
+        /// <summary>A friend: everybody stands on his place here for this round (0 = the stage is built).</summary>
         void TellPlaced(int of)
         {
             if (!Follows) return;
             var w = _net.ArenaMessage(Word.Placed);
+            w.WriteValueSafe((byte)_all.IndexOf(me));
             w.WriteValueSafe((byte)of);
             _net.SendArena(w);
         }
 
         void TellReady()
         {
-            if (friend == null) return;
+            if (!Online) return;
             var w = _net.ArenaMessage(Word.Ready);
+            w.WriteValueSafe((byte)_all.IndexOf(me));
             w.WriteValueSafe((byte)round);
             w.WriteValueSafe(Ready);
             _net.SendArena(w);
@@ -235,11 +296,12 @@ namespace DawnOfPlay.HitMaster
 
         void TellCard(BrawlHero h, PerkOffer o)
         {
-            if (friend == null || h.remote) return;
+            if (!Online || h.remote) return;
             int n = System.Array.IndexOf(Perks.All, o.perk);
             if (n < 0) n = OwnCards + System.Array.IndexOf(Perks.Own(h.Hero), o.perk);
             var w = _net.ArenaMessage(Word.Card);
             w.WriteValueSafe((byte)_all.IndexOf(h));
+            w.WriteValueSafe((byte)round);
             w.WriteValueSafe((byte)n);
             w.WriteValueSafe((byte)o.tier);
             w.WriteValueSafe(h.tokens);
@@ -248,7 +310,7 @@ namespace DawnOfPlay.HitMaster
 
         void TellOver(BrawlFight f)
         {
-            if (friend == null || Follows) return;
+            if (!Online || Follows) return;
             var w = _net.ArenaMessage(Word.Over);
             w.WriteValueSafe((byte)f.round);
             w.WriteValueSafe((byte)f.index);
@@ -267,7 +329,7 @@ namespace DawnOfPlay.HitMaster
                     _next = Read(r);
                     if (pairs.Count > 0 || _next.round != round || _home == null) break;
                     FollowPairs();
-                    _home.Paint(teams, Next(me.team));
+                    _home.Paint(order, Next(me.team));
                     _ui.Refresh();
                     break;
                 case Word.Fight:
@@ -289,41 +351,56 @@ namespace DawnOfPlay.HitMaster
                 }
                 case Word.Placed:
                 {
+                    var h = Who(r);
                     r.ReadValueSafe(out byte of);
-                    _placedFor = of;
-                    // he may have taken a card at the very last moment, after his hero was put here
-                    var own = AtBase || friend == null ? null : FightOf(me.team);
-                    if (own != null && !own.live && own.round == of) own.Place(friend);
+                    if (h == null) break;
+                    h.placedFor = of;
                     break;
                 }
                 case Word.Ready:
                 {
+                    var h = Who(r);
                     r.ReadValueSafe(out byte of);
                     r.ReadValueSafe(out bool ready);
-                    _readyFor = ready ? of : 0;
-                    _ui.FriendIsReady();
+                    if (h == null) break;
+                    h.readyFor = ready ? of : 0;
+                    _ui.FriendIsReady(h);
                     break;
                 }
                 case Word.Card:
                 {
-                    r.ReadValueSafe(out byte seat);
+                    var h = Who(r);
+                    r.ReadValueSafe(out byte of);
                     r.ReadValueSafe(out byte n);
                     r.ReadValueSafe(out byte tier);
                     r.ReadValueSafe(out int tokens);
-                    var h = seat < _all.Count ? _all[seat] : null;
-                    if (h == null || !h.remote) break;
+                    if (h == null) break;
                     var list = n < OwnCards ? Perks.All : Perks.Own(h.Hero);
                     if (n >= OwnCards) n -= OwnCards;
-                    if (n < list.Length) Took(h, new PerkOffer { perk = list[n], tier = (PerkTier)tier }, tokens);
+                    if (n < list.Length) Took(h, new PerkOffer { perk = list[n], tier = (PerkTier)tier }, tokens, of);
+                    break;
+                }
+                case Word.Left:
+                {
+                    r.ReadValueSafe(out byte seat);
+                    FriendLeft(seat);
                     break;
                 }
             }
         }
 
-        /// <summary>A hero who is played on the other phone took a card.</summary>
-        void Took(BrawlHero h, PerkOffer o, int tokens)
+        /// <summary>The hero a message is about: one who is played on another phone.</summary>
+        BrawlHero Who(FastBufferReader r)
+        {
+            r.ReadValueSafe(out byte seat);
+            return seat < _all.Count && _all[seat].remote ? _all[seat] : null;
+        }
+
+        /// <summary>A hero who is played on another phone took a card, in this round.</summary>
+        void Took(BrawlHero h, PerkOffer o, int tokens, int of)
         {
             h.tokens = tokens;
+            if (of > 1) h.bought = of;
             h.Take(o);
             // there is only one of these in a match: it can't stay on the player's table, either
             if (o.perk.id == "beast" && me.cards != null)
@@ -335,10 +412,17 @@ namespace DawnOfPlay.HitMaster
                     me.cards[i].swapped = swapped;
                     _ui.Changed(i);
                 }
-            if (h.body == null || !h.body.safe || h.team.Out) return;
+            if (h.body == null || h.team.Out) return;
+            if (!h.body.safe)
+            {
+                // he took it at the very last moment, after his hero was put on his place here
+                var fight = FightOf(h.team);
+                if (fight != null && !fight.live && !fight.done && fight.round == of) fight.Place(h);
+                return;
+            }
             h.Dress();
             h.body.Punch(0.3f, 0.45f);
-            if (h != friend || GameFeel.Instance == null) return;
+            if (h != me.team.Mate(me) || !h.human || GameFeel.Instance == null) return;
             GameFeel.Instance.Popup(o.perk.name, h.body.transform.position + Vector3.up * 2.6f, BrawlUi.TierColor(o.tier), 0.9f);
         }
 

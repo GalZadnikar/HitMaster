@@ -6,8 +6,8 @@ namespace DawnOfPlay.HitMaster
 {
     /// <summary>
     /// One battle of the Arena mode, two against two: nobody comes back, the last team standing wins. Two of them can run at the same time
-    /// on two arenas. It looks after everything that was picked and doesn't live in a hero's numbers: boxes and traps, second lives,
-    /// the chained beast. After a while poison gas closes in (BrawlGas), so no battle goes on for ever.
+    /// on two arenas. It looks after everything that was picked and doesn't live in a hero's numbers: boxes, snacks and traps, second lives,
+    /// the doctor of the team, the chained beast. After a while poison gas closes in (BrawlGas), so no battle goes on for ever.
     /// </summary>
     public class BrawlFight
     {
@@ -19,6 +19,13 @@ namespace DawnOfPlay.HitMaster
         public const float BeastTime = 8f, BeastBreak = 0.4f, BeastSize = 0.65f, BeastMight = 0.55f, BeastArmour = 0.3f;
 
         public readonly BrawlTeam blue, red;
+        /// <summary>
+        /// The one of the two that is out of the match already. When three teams are left, whoever has no opponent fights this one instead of
+        /// watching (the user's wish, 26 Dec 2026). They look like ghosts, and nobody loses health. Null in every other fight.
+        /// </summary>
+        public readonly BrawlTeam ghosts;
+        /// <summary>On the map that all phones share the red team stands at the bottom: this phone sees it turned round, with its own team in front.</summary>
+        public readonly bool turned;
         public readonly Arena arena;
         readonly ArenaDirector _director;
         readonly BrawlKit _kit;
@@ -32,7 +39,7 @@ namespace DawnOfPlay.HitMaster
         public BrawlTeam winner, loser;
         public event Action<BrawlFight> Gassed;
 
-        class Extra { public float boxAt, trapAt, goneAt = -1f; public bool lastOne; }
+        class Extra { public float boxAt, snackAt, trapAt, goneAt = -1f; public bool lastOne, raged; public float ragedAt = -100f; public int heat; }
         readonly Dictionary<BrawlHero, Extra> _extras = new Dictionary<BrawlHero, Extra>();
 
         /// <summary>A hero in chains, or one who was.</summary>
@@ -47,11 +54,13 @@ namespace DawnOfPlay.HitMaster
         BrawlGas _gas;
         float _gasAt;
 
-        public BrawlFight(BrawlTeam blue, BrawlTeam red, Arena arena, ArenaDirector director, BrawlKit kit)
+        public BrawlFight(BrawlTeam blue, BrawlTeam red, bool turned, Arena arena, ArenaDirector director, BrawlKit kit)
         {
             this.blue = blue;
             this.red = red;
+            this.turned = turned;
             this.arena = arena;
+            ghosts = blue.Out ? blue : red.Out ? red : null;
             _director = director;
             _kit = kit;
             _everyone = new[] { blue.heroes[0], red.heroes[0], blue.heroes[1], red.heroes[1] };
@@ -77,6 +86,7 @@ namespace DawnOfPlay.HitMaster
             f.team = team;
             f.ground = null;
             f.safe = false;
+            f.ghost = h.team == ghosts && _kit != null ? _kit.ghostMaterial : null;
             h.Dress();
             f.ResetUlti();
             bool beast = h.Sum("beast") > 0f;
@@ -90,11 +100,13 @@ namespace DawnOfPlay.HitMaster
             f.Rose += OnRose;
             f.Blocked -= OnBlocked;
             f.Blocked += OnBlocked;
+            f.Landed -= OnLanded;
+            f.Landed += OnLanded;
             f.bubbles = Mathf.RoundToInt(h.Sum("bubble"));
             f.might = Harder;
             if (h.brain != null) { h.brain.enabled = true; h.brain.calm = 1f; h.brain.ResetTimers(); }
             if (h.bar != null) h.bar.gameObject.SetActive(true);
-            _extras[h] = new Extra { boxAt = h.Every("boxes") * 0.5f, trapAt = h.Every("traps") * 0.55f };
+            _extras[h] = new Extra { boxAt = h.Every("boxes") * 0.5f, snackAt = h.Every("snacks") * 0.6f, trapAt = h.Every("traps") * 0.55f };
             float up = h.Sum("phoenix");
             if (up > 0f) f.secondWind = up * 0.01f;
             if (h.Sum("full") > 0f) f.AddUltiCharge(100000f);
@@ -136,8 +148,50 @@ namespace DawnOfPlay.HitMaster
                     pair.Key.body.Vanish();
                 }
             foreach (var b in beasts) Grow(b, dt);
+            foreach (var h in _everyone) Shout(h);
             if (!follows) Fall(dt);
             Gas();
+        }
+
+        /// <summary>Somebody gets angry, or hot: everybody should see that he hits harder from now on.</summary>
+        void Shout(BrawlHero h)
+        {
+            var x = _extras[h];
+            var f = h.body;
+            bool angry = f.Raging, hot = f.Mods.heat > 0f && f.Heat >= Fighter.MostHeat;
+            if (angry && !x.raged && time - x.ragedAt > 6f)     // (not every time when he is healed a bit and hit again)
+            {
+                x.ragedAt = time;
+                Say(f, "RAGE!", new Color(1f, 0.32f, 0.2f));
+            }
+            if (hot && x.heat < Fighter.MostHeat) Say(f, "HOT HAND!", new Color(1f, 0.62f, 0.12f));
+            x.raged = angry;
+            x.heat = f.Heat;
+        }
+
+        static void Say(Fighter f, string word, Color color)
+        {
+            var feel = GameFeel.Instance;
+            if (feel == null) return;
+            f.Punch(0.2f, 0.4f);
+            feel.Popup(word, f.transform.position + Vector3.up * 2.7f, color, 1.15f);
+            feel.Spawn(feel.burstVfx, f.transform.position + Vector3.up * 0.1f, Quaternion.identity, color);
+        }
+
+        /// <summary>One of his hits landed. TEAM DOCTOR: a part of it heals his partner (on the phone that plays him; the others hear his health from there).</summary>
+        void OnLanded(Fighter f, float dealt)
+        {
+            if (!live || done) return;
+            foreach (var h in _everyone)
+            {
+                if (h.body != f) continue;
+                float share = h.Sum("doctor");
+                var mate = h.team.heroes[1 - h.seat].body;
+                if (share <= 0f || !mate.IsAlive) return;
+                float got = mate.Heal(dealt * share * 0.01f);
+                if (got >= 1f && GameFeel.Instance != null) GameFeel.Instance.PlayHeal(mate, got, false, f.transform.position);
+                return;
+            }
         }
 
         // ------------------------------------------------------------------ who aims at whom
@@ -176,11 +230,16 @@ namespace DawnOfPlay.HitMaster
                 if (!h.body.IsAlive) continue;
                 var x = _extras[h];
                 var own = h.body.team;
-                float boxes = h.Every("boxes"), traps = h.Every("traps");
+                float boxes = h.Every("boxes"), snacks = h.Every("snacks"), traps = h.Every("traps");
                 if (boxes > 0f && time >= x.boxAt)
                 {
                     x.boxAt = time + boxes;
                     _director.SpawnBox(own, _director.PickBonus(own));
+                }
+                if (snacks > 0f && time >= x.snackAt)
+                {
+                    x.snackAt = time + snacks;
+                    _director.SpawnBox(own, BonusType.Heal);
                 }
                 if (traps > 0f && time >= x.trapAt)
                 {
@@ -327,7 +386,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>The arena is empty again.</summary>
         public void Sweep()
         {
-            foreach (var h in _everyone) { h.body.Died -= OnDied; h.body.Rose -= OnRose; h.body.Blocked -= OnBlocked; }
+            foreach (var h in _everyone) { h.body.Died -= OnDied; h.body.Rose -= OnRose; h.body.Blocked -= OnBlocked; h.body.Landed -= OnLanded; }
             foreach (var b in beasts) if (b.chains != null) b.chains.Gone();
             beasts.Clear();
             if (_gas != null) UnityEngine.Object.Destroy(_gas.gameObject);

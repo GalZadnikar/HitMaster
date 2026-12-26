@@ -130,8 +130,8 @@ namespace DawnOfPlay.HitMaster
         public float Damage { get; private set; }
         public bool Power { get; private set; }
         public bool Ulti { get; private set; }
-        /// <summary>What a hit does to this fighter right now (a boomerang may be sharper on the way back, and some boosts punish the stunned).</summary>
-        float HitDamage(Fighter victim) => victim.Hurt(Damage * (_returning ? _mods.returnDamage : 1f) * (victim.IsStunned ? _mods.stunDamage : 1f));
+        /// <summary>What a hit does to this fighter right now (a boomerang may be sharper on the way back, and some boosts punish the stunned, or those far away).</summary>
+        float HitDamage(Fighter victim) => victim.Hurt(Damage * (_returning ? _mods.returnDamage : 1f) * Owner.Against(victim, _mods));
         /// <summary>Flies on after a hit: boomerangs, snowballs with the right power-up, and somebody who was sent out.</summary>
         bool FliesOn => kind == ShotKind.Boomerang || kind == ShotKind.Beam || kind == ShotKind.Guard || (_mods.pierce && (kind == ShotKind.Frost || kind == ShotKind.Straight));
         /// <summary>Breaks its way through boxes: what flies on, and a boulder.</summary>
@@ -203,10 +203,7 @@ namespace DawnOfPlay.HitMaster
             if (Power)
             {
                 if (kind == ShotKind.Lob) blastRadius *= powerBlastScale;
-                else if (kind == ShotKind.Straight || kind == ShotKind.Boomerang || kind == ShotKind.Beam)
-                {
-                    Grow(powerScale);
-                }
+                else if (GrowsWithPower) Grow(powerScale);
                 else
                 {
                     // a stronger fireball, snowball or bolt looks the part (its reach is the same)
@@ -311,6 +308,15 @@ namespace DawnOfPlay.HitMaster
                 }
             }
         }
+
+        /// <summary>With the special boost and as an ulti these are bigger. The others only look stronger.</summary>
+        bool GrowsWithPower => kind == ShotKind.Straight || kind == ShotKind.Boomerang || kind == ShotKind.Beam;
+
+        /// <summary>
+        /// Asked of the prefab: half the width this shot will have for somebody with these boosts, the same steps as in Launch. The aim line
+        /// is drawn that wide, so what it covers is what gets hit (AimIndicator.SetFan).
+        /// </summary>
+        public float RadiusWith(BoostMods mods, bool power) => radius * mods.shotSize * (power && GrowsWithPower ? powerScale : 1f);
 
         /// <summary>Bigger to look at and bigger to hit with.</summary>
         void Grow(float scale)
@@ -809,10 +815,10 @@ namespace DawnOfPlay.HitMaster
             if (NetGame.Online)
             {
                 if (victim.WouldBlock) NetGame.Session.OnLocalBlock(Owner, NetId, victim);
-                else NetGame.Session.OnLocalHit(Owner, NetId, victim, damage, direction, victim.HealthAfter(damage), false);
+                else NetGame.Session.OnLocalHit(Owner, NetId, victim, damage, direction, victim.HealthAfter(damage), false, Ulti);
             }
             float before = victim.Health;
-            victim.TakeHit(damage, direction, Owner);
+            victim.TakeHit(damage, direction, Owner, Ulti);
             if (freezeTime > 0f && victim.Health < before && victim.Freeze(freezeTime) && NetGame.Online)
                 NetGame.Session.OnLocalFreeze(victim, freezeTime);
             if (_mods.hitSlow > 0f && victim.IsAlive && victim.Chill(0.55f, _mods.hitSlow) && GameFeel.Instance != null)
@@ -877,7 +883,7 @@ namespace DawnOfPlay.HitMaster
         {
             if (holePrefab == null || Owner == null) return;
             p.y = 0f;
-            Instantiate(holePrefab, p, Quaternion.identity, transform.parent).Open(Owner, Power, Owner.SecondDamage(Ulti), Volley);
+            Instantiate(holePrefab, p, Quaternion.identity, transform.parent).Open(Owner, Power, Owner.SecondDamage(Ulti), Volley, Ulti);
         }
 
         void TryPatch(Vector3 p, float scale = 1f)

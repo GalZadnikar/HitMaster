@@ -294773,6 +294773,9 @@ MonoBehaviour:
   gasGround: {fileID: 2100000, guid: 88dca4349b5b3134e98470aa017a84be, type: 2}
   gasAbove: {fileID: 2100000, guid: 6fa229a2915c7ef4a8ac4d6d522bc35a, type: 2}
   gasClouds: {fileID: 762532164814523426, guid: 688cb20469ad32e419165610e187323b, type: 3}
+  stormGround: {fileID: 2100000, guid: d9e8624056b8f104e89ef4e7f14c878c, type: 2}
+  stormAbove: {fileID: 2100000, guid: 6d241bc3dca39944fa135c8e7d8d01e1, type: 2}
+  stormClouds: {fileID: 1944796284019759893, guid: 8a626d7e4efa53745ac646e82480a615, type: 3}
   missVfx: {fileID: 8096303786820421998, guid: 1428302ab30a0451e834f208d724af02, type: 3}
   splashVfx: {fileID: 4674701723553139571, guid: 74d584383f1144eeb8b1b8f8324c6975, type: 3}
   burstVfx: {fileID: 8728528765257275787, guid: b0edca85bd3694ff2b5fcfdaa1f4038a, type: 3}

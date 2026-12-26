@@ -26,6 +26,9 @@ namespace DawnOfPlay.HitMaster
         public Material gasGround;
         public Material gasAbove;
         public ParticleSystem gasClouds;
+        [Tooltip("The same in the event arena, which floats in space: a storm of light (HitMaster > Art > Build the space storm).")]
+        public Material stormGround, stormAbove;
+        public ParticleSystem stormClouds;
         public GameObject missVfx;
         public GameObject splashVfx;
         [Tooltip("Ring + sparks used for bonus pick-ups, broken boxes and traps. Tinted at spawn.")]
@@ -410,13 +413,15 @@ namespace DawnOfPlay.HitMaster
 
         /// <summary>The colour of the poison gas in words and numbers.</summary>
         public static readonly Color PoisonColor = new Color(0.72f, 1f, 0.26f);
+        /// <summary>And of the storm that comes instead in the event arena.</summary>
+        public static readonly Color StormColor = new Color(1f, 0.62f, 1f);
 
         /// <summary>Somebody stands in the poison gas of a long fight.</summary>
         public void PlayPoison(Fighter victim, float amount)
         {
             if (Far(victim.transform.position)) return;
             if (victim == localFighter) _streak = 0;
-            Popup("-" + Mathf.Max(1, Mathf.RoundToInt(amount)), victim.transform.position + Vector3.up * 2.1f, PoisonColor, 0.8f);
+            Popup("-" + Mathf.Max(1, Mathf.RoundToInt(amount)), victim.transform.position + Vector3.up * 2.1f, MatchGas.Ink, 0.8f);
             if (IsLocal(victim)) Haptics.Play(HapticKind.Light);
         }
 

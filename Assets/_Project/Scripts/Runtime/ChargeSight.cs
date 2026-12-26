@@ -50,8 +50,9 @@ namespace DawnOfPlay.HitMaster
                 if (charge >= 1f) color = Color.Lerp(color, Color.white, 0.5f + 0.5f * Mathf.Sin(Time.time * 22f));
             }
             _line.readyColor = color;
-            _line.SetShot(false, width / Mathf.Max(0.1f, _line.width));
+            _line.SetShot(false);
             _line.SetFan(fighter, locked && fighter.BeamIsUlti);
+            _line.SetWidth(width);
             _line.owner = fighter.team;
             _line.Show(fighter.transform.position, fighter.BeamDirection, fighter.BeamLength, true);
 

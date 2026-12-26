@@ -8,6 +8,7 @@ namespace DawnOfPlay.HitMaster
     /// together. Whoever stands in it loses health, more the longer the fight lasts, and in the end nothing is free any more. So no fight
     /// goes on for ever. It depends on nothing but the time of the fight, so everybody sees the same.
     /// The numbers here are those of the Arena mode (BrawlFight lets it come); every other match has it later and slower (MatchGas).
+    /// What it looks like comes from outside: green clouds with skulls, or the storm of light of the event arena.
     /// </summary>
     public class BrawlGas : MonoBehaviour
     {
@@ -30,8 +31,8 @@ namespace DawnOfPlay.HitMaster
         float _after = After, _closing = Closing;
         readonly Renderer[] _layers = new Renderer[2];
         MaterialPropertyBlock _block;
-        ParticleSystem _clouds, _skulls;
-        float _show, _next, _skullAt;
+        ParticleSystem _clouds, _skulls, _bolts;
+        float _show, _next, _skullAt, _boltAt;
         bool _going;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -60,6 +61,8 @@ namespace DawnOfPlay.HitMaster
                     gas._clouds = Instantiate(clouds, gas.transform);
                     var skulls = gas._clouds.transform.Find("Skulls");
                     if (skulls != null) gas._skulls = skulls.GetComponent<ParticleSystem>();
+                    var bolts = gas._clouds.transform.Find("Bolts");    // (the storm of the event arena)
+                    if (bolts != null) gas._bolts = bolts.GetComponent<ParticleSystem>();
                 }
             }
             gas.Paint();
@@ -128,6 +131,11 @@ namespace DawnOfPlay.HitMaster
                 _next -= 1f;
                 Vector3 at = Along(Random.Range(0.5f, 1.7f), out var inward);
                 _clouds.Emit(new ParticleSystem.EmitParams { position = at + Vector3.up * Random.Range(0.1f, 0.5f), velocity = inward * 0.5f + Vector3.up * Random.Range(0.25f, 0.7f) }, 1);
+            }
+            if (_bolts != null && (_boltAt -= dt) <= 0f)
+            {
+                _boltAt = Random.Range(0.06f, 0.26f);
+                _bolts.Emit(new ParticleSystem.EmitParams { position = Along(Random.Range(0.9f, 5f), out _) + Vector3.up * 0.6f, rotation = Random.Range(0f, 360f) }, 1);
             }
             if (_skulls == null || (_skullAt -= dt) > 0f) return;
             _skullAt = Random.Range(0.35f, 0.8f);

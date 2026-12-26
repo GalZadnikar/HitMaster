@@ -81,10 +81,72 @@ namespace DawnOfPlay.HitMaster.EditorTools
             Debug.Log("The open scene's matches have the poison gas. Save the scene.");
         }
 
-        static Material GasMaterial(string name, string picture, int queue, System.Action<Material> set)
+        /// <summary>
+        /// What comes in the event arena instead of the gas: that one floats in space, and green clouds looked out of place there (the user,
+        /// 26 Dec 2026). The rule and the place it takes are the same (MatchGas, BrawlGas). Save the scene afterwards.
+        /// </summary>
+        [MenuItem("HitMaster/Art/Build the space storm (the gas of the event arena)")]
+        public static void BuildSpaceStorm()
+        {
+            var feel = Object.FindFirstObjectByType<GameFeel>(FindObjectsInactive.Include);
+            if (!feel || Application.isPlaying) { Debug.LogWarning("Open the Breakwater scene (not in Play mode) first."); return; }
+            const string picture = "Assets/_Project/Art/Breakwater/GasPuffs.png";
+            void Ink(Material m, float metres, float pace, float thick, float inset, float soft, float hex)
+            {
+                m.SetColor("_Deep", Rgb("1b0a52"));
+                m.SetColor("_Main", Rgb("6a26c8"));
+                m.SetColor("_Light", Rgb("ff6ade"));
+                m.SetColor("_Rim", Rgb("8ffcff"));
+                m.SetFloat("_Metres", metres);
+                m.SetFloat("_Pace", pace);
+                m.SetFloat("_Thick", thick);
+                m.SetFloat("_Inset", inset);
+                m.SetFloat("_Soft", soft);
+                m.SetFloat("_Hex", hex);
+            }
+            feel.stormGround = GasMaterial("SpaceStorm", picture, 2950, m => Ink(m, 11, .05f, .95f, 0, .12f, 1), "HitMaster/Space Storm");
+            feel.stormAbove = GasMaterial("SpaceStormAbove", picture, 3010, m => Ink(m, 15, .08f, .26f, .7f, 1.4f, 0), "HitMaster/Space Storm");
+
+            // glowing wisps that roll along its edge
+            var root = NewSystem("VFX_SpaceStorm", null, ToonSprite("cloud_2x2_outlined"), false);
+            var main = root.main;
+            main.playOnAwake = false;                   // BrawlGas lets out one after the other where the edge is
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.1f, 1.8f);
+            main.startSize = new ParticleSystem.MinMaxCurve(1.1f, 2.1f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(-.6f, .6f);
+            main.startColor = new ParticleSystem.MinMaxGradient(Rgb("ff7ae6"), Rgb("7a3ae8"));
+            main.maxParticles = 70;
+            Sheet(root, 2);
+            FadeInAndOut(root, .18f, .5f, .8f);
+            SizeOverLife(root, new Keyframe(0, .4f), new Keyframe(.35f, 1), new Keyframe(1, 1.1f));
+            var spin = root.rotationOverLifetime;
+            spin.enabled = true;
+            spin.z = new ParticleSystem.MinMaxCurve(-.5f, .5f);
+            root.GetComponent<ParticleSystemRenderer>().sortingOrder = -3;
+
+            // lightning instead of skulls: a flash of three pictures, gone in a moment
+            var bolts = NewSystem("Bolts", root.transform, LeagueMaterial("Cast_lightning_v1_3x3", "lightning_v1_3x3"), false);
+            main = bolts.main;
+            main.playOnAwake = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(.16f, .34f);
+            main.startSize = new ParticleSystem.MinMaxCurve(1.7f, 3.3f);
+            main.startColor = new ParticleSystem.MinMaxGradient(Rgb("c8ffff"), Rgb("ffc4ff"));
+            main.maxParticles = 16;
+            Sheet(bolts, 3, true);
+            bolts.GetComponent<ParticleSystemRenderer>().sortingOrder = -2;
+
+            Lifted(root);
+            feel.stormClouds = SaveVfx(root.gameObject, "VFX_SpaceStorm").GetComponent<ParticleSystem>();
+            EditorUtility.SetDirty(feel);
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(feel.gameObject.scene);
+            AssetDatabase.SaveAssets();
+            Debug.Log("Space storm built. Save the scene.");
+        }
+
+        static Material GasMaterial(string name, string picture, int queue, System.Action<Material> set, string look = "HitMaster/Poison Gas")
         {
             string path = "Assets/_Project/Art/Breakwater/" + name + ".mat";
-            var shader = Shader.Find("HitMaster/Poison Gas");
+            var shader = Shader.Find(look);
             var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (!mat) AssetDatabase.CreateAsset(mat = new Material(shader), path);
             mat.shader = shader;

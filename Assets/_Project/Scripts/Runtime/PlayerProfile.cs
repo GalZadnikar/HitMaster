@@ -36,6 +36,8 @@ namespace DawnOfPlay.HitMaster
         Look,
         /// <summary>Stars of the event: they are counted, not given (see PlayerProfile.Event).</summary>
         Stars,
+        /// <summary>XP: only on the result screen, for a win streak. It is never a prize.</summary>
+        Xp,
     }
 
     /// <summary>
@@ -75,6 +77,8 @@ namespace DawnOfPlay.HitMaster
             public int avatar = -1;
             public int matches, wins, bestStreak;
             public bool dealTaken, starterOwned;
+            /// <summary>Today's free hero pack is gone.</summary>
+            public bool packTaken;
             /// <summary>Id of the shop's skin of the day.</summary>
             public string daySkin = "";
             /// <summary>0 = saved before heroes had to be unlocked.</summary>
@@ -201,7 +205,7 @@ namespace DawnOfPlay.HitMaster
             {
                 _d.day = Today;
                 _d.dayFinishes = _d.dayHits = _d.bundlesBought = _d.dayWins = 0;
-                _d.dayFinishPaid = _d.dayHitsPaid = _d.giftTaken = _d.dealTaken = false;
+                _d.dayFinishPaid = _d.dayHitsPaid = _d.giftTaken = _d.dealTaken = _d.packTaken = false;
                 _d.daySkin = "";
             }
             if (newWeek)
@@ -589,6 +593,7 @@ namespace DawnOfPlay.HitMaster
                 case PassRewardKind.Gems: _d.gems += amount; break;
                 case PassRewardKind.Pack: _d.packs += amount; break;
                 case PassRewardKind.Skin: _d.passSkins += amount; break;
+                case PassRewardKind.Xp: _d.xp += amount; _d.passXp += amount; break;
                 case PassRewardKind.Hero:
                     if (amount >= 0 && amount < _d.heroOwned.Length) _d.heroOwned[amount] = true; // no cards with him, like with every unlocked hero
                     break;
@@ -611,6 +616,7 @@ namespace DawnOfPlay.HitMaster
                 case PassRewardKind.Coins: return "+" + amount.ToString("N0") + " coins";
                 case PassRewardKind.Gems: return "+" + amount + " gems";
                 case PassRewardKind.Pack: return "+" + amount + (amount == 1 ? " pack" : " packs");
+                case PassRewardKind.Xp: return "+" + amount + " XP";
                 case PassRewardKind.Skin: return "+" + amount + " free hero skin" + (amount == 1 ? "" : "s");
                 case PassRewardKind.Hero: return "New hero: " + Champions.Get(amount).displayName;
                 case PassRewardKind.Look: var skin = Skins.Get(amount); return "New skin: " + (skin != null ? skin.displayName + " " : "") + Champions.Get(amount).displayName;
@@ -619,17 +625,29 @@ namespace DawnOfPlay.HitMaster
         }
 
         // ---- matches
-        /// <summary>Books a finished match that counts (win or lose): coins, XP, pack progress, pass XP, the daily win, the event's stars and quests.</summary>
-        public static MatchReward GrantMatch(bool won, MatchStats stats, bool crew, int hero, bool inEvent = false)
+        /// <summary>
+        /// From three wins in a row on (when the fire starts to burn) every win pays more XP: 5 for each win of the row, 50 at most.
+        /// Only XP, no coins: coins buy levels, so they would make whoever wins anyway stronger and stronger. XP fills the season pass.
+        /// </summary>
+        public const int StreakXpPerWin = 5, StreakXpMost = 50;
+        public static int StreakXp(int streak) => streak < PlayerRank.StreakShown ? 0 : Mathf.Min(StreakXpMost, streak * StreakXpPerWin);
+
+        /// <summary>
+        /// Books a finished match that counts (win or lose): coins, XP, pack progress, pass XP, the win streak, the daily win, the event's stars
+        /// and quests. 'streak' = wins in a row with this one, if it is not the player's own (the simulation).
+        /// </summary>
+        public static MatchReward GrantMatch(bool won, MatchStats stats, bool crew, int hero, bool inEvent = false, int streak = -1)
         {
             var d = D;
             var r = new MatchReward { granted = true };
             r.coins = FinishCoins + (won ? WinCoins : 0);
             r.xp = r.passXp = FinishXp + (won ? WinXp : 0);
+            if (streak < 0) streak = PlayerRank.Streak;
+            int hot = won ? StreakXp(streak) : 0;   // it comes as a line of its own, on top of r.xp
             d.coins += r.coins;
-            d.xp += r.xp;
+            d.xp += r.xp + hot;
             int extras = PassExtras;
-            d.passXp += r.passXp;
+            d.passXp += r.passXp + hot;
             if (++d.packProgress >= PackEvery)
             {
                 d.packProgress = 0;
@@ -651,6 +669,7 @@ namespace DawnOfPlay.HitMaster
                 goals += "Daily win " + d.dayWins + ": " + RewardName(kind, amount) + "\n";
                 bonus.Add(new RewardLine { name = "DAILY WIN " + d.dayWins, kind = kind, amount = amount });
             }
+            if (hot > 0) bonus.Add(new RewardLine { name = "WIN STREAK " + streak, kind = PassRewardKind.Xp, amount = hot });
             if (inEvent) bonus.Add(AddStars(won));
             extras = PassExtras - extras;
             if (extras > 0)
@@ -738,6 +757,20 @@ namespace DawnOfPlay.HitMaster
             Save();
             return true;
         }
+
+        /// <summary>One hero pack a day is free (the user's wish, 26 Dec 2026). After that it costs gems, like before.</summary>
+        public static bool FreePackReady => !D.packTaken;
+        public static bool TakeFreePack()
+        {
+            if (!FreePackReady) return false;
+            _d.packTaken = true;
+            _d.packs++;
+            Save();
+            return true;
+        }
+
+        /// <summary>Something in the shop costs nothing right now.</summary>
+        public static bool ShopHasFree => GiftReady || FreePackReady;
 
         /// <summary>Packs for gems: one, or three a little cheaper.</summary>
         public const int PackTrio = 3, PackTrioGems = 80;

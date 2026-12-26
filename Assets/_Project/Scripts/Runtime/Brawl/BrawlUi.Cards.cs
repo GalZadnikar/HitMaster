@@ -25,7 +25,11 @@ namespace DawnOfPlay.HitMaster
             public GameObject faceBox, moreBox;
             public PerkOffer offer;
             public float kick;
+            /// <summary>A mystery card: it turns over (1..0), and until then it shows what was in it.</summary>
+            public float turn, until;
+            public PerkOffer inside;
         }
+        const float ShowsInside = 1.9f;
 
         const float CardW = 338f, CardH = 484f, CardStep = 352f, CardY = 450f, DockY = 800f, TableH = 744f;
         /// <summary>How far the table slides down until nothing of it is left. While he trains: the row of keys over the sticks, his cards above it, the clock on top.</summary>
@@ -62,6 +66,7 @@ namespace DawnOfPlay.HitMaster
         void Fill(Card c, PerkOffer o, bool kick)
         {
             c.offer = o;
+            c.turn = c.until = 0f;
             if (kick) c.kick = 1f;
             if (o == null) return;
             c.tier.text = Perks.TierName(o.tier);
@@ -92,8 +97,9 @@ namespace DawnOfPlay.HitMaster
         {
             float k = c.kick;
             c.kick = Mathf.MoveTowards(c.kick, 0f, dt / 0.32f);
-            // new: it pops up. Too dear: it shakes its head
-            c.root.localScale = Vector3.one * (k > 0f ? Mathf.Lerp(0.6f, 1f, Bounce(1f - k)) : 1f);
+            // new: it pops up. Too dear: it shakes its head. A mystery card turns over
+            float size = k > 0f ? Mathf.Lerp(0.6f, 1f, Bounce(1f - k)) : 1f;
+            c.root.localScale = new Vector3(size * (c.turn > 0f ? Mathf.Max(0.02f, Mathf.Abs(Mathf.Cos(c.turn * Mathf.PI))) : 1f), size, size);
             c.edge.rectTransform.anchoredPosition = new Vector2(k < 0f ? Mathf.Sin(k * 26f) * 14f * -k : 0f, 0f);
         }
 
@@ -102,14 +108,26 @@ namespace DawnOfPlay.HitMaster
         RectTransform _table, _dock, _own, _side, _timer, _timerEdge, _timerBack;
         CanvasGroup _timerGroup;
         TMP_Text _tableTitle, _tokens, _clock, _clockHead, _readyWord, _watchWord, _showTokens, _badgeWord, _timerHead, _timerNumber;
-        Image _ready, _watch, _show, _hide, _mateRing;
-        GameObject _badge, _mateTick;
-        RectTransform _mate;
-        float _mateKick;
+        Image _ready, _watch, _show, _hide;
+        GameObject _badge;
+        /// <summary>A friend's face at READY. Green and with a check it says that he is waiting.</summary>
+        class Mate
+        {
+            public BrawlHero hero;
+            public RectTransform box;
+            public Image ring;
+            public GameObject tick;
+            public float kick;
+        }
+        readonly List<Mate> _mates = new List<Mate>();
+        /// <summary>The bonus for a round without buying: it lies next to HIDE CARDS until he buys something.</summary>
+        CanvasGroup _save;
+        TMP_Text _saved;
+        float _savedAt = -10f;
         readonly Card[] _cards = new Card[3];
         readonly List<GameObject> _ownIcons = new List<GameObject>();
         bool _home, _open, _wantShow;
-        float _tableUp, _hereUp, _showIn, _readyX, _openFor, _shownTokens, _closeAt;
+        float _tableUp, _hereUp, _showIn, _readyX, _openFor, _shownTokens, _closeAt, _ownShift;
 
         void MakeCards()
         {
@@ -124,29 +142,32 @@ namespace DawnOfPlay.HitMaster
                 _cards[i] = MakeCard(_table, (i - 1) * CardStep, () => TakeCard(n), () => Reroll(n));
             }
             _hide = Key(_table, "Hide", K.skin.blue, 400f, 92f, 0f, 62f, "HIDE CARDS", 40f, () => Open(false), Low);
+            var save = Box(_table, "Save", 316f, 84f, 371f, 62f, Low);
+            _save = save.gameObject.AddComponent<CanvasGroup>();
+            _save.blocksRaycasts = false;
+            _save.alpha = 0f;
+            Art(save, "Edge", K.plate, 316f, 84f, 0f, 0f, new Color(Gold.r, Gold.g, Gold.b, 0.55f));
+            Art(save, "Back", K.plate, 308f, 76f, 0f, 0f, Deep);
+            Art(save, "Pig", K.piggy, 52f, 52f, -120f, 0f, Gold);
+            Letters(save, "BUY NOTHING:", 25f, 28f, 17f, 210f, Soft, null, 0f, 16f);
+            Letters(save, "+" + BrawlMatch.SaveTokens + " NEXT ROUND", 28f, 28f, -15f, 212f, Gold, null, 0f, 18f);
 
             // ---- the upper edge of the table: tokens, clock, and the place where READY stands meanwhile
             _dock = Box(_safe, "Dock", 1080f, 116f, 0f, DockY, Low);
-            Art(_dock, "Edge", K.plate, 1064f, 118f, 0f, 0f, _m.teams[0].color).raycastTarget = true;
+            Art(_dock, "Edge", K.plate, 1064f, 118f, 0f, 0f, _m.me.team.color).raycastTarget = true;
             Art(_dock, "Back", K.plate, 1052f, 106f, 0f, 0f, Navy);
             Art(_dock, "Token", K.token, 76f, 76f, -466f, 0f, Color.white);
             _tokens = Letters(_dock, "0", 60f, -336f, 0f, 170f, Color.white);
             _tokens.alignment = TextAlignmentOptions.Left;
+            _saved = Letters(_dock, "+" + BrawlMatch.SaveTokens + " SAVED", 40f, -390f, 76f, 300f, Gold);
+            _saved.alpha = 0f;
             _clockHead = Letters(_dock, "NEXT FIGHT IN", 27f, -20f, 27f, 380f, Soft, null, 0f, 18f);
             _clock = Letters(_dock, "", 54f, -20f, -17f, 380f, Color.white, null, 0f, 26f);
 
             // ---- READY is one key for both: it glides from the bar to its place over the sticks and back (PlaceTable)
             _ready = Key(_safe, "Ready", K.skin.green, ReadyW, RowH, 0f, -RowH, null, 0f, () => { _m.GetReady(); RefreshCards(); }, Low);
             _readyWord = Letters(_ready.transform, "READY", 50f, 0f, 4f, 236f, Color.white, null, 0f, 22f);
-            // with a friend: his face on the corner of READY. Green and with a check it says that he is waiting
-            _mate = Box(_ready.transform, "Mate", 92f, 92f, 108f, 58f);
-            var face = Face(_mate, 88f, 0f, 0f, Soft);
-            _mateRing = face.transform.Find("Ring").GetComponent<Image>();
-            var tick = Box(_mate, "Tick", 44f, 44f, 30f, -30f);
-            Art(tick, "Round", K.round, 46f, 46f, 0f, 0f, new Color(0.2f, 0.78f, 0.25f));
-            Art(tick, "Check", K.check, 32f, 32f, 0f, 0f, Color.white);
-            _mateTick = tick.gameObject;
-            if (_m.friend != null) face.Show(Skins.Dress(_m.friend.look));
+            ShowMates();
 
             // ---- while he trains: the way back to the cards, with the tokens he has for them
             _show = Key(_safe, "Show", K.skin.yellow, ShowW, RowH, 0f, RowY, null, 0f, () => Open(true), Low);
@@ -170,13 +191,14 @@ namespace DawnOfPlay.HitMaster
             _timer = Box(_safe, "Timer", 0f, 0f, 0f, TimerY, Top);
             _timerGroup = _timer.gameObject.AddComponent<CanvasGroup>();
             _timerGroup.blocksRaycasts = false;
-            _timerEdge = Art(_timer, "Edge", K.plate, 100f, 70f, 0f, 0f, _m.teams[0].color).rectTransform;
+            _timerEdge = Art(_timer, "Edge", K.plate, 100f, 70f, 0f, 0f, _m.me.team.color).rectTransform;
             _timerBack = Art(_timer, "Back", K.plate, 90f, 60f, 0f, 0f, Navy).rectTransform;
             _timerHead = Letters(_timer, "", 31f, 0f, 0f, 540f, Soft);
             _timerNumber = Letters(_timer, "", 50f, 118f, 0f, 90f, Color.white);
 
             // what the hero has so far: a row of small pictures
             _own = Box(_safe, "Own", 1040f, 70f, 0f, DockY + 100f, Low);
+            _own.SetSiblingIndex(_dock.GetSiblingIndex());      // (what stands on the edge of the bar for a moment is in front of them)
             _side = Box(_safe, "Side", 0f, 0f, -84f, DockY + 232f, new Vector2(1f, 0f));
             _watch = Key(_side, "Watch", K.skin.blue, 150f, 132f, 0f, 0f, null, 0f, WatchThem);
             Art(_watch.transform, "Eye", K.eye, 76f, 76f, 0f, 20f, Color.white);
@@ -187,6 +209,28 @@ namespace DawnOfPlay.HitMaster
             Home(false);
             _tableUp = _hereUp = 0f;
             PlaceTable(0f, false);
+        }
+
+        /// <summary>Everybody the player waits for, his partner first. After one of them left once more.</summary>
+        void ShowMates()
+        {
+            if (_ready == null) return;
+            foreach (var old in _mates) Destroy(old.box.gameObject);
+            _mates.Clear();
+            var all = new List<BrawlHero>(_m.friends);
+            all.Sort((a, b) => (a.team == _m.me.team ? 0 : 1) - (b.team == _m.me.team ? 0 : 1));
+            foreach (var h in all)
+            {
+                var mate = new Mate { hero = h, box = Box(_ready.transform, "Mate", 92f, 92f, 108f, 58f) };
+                var face = Face(mate.box, 88f, 0f, 0f, Soft);
+                face.Show(Skins.Dress(h.look));
+                mate.ring = face.transform.Find("Ring").GetComponent<Image>();
+                var tick = Box(mate.box, "Tick", 44f, 44f, 30f, -30f);
+                Art(tick, "Round", K.round, 46f, 46f, 0f, 0f, new Color(0.2f, 0.78f, 0.25f));
+                Art(tick, "Check", K.check, 32f, 32f, 0f, 0f, Color.white);
+                mate.tick = tick.gameObject;
+                _mates.Add(mate);
+            }
         }
 
         // ------------------------------------------------------------------ open and closed
@@ -214,6 +258,8 @@ namespace DawnOfPlay.HitMaster
             Home(true);
             _open = _m.CanTake;
             _openFor = 0f;
+            if (_m.gotSaved) _savedAt = Time.unscaledTime + 0.35f;
+            _m.gotSaved = false;
             RefreshCards();
         }
 
@@ -225,6 +271,7 @@ namespace DawnOfPlay.HitMaster
             _closeAt = 0f;
             TwinStickInput.IgnoreNewTouches(0.25f);     // the tap that hides them is no throw
             _m.Trained();
+            if (!on) RefreshOwn();
             RefreshCards();
         }
 
@@ -237,7 +284,7 @@ namespace DawnOfPlay.HitMaster
 
         void TakeCard(int i)
         {
-            if (!CardsOpen || _closeAt > 0f || _m.me.cards == null) return;
+            if (!CardsOpen || _closeAt > 0f || _m.me.cards == null || _cards[i].until > 0f) return;
             var c = _cards[i];
             var from = c.icon.rectTransform;
             var sprite = c.icon.sprite;
@@ -249,18 +296,58 @@ namespace DawnOfPlay.HitMaster
                 return;
             }
             Haptics.Play(HapticKind.Success);
-            StartCoroutine(FlyIcon(sprite, from.position, from.rect.width));
-            RefreshOwn();
+            var inside = _m.surprise;
+            _m.surprise = null;
+            if (inside == null)     // (what is in a mystery card shows up among his cards only after it has turned over)
+            {
+                StartCoroutine(FlyIcon(sprite, from.position, from.rect.width));
+                RefreshOwn();
+            }
             if (free) for (int k = 0; k < 3; k++) _cards[k].kick = 0f;
-            else Fill(c, _m.me.cards[i], true);
+            else if (inside == null) Fill(c, _m.me.cards[i], true);
+            if (inside != null)
+            {
+                c.inside = inside;
+                c.turn = 1f;
+                c.until = Time.unscaledTime + ShowsInside;
+            }
             RefreshCards();
             // nothing left that he could take: back to training, once he has seen what he got
-            if (!_m.CanTake) _closeAt = Time.unscaledTime + (free ? 0.35f : 0.9f);
+            if (!_m.CanTake) _closeAt = Time.unscaledTime + (inside != null ? ShowsInside + 0.4f : free ? 0.35f : 0.9f);
+        }
+
+        /// <summary>A mystery card on its way: it turns over, shows for a moment what was in it, and makes room for a new card.</summary>
+        void Uncover(int i, float dt)
+        {
+            var c = _cards[i];
+            if (c.until <= 0f) return;
+            float was = c.turn, until = c.until;
+            c.turn = Mathf.MoveTowards(was, 0f, dt / 0.4f);
+            if (was > 0.5f && c.turn <= 0.5f)
+            {
+                // the other side
+                float turn = c.turn;
+                Fill(c, c.inside, false);
+                c.turn = turn;
+                c.until = until;
+                c.token.enabled = false;
+                c.moreBox.SetActive(false);
+                c.cost.text = "YOURS!";
+                c.cost.rectTransform.anchoredPosition = new Vector2(0f, 4f);
+                Haptics.Play(c.inside.tier == PerkTier.Prism ? HapticKind.Heavy : HapticKind.Medium);
+                RefreshCards();
+            }
+            if (Time.unscaledTime < until) return;
+            StartCoroutine(FlyIcon(c.icon.sprite, c.icon.rectTransform.position, c.icon.rectTransform.rect.width));
+            RefreshOwn();
+            if (_m.me.cards != null) Fill(c, _m.me.cards[i], true);
+            else c.until = 0f;
+            RefreshCards();
         }
 
         void Reroll(int i)
         {
-            if (!CardsOpen || _closeAt > 0f || !_m.Reroll(i)) return;
+            if (!CardsOpen || _closeAt > 0f || _cards[i].until > 0f || !_m.Reroll(i)) return;
             Fill(_cards[i], _m.me.cards[i], true);
             RefreshCards();
             if (!_m.CanTake) _closeAt = Time.unscaledTime + 1.4f;
@@ -273,11 +360,11 @@ namespace DawnOfPlay.HitMaster
             RefreshCards();
         }
 
-        /// <summary>The friend pressed READY, or took it back.</summary>
-        public void FriendIsReady()
+        /// <summary>A friend pressed READY, or took it back.</summary>
+        public void FriendIsReady(BrawlHero who)
         {
-            _mateKick = 1f;
-            if (_m.FriendReady && _home) Haptics.Play(HapticKind.Light);
+            foreach (var mate in _mates) if (mate.hero == who) mate.kick = 1f;
+            if (_m.ReadyFor(who) && _home) Haptics.Play(HapticKind.Light);
             RefreshCards();
         }
 
@@ -314,7 +401,10 @@ namespace DawnOfPlay.HitMaster
                 else { seen.Add(o); many.Add(1); }
             }
             int n = seen.Count;
-            float step = Mathf.Min(74f, 1000f / Mathf.Max(1, n));
+            // over the bar the friends' faces stand at the right end of this line: it moves away from them, and closer together
+            float end = _mates.Count > 0 ? 428f - 76f * (_mates.Count - 1) : 533f;
+            float step = n > 1 ? Mathf.Min(74f, (end + 467f) / (n - 1)) : 0f;
+            _ownShift = Mathf.Min(0f, end - (n - 1) * step * 0.5f - 33f);
             for (int i = 0; i < n; i++)
             {
                 var box = Box(_own, "Has", 66f, 66f, (i - (n - 1) * 0.5f) * step, 0f);
@@ -323,6 +413,7 @@ namespace DawnOfPlay.HitMaster
                 Art(box, "Icon", K.Icon(seen[i].perk.icon), 46f, 46f, 0f, 0f, Color.white);
                 if (many[i] > 1) Letters(box, "x" + many[i], 26f, 18f, -20f, 60f, Gold);
                 else if (seen[i].perk.id == "hunter" && _m.me.hunted > 0) Letters(box, "+" + Mathf.RoundToInt(_m.me.Hunt) + "%", 24f, 6f, -22f, 80f, Gold);
+                else if (seen[i].perk.id == "money" && _m.me.Money > 0f) Letters(box, "+" + Mathf.RoundToInt(_m.me.Money) + "%", 24f, 6f, -22f, 80f, Gold);
                 _ownIcons.Add(box.gameObject);
             }
         }
@@ -336,11 +427,12 @@ namespace DawnOfPlay.HitMaster
             {
                 var c = _cards[i];
                 if (c.offer == null) continue;
-                bool pays = _m.Free || _m.me.tokens >= c.offer.Price;
-                if (pays) can++;
+                bool opens = c.until > 0f;      // (a mystery card that is his already)
+                bool pays = _m.Free || opens || _m.me.tokens >= c.offer.Price;
+                if (pays && !opens) can++;
                 c.price.sprite = pays ? K.skin.green : K.gray;
                 c.cost.color = pays ? Color.white : new Color(1f, 0.6f, 0.58f);
-                c.swap.gameObject.SetActive(cards != null && !c.offer.swapped);
+                c.swap.gameObject.SetActive(cards != null && !c.offer.swapped && !opens);
             }
             _own.gameObject.SetActive(_home && _m.Watching == null);
             _watch.gameObject.SetActive(_home && (_m.OtherFight != null || _m.Watching != null));
@@ -354,9 +446,12 @@ namespace DawnOfPlay.HitMaster
             _hide.gameObject.SetActive(true);
             _ready.sprite = _m.Ready || first ? K.gray : K.skin.green;
             _readyWord.text = first ? "PICK FIRST" : _m.Ready ? "WAITING" : "READY";
-            if (_mate.gameObject.activeSelf != (_m.friend != null)) _mate.gameObject.SetActive(_m.friend != null);
-            _mateTick.SetActive(_m.FriendReady);
-            _mateRing.color = _m.FriendReady ? new Color(0.35f, 0.9f, 0.32f) : Soft;
+            foreach (var mate in _mates)
+            {
+                bool set = _m.ReadyFor(mate.hero);
+                mate.tick.SetActive(set);
+                mate.ring.color = set ? new Color(0.35f, 0.9f, 0.32f) : Soft;
+            }
         }
 
         /// <summary>
@@ -377,7 +472,14 @@ namespace DawnOfPlay.HitMaster
             var ready = _ready.rectTransform;
             if (ready.sizeDelta != size) ready.sizeDelta = size;
             Move(ready, Mathf.Lerp(_readyX, 386f, up), Mathf.Lerp(-RowH, Mathf.Lerp(RowY, DockY, up), here));
-            Move(_mate, size.x * 0.5f - 24f, size.y * 0.5f + 10f);
+            for (int i = 0; i < _mates.Count; i++)
+            {
+                // the friends: over the bar they stand on READY's upper edge, while he trains beside it. Its word stays free
+                var mate = _mates[i];
+                var at = Vector2.Lerp(new Vector2(size.x * 0.5f + 42f + (_mates.Count - 1 - i) * 62f, 0f), new Vector2(size.x * 0.5f - 34f - i * 76f, size.y * 0.5f + 36f), up);
+                Move(mate.box, at.x, at.y);
+                Size(mate.box, Mathf.Lerp(0.8f, 1f, up) * (mate.kick > 0f ? Mathf.Lerp(0.5f, 1f, Bounce(1f - mate.kick)) : 1f));
+            }
             Show(ready, _hereUp > 0f && !rests);
 
             // CARDS pops up once the table is out of its way
@@ -388,7 +490,7 @@ namespace DawnOfPlay.HitMaster
             Move(show, rests ? 0f : ShowW * 0.5f - side, RowY);
             Size(show, pop ? Bounce(_showIn) * (_badge.activeSelf ? 1f + 0.03f * Mathf.Sin(Time.unscaledTime * 5f) : 1f) : Ease(_showIn));
 
-            Move(_own, 0f, Mathf.Lerp(OwnY, DockY + 100f, up));
+            Move(_own, _ownShift * up, Mathf.Lerp(OwnY, DockY + 100f, up));
             float see = here * (1f - up);
             if (_timerGroup.alpha != see) _timerGroup.alpha = see;
             Show(_timer, see > 0f);
@@ -436,23 +538,26 @@ namespace DawnOfPlay.HitMaster
             _hereUp = Mathf.MoveTowards(_hereUp, _home && _m.Watching == null ? 1f : 0f, dt / 0.26f);
             // a round without a fight for him: there is nothing to be ready for
             bool rests = _m.fights.Count > 0 && _m.fights[0].round == _m.round && _m.FightOf(_m.me.team) == null;
-            PlaceTable(dt, rests);
+            PlaceTable(dt, rests || _m.me.team.Out);
             if (!_home) return;
             if (_paidWith != _m.me.tokens) { _paidWith = _m.me.tokens; RefreshCards(); }
             _shownTokens = Mathf.MoveTowards(_shownTokens, _m.me.tokens, dt * Mathf.Max(200f, Mathf.Abs(_m.me.tokens - _shownTokens) * 5f));
             int have = Mathf.RoundToInt(_shownTokens);
             if (have != _saidTokens) { _saidTokens = have; _tokens.text = _showTokens.text = have.ToString(); }
             TickClock(rests);
-            if (_mateKick > 0f)
-            {
-                _mateKick = Mathf.MoveTowards(_mateKick, 0f, dt / 0.35f);
-                _mate.localScale = Vector3.one * Mathf.Lerp(0.5f, 1f, Bounce(1f - _mateKick));
-            }
+            foreach (var mate in _mates) mate.kick = Mathf.MoveTowards(mate.kick, 0f, dt / 0.35f);
             if (_tableUp <= 0f) return;
             _openFor += dt;
+            float save = Mathf.MoveTowards(_save.alpha, _m.Saving ? 1f : 0f, dt / 0.2f);
+            if (_save.alpha != save) { _save.alpha = save; Size(_save.transform, 0.8f + 0.2f * save); }
+            float seen = Time.unscaledTime - _savedAt;
+            float shows = seen < 0f || seen > 2.6f ? 0f : Mathf.Min(1f, (2.6f - seen) * 2.5f);
+            if (_saved.alpha != shows) _saved.alpha = shows;
+            if (shows > 0f) Size(_saved.transform, Bounce(seen / 0.3f));
             for (int i = 0; i < 3; i++)
             {
                 var c = _cards[i];
+                Uncover(i, dt);
                 TintCard(c);
                 // they come one after the other
                 float t = (_openFor - 0.1f - 0.07f * i) / 0.28f;

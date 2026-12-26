@@ -442,7 +442,7 @@ namespace DawnOfPlay.HitMaster
             if (leaveButton != null) leaveButton.gameObject.SetActive(true);
         }
 
-        /// <summary>The Arena mode with a friend begins on both phones, for the first time or once more. 'heroes' = the host picked them, null = this is the host.</summary>
+        /// <summary>The Arena mode with friends begins on all phones, for the first time or once more. 'heroes' = the host picked them, null = this is the host.</summary>
         void OnArenaBegan(List<NetSession.ArenaHero> heroes)
         {
             if (BrawlMatch.Now != null) BrawlMatch.Now.Close();     // the result of the last one was still on the screen

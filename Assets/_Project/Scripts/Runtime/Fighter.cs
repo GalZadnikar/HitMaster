@@ -183,6 +183,8 @@ namespace DawnOfPlay.HitMaster
         [NonSerialized] public bool safe;
         /// <summary>Its shots end after this many metres, so nobody throws into the next team's part of the base. 0 = they fly as far as they can.</summary>
         [NonSerialized] public float leash;
+        /// <summary>How far something really flies that could fly this far.</summary>
+        public float Reach(float far) => leash > 0f ? Mathf.Min(leash, far) : far;
         /// <summary>It can be hit, but it can't walk, throw or be pushed.</summary>
         [NonSerialized] public bool chained;
         /// <summary>For this fight only: how big it is, how hard it hits, how much of a hit gets through.</summary>
@@ -191,6 +193,8 @@ namespace DawnOfPlay.HitMaster
         [NonSerialized] public bool rises;
         /// <summary>Once a fight: it falls and is back with this share of its health.</summary>
         [NonSerialized] public float secondWind;
+        /// <summary>His team is out already and fights once more as ghosts: his body is drawn with this, only the face stays as it is. Read by SetChampion.</summary>
+        [NonSerialized] public Material ghost;
         /// <summary>So many hits of this fight do nothing at all.</summary>
         [NonSerialized] public int bubbles;
         float _bubbleAt = -10f;
@@ -286,6 +290,8 @@ namespace DawnOfPlay.HitMaster
         public event Action<Fighter> UltiCharged;
         /// <summary>The ulti left the hand.</summary>
         public event Action<Fighter> UltiFired;
+        /// <summary>A direct hit of his landed, for this much. On every phone, whoever plays him.</summary>
+        public event Action<Fighter, float> Landed;
         /// <summary>This fighter created a projectile on this phone.</summary>
         public event Action<Projectile, ShotSpec> ProjectileFired;
         /// <summary>A splitter bolt of this fighter split (the shards were already announced).</summary>
@@ -320,6 +326,8 @@ namespace DawnOfPlay.HitMaster
         Renderer[] _renderers = new Renderer[0];
         Material[][] _originalMaterials;
         Material[][] _flashMaterials;
+        /// <summary>What a ghost wears, null for everybody else.</summary>
+        Material[][] _ghostMaterials;
         bool _renderersVisible = true;
         /// <summary>By the part's name: the materials it had in the scene, before any hero or skin was put on.</summary>
         readonly Dictionary<string, Material> _stockMaterials = new Dictionary<string, Material>();
@@ -436,6 +444,7 @@ namespace DawnOfPlay.HitMaster
                 if (r.transform.parent != null && LookGroups.Contains(r.transform.parent.name) && wanted.Contains(r.name)) { any = true; break; }
             if (!any) return; // a model without these parts: leave it as it is
 
+            _ghostMaterials = null;
             SetFlash(false);
             SetRenderersVisible(true);
             HeroExtras.Remove(visual);
@@ -493,6 +502,29 @@ namespace DawnOfPlay.HitMaster
                 _flashMaterials[i] = flash;
             }
             _renderersVisible = true;
+            _ghostMaterials = null;
+            if (ghost == null) return;
+            _ghostMaterials = new Material[_renderers.Length][];
+            for (int i = 0; i < _renderers.Length; i++)
+            {
+                var r = _renderers[i];
+                var extra = r.GetComponentInParent<HeroExtra>(true);
+                string group = r.transform.parent != null ? r.transform.parent.name : "";
+                bool face = group == "Eyes" || group.StartsWith("Mouth");
+                var worn = (Material[])_originalMaterials[i].Clone();
+                if (!face && (r is SkinnedMeshRenderer || r is MeshRenderer) && (extra == null || extra.flashes)) for (int m = 0; m < worn.Length; m++) worn[m] = ghost;
+                _ghostMaterials[i] = worn;
+            }
+            SetFlash(false);
+        }
+
+        /// <summary>A ghost looks like himself again.</summary>
+        public void Unghost()
+        {
+            ghost = null;
+            if (_ghostMaterials == null) return;
+            _ghostMaterials = null;
+            SetFlash(false);
         }
 
         // ---------------------------------------------------------------- update
@@ -696,10 +728,19 @@ namespace DawnOfPlay.HitMaster
             return true;
         }
 
-        /// <summary>A direct hit of this fighter landed: it fills the ulti, and heals with the right boost.</summary>
-        public void LandedHit(float damageDealt)
+        /// <summary>
+        /// A direct hit of this fighter landed: it fills the ulti, and heals with the right boost. What the ulti itself hits (its shards and
+        /// its black hole, too) doesn't fill the next one: it does twice the damage, so one hit gave back almost the whole charge.
+        /// </summary>
+        public void LandedHit(float damageDealt, bool byUlti = false)
         {
             dealt += damageDealt;
+            // (what hits in the same moment is one blow: five quills don't make him five times as hot)
+            if (damageDealt > 0f && Heat < MostHeat && Time.time - _heatAt > 0.2f)
+            {
+                Heat++;
+                _heatAt = Time.time;
+            }
             if (Mods.healOnHit > 0f && damageDealt > 0f)
             {
                 float got = Heal(Mods.healOnHit * PowerScale);
@@ -710,7 +751,8 @@ namespace DawnOfPlay.HitMaster
                 float got = Heal(damageDealt * Mods.lifeSteal);
                 if (got >= 1f && GameFeel.Instance != null) GameFeel.Instance.PlayHeal(this, got, false, transform.position);
             }
-            AddUltiCharge(damageDealt);
+            if (!byUlti) AddUltiCharge(damageDealt);
+            if (damageDealt > 0f) Landed?.Invoke(this, damageDealt);
         }
 
         public void AddUltiCharge(float damageDealt)
@@ -752,7 +794,8 @@ namespace DawnOfPlay.HitMaster
             _throwDir = dir;
             _throwFaceTimer = wait + 0.2f;
             if (beam) LockBeam(wait, reach, ulti);
-            ThrowStarted?.Invoke(Charges && ulti ? dir * 2f : dir);     // twice as long = the ulti of a beam (see PlayRemoteThrowStart)
+            // twice as long = the ulti (a beam looks different then, see PlayRemoteThrowStart, and most lines on the ground are wider), three times = three at once
+            ThrowStarted?.Invoke(ulti ? dir * 2f : NextIsThree && !beam ? dir * 3f : dir);
             PlayThrowAnimation(wait, beam);
 
             yield return new WaitForSeconds(wait);
@@ -782,7 +825,7 @@ namespace DawnOfPlay.HitMaster
                     if (_throwId == id) _throwRoutine = null;
                     yield break;
                 }
-                FireVolley(dir, distance, marks, ulti);
+                FireVolley(dir, distance, marks, ulti, !ulti && NextIsThree);
                 if (ulti)
                 {
                     UltiCharge = 0f;
@@ -791,11 +834,15 @@ namespace DawnOfPlay.HitMaster
                 else Ammo = Mathf.Max(0f, Ammo - 1f);
                 _fireTimer = fireInterval;
 
-                bool free = !ulti && Mods.freeThrowEvery > 0 && ++_throwsMade % Mods.freeThrowEvery == 0;
-                if (!ulti && (free || HasBonus(BonusType.DoubleThrow)))
+                if (!ulti)
                 {
-                    yield return new WaitForSeconds(doubleThrowDelay);
-                    if (IsAlive && !IsStunned) FireVolley(dir, distance);
+                    _throwsMade++;
+                    bool whole = HasBonus(BonusType.DoubleThrow) || (Mods.freeThrowEvery > 0 && _throwsMade % Mods.freeThrowEvery == 0);
+                    if (whole || (Mods.again > 0f && !beam))
+                    {
+                        yield return new WaitForSeconds(doubleThrowDelay);
+                        if (IsAlive && !IsStunned) FireVolley(dir, distance, false, false, false, whole ? 1f : Mods.again);
+                    }
                 }
                 if (beam && !ulti && Mods.echo > 0f)
                 {
@@ -874,13 +921,9 @@ namespace DawnOfPlay.HitMaster
         public bool BeamIsUlti { get; private set; }
         /// <summary>The line of the beam that is being charged or about to go off.</summary>
         public Vector3 BeamDirection => _throwDir;
-        public float BeamLength => IsBeamLocked ? _lockReach : BeamReach(false);
+        public float BeamLength => Reach(IsBeamLocked ? _lockReach : BeamReach(false));
         /// <summary>Half as wide as the beam.</summary>
-        public float BeamRadius(bool ulti)
-        {
-            var shot = ShotPrefab(ulti);
-            return shot == null ? 0.5f : shot.radius * Mods.shotSize * (ulti || HasBonus(BonusType.Special) ? shot.powerScale : 1f);
-        }
+        public float BeamRadius(bool ulti) => ShotRadius(ulti);
 
         bool _autoCharge, _tracks, _goWhenFree;
         float _autoAngle, _autoReach, _chargeHeld, _lockUntil, _lockTime, _lockReach, _beamReach, _beamPower = 1f, _animDue;
@@ -1021,33 +1064,65 @@ namespace DawnOfPlay.HitMaster
             else if (Charge01 >= 1f && _chargeHeld > full + (Champion != null ? Champion.holdTime : 1.5f)) GoOff();
         }
 
-        /// <summary>One throw: a single projectile, or a three-way spread with the triple shot bonus. Only the one in the middle can mark the ground.</summary>
-        void FireVolley(Vector3 dir, float distance, bool marks = false, bool ulti = false)
+        /// <summary>
+        /// One throw: a single projectile, or as many as FanOf says. Only the first one can mark the ground.
+        /// 'three' = this is one of the throws that come three at once, 'share' = with this part of the damage.
+        /// </summary>
+        void FireVolley(Vector3 dir, float distance, bool marks = false, bool ulti = false, bool three = false, float share = 1f)
         {
             bool power = ulti || HasBonus(BonusType.Special);
-            int more = Pellets(ulti);
-            var first = MakeSpec(Quaternion.Euler(0f, PelletAngle(0, more, ulti), 0f) * dir, distance, power, true, ulti);
-            first.marksGround = marks;
-            if (Charges) _lastBeam = first;
-            SpawnLocal(first);
-            for (int i = 1; i < more; i++) SpawnLocal(MakeSpec(Quaternion.Euler(0f, PelletAngle(i, more, ulti), 0f) * dir, distance, power, false, ulti));
-            // an ulti that is a shot of its own never comes three times
-            if (HasBonus(BonusType.TripleShot) && !(ulti && OwnUlti))
+            FanOf(ulti, three, _volley);
+            Vector3 from = transform.position;
+            for (int i = 0; i < _volley.Count; i++)
             {
-                SpawnLocal(MakeSpec(Quaternion.Euler(0f, -tripleShotAngle, 0f) * dir, distance, power, false, ulti));
-                SpawnLocal(MakeSpec(Quaternion.Euler(0f, tripleShotAngle, 0f) * dir, distance, power, false, ulti));
+                var spec = MakeSpec(Quaternion.Euler(0f, _volley[i], 0f) * dir, distance, power, i == 0, ulti);
+                if (share < 1f) spec.damage = Tenth(spec.damage * share);
+                if (i == 0)
+                {
+                    spec.marksGround = marks;
+                    if (Charges) _lastBeam = spec;
+                    from = spec.origin;
+                }
+                SpawnLocal(spec);
             }
             Punch(-0.1f, 0.2f);
-            if (GameFeel.Instance != null) GameFeel.Instance.PlayThrow(this, ReleasePoint(first.origin), dir);
+            if (GameFeel.Instance != null) GameFeel.Instance.PlayThrow(this, ReleasePoint(from), dir);
             VolleyFired?.Invoke(this);
         }
+        readonly List<float> _volley = new List<float>();
+
+        /// <summary>
+        /// Everything that leaves the hand in one throw, in degrees to the side of the aim; the first one starts the volley. The throw and the
+        /// lines on the ground (AimIndicator.SetFan) both take it from here, so what is shown is what flies.
+        /// </summary>
+        public void FanOf(bool ulti, bool three, List<float> into)
+        {
+            into.Clear();
+            int n = Pellets(ulti);
+            for (int i = 0; i < n; i++) into.Add(PelletAngle(i, n, ulti));
+            // an ulti that is a shot of its own, or a row of them, never comes three times
+            if (!(three || HasBonus(BonusType.TripleShot)) || (ulti && (OwnUlti || InARow))) return;
+            into.Add(-tripleShotAngle);
+            into.Add(tripleShotAngle);
+        }
+
+        /// <summary>Arena mode (Perks, "treat"): every so many throws three fly at once, and the next one is such a throw. Whoever is played on another phone: that phone says it.</summary>
+        public bool NextIsThree => isRemote ? _toldThree : Mods.threeEvery > 0 && (_throwsMade + 1) % Mods.threeEvery == 0;
+        bool _toldThree;
+        public void ToldThree(bool on) => _toldThree = on;
+
+        /// <summary>Arena mode (Perks, "twin"): everything he throws comes twice, side by side.</summary>
+        bool Twin(bool ulti) => Mods.twin && !(ulti && (OwnUlti || InARow));
+        /// <summary>That many degrees lie between two shots side by side: both hit somebody who is caught in the middle.</summary>
+        const float TwinAngle = 5f;
 
         /// <summary>How many fly in one throw.</summary>
         public int Pellets(bool ulti)
         {
             if (Champion == null || (ulti && SecondUlti)) return 1;
             int n = ulti ? Champion.ultiPellets : HasBonus(BonusType.Special) ? Champion.powerPellets : Champion.pellets;
-            return Mathf.Max(1, n) + (Kind == ShotKind.Quills ? Mods.extraQuills + (HandFull ? Mods.fullHand : 0) : 0);
+            n = Mathf.Max(1, n) + (Kind == ShotKind.Quills ? Mods.extraQuills + (HandFull ? Mods.fullHand : 0) : 0);
+            return Twin(ulti) ? n * 2 : n;
         }
 
         /// <summary>Degrees to the side for each of them. Number 0 is the one in the middle (or next to it), then left and right in turn.</summary>
@@ -1056,6 +1131,7 @@ namespace DawnOfPlay.HitMaster
             if (Champion == null || count < 2) return 0f;
             if (ulti && InARow) return RowAngle(i, count);
             float step = (ulti ? Champion.ultiAngle : Champion.pelletAngle) * Mods.spread;
+            if (step < TwinAngle && Twin(ulti)) step = count > 2 ? Mathf.Max(step, TwinAngle * 0.5f) : TwinAngle;
             int side = (i + 1) / 2 * (i % 2 == 0 ? -1 : 1);
             return (side + (count % 2 == 0 ? -0.5f : 0f)) * step;
         }
@@ -1068,7 +1144,7 @@ namespace DawnOfPlay.HitMaster
                 direction = dir,
                 origin = transform.position + dir * ShotAhead + Vector3.up * throwHeight,
                 speed = projectileSpeed,
-                range = leash > 0f ? Mathf.Min(leash, Charges ? _beamReach : range) : Charges ? _beamReach : range,
+                range = Reach(Charges ? _beamReach : range),
                 damage = Tenth(damage * DamageScale * (ulti ? UltiFactor : 1f) * (Charges ? _beamPower : 1f)),
                 power = power,
                 ulti = ulti,
@@ -1089,6 +1165,13 @@ namespace DawnOfPlay.HitMaster
             if (Champion == null) return projectilePrefab;
             if (ulti && SecondUlti) return Champion.ultiSecond;
             return ulti && Champion.ultiProjectile != null ? Champion.ultiProjectile : Champion.GetProjectile(team, 0);
+        }
+
+        /// <summary>Half as wide as the next throw (or the ulti) will be, with every boost he has right now.</summary>
+        public float ShotRadius(bool ulti)
+        {
+            var prefab = ShotPrefab(ulti);
+            return prefab == null ? 0.4f : prefab.RadiusWith(Mods, ulti || HasBonus(BonusType.Special));
         }
 
         /// <summary>This throw (or the ulti) flies in an arc and lands where it is aimed, over everything in between.</summary>
@@ -1171,6 +1254,7 @@ namespace DawnOfPlay.HitMaster
                     speed = childSpeed,
                     range = childRange,
                     damage = childDamage,
+                    ulti = bolt.Ulti,
                 });
             }
             ShotEnded?.Invoke(bolt);
@@ -1194,7 +1278,7 @@ namespace DawnOfPlay.HitMaster
         public void AnnounceShotEnd(Projectile p) => ShotEnded?.Invoke(p);
 
         /// <summary>A strong black hole gives back the shots it swallowed, in a fan at the opponent.</summary>
-        public void SpitShots(Vector3 from, int count)
+        public void SpitShots(Vector3 from, int count, bool ulti)
         {
             if (Champion == null || Champion.childProjectile == null) return;
             Vector3 to = Arena.Forward(team);
@@ -1218,6 +1302,7 @@ namespace DawnOfPlay.HitMaster
                     speed = Champion.childSpeed,
                     range = Champion.childRange,
                     damage = SecondDamage(),
+                    ulti = ulti,
                 });
         }
 
@@ -1350,7 +1435,7 @@ namespace DawnOfPlay.HitMaster
             if (HitWeight > 0.7f && animator != null && !IsStunned && !IsCharging && !IsBeamLocked) animator.CrossFadeInFixedTime("GetHit", 0.04f, 0, 0f);
         }
 
-        public void TakeHit(float amount, Vector3 direction, Fighter attacker)
+        public void TakeHit(float amount, Vector3 direction, Fighter attacker, bool byUlti = false)
         {
             if (!IsAlive || IsInvulnerable || InBubble()) return;
             if (IsFrozen && Time.time - _frozenAt > 0.15f) BreakIce();
@@ -1368,7 +1453,7 @@ namespace DawnOfPlay.HitMaster
                 _knockVelocity = direction.normalized * (knockback * hard);
                 _slowTimer = Mathf.Max(_slowTimer, hitSlowTime * hard);
             }
-            if (attacker != null && attacker != this) attacker.LandedHit(amount);
+            if (attacker != null && attacker != this) attacker.LandedHit(amount, byUlti);
             Damaged?.Invoke(this, amount, true);
 
             if (Mods.thorns > 0f && attacker != null && attacker != this) attacker.Prick(amount * Mods.thorns);
@@ -1622,7 +1707,9 @@ namespace DawnOfPlay.HitMaster
             _hasNetState = false;
             _bolts.Clear();
             for (int i = 0; i < Bonus.Count; i++) _bonusLeft[i] = 0f;
-            _throwsMade = 0;
+            _throwsMade = Heat = 0;
+            _heatAt = -1f;
+            _toldThree = false;
 
             position.y = 0f;
             transform.SetPositionAndRotation(position, Quaternion.LookRotation(Arena.Forward(team)));
@@ -1695,7 +1782,28 @@ namespace DawnOfPlay.HitMaster
             return _bonusTotal[i] <= 0f ? 0f : Mathf.Clamp01(_bonusLeft[i] / _bonusTotal[i]);
         }
 
-        float DamageScale => (HasBonus(BonusType.Damage) ? damageBonusMultiplier : 1f) * might;
+        float DamageScale => (HasBonus(BonusType.Damage) ? damageBonusMultiplier : 1f) * might * (Raging ? 1f + Mods.rage : 1f) * (1f + Mods.heat * Heat);
+
+        // ---- Arena mode: what makes him hit harder in the middle of a fight (Perks)
+
+        /// <summary>At half his health or below, with something that makes him angry then.</summary>
+        public bool Raging => Mods.rage > 0f && IsAlive && Health <= maxHealth * 0.5f;
+        /// <summary>His hits that landed since the fight began, as far as they count: every one makes him stronger with the right card.</summary>
+        public int Heat { get; private set; }
+        public const int MostHeat = 5;
+        float _heatAt = -1f;
+        /// <summary>From there on, and up to there: metres to the victim for the most a shot from afar can do.</summary>
+        const float FarFrom = 6f, FarTo = 12f;
+
+        /// <summary>What a direct hit of his does to this victim, times the damage of the shot: more to somebody who is stunned, and to somebody who stands far away.</summary>
+        public float Against(Fighter victim, BoostMods with)
+        {
+            float more = victim.IsStunned ? with.stunDamage : 1f;
+            if (with.far <= 0f) return more;
+            Vector3 way = victim.transform.position - transform.position;
+            way.y = 0f;
+            return more * (1f + with.far * Mathf.InverseLerp(FarFrom, FarTo, way.magnitude));
+        }
 
         /// <summary>How big the body is right now: boosts, and the bonuses that make it giant or tiny.</summary>
         public float BodySize => Mods.size * _grown;
@@ -1791,7 +1899,7 @@ namespace DawnOfPlay.HitMaster
             for (int i = 0; i < _renderers.Length; i++)
             {
                 if (_renderers[i] == null) continue;
-                _renderers[i].sharedMaterials = on && flashMaterial != null ? _flashMaterials[i] : _originalMaterials[i];
+                _renderers[i].sharedMaterials = on && flashMaterial != null ? _flashMaterials[i] : _ghostMaterials != null ? _ghostMaterials[i] : _originalMaterials[i];
             }
         }
 

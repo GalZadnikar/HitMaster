@@ -66,6 +66,7 @@ namespace DawnOfPlay.HitMaster
                 Deal(QuestSpan.Month, Random.Range(1, 1000000));    // a full month, whatever the date is today
                 FinishTutorial(FirstHero());
                 TakeGift();
+                TakeFreePack();
                 while (life.trophies < goal && life.duels < 20000)
                 {
                     if (life.duels > 0 && life.duels % duelsADay == 0)
@@ -79,7 +80,7 @@ namespace DawnOfPlay.HitMaster
                     life.trophies += PlayerRank.Preview(won, life.trophies, false);
                     life.best = Mathf.Max(life.best, life.trophies);
                     life.streak = won ? life.streak + 1 : 0;
-                    Fight(won, EventDay(life.day) && _d.matches >= GameEvent.FromDuels && Random.value < EventShare);
+                    Fight(won, EventDay(life.day) && _d.matches >= GameEvent.FromDuels && Random.value < EventShare, life.streak);
                     _d.bestStreak = Mathf.Max(_d.bestStreak, life.streak);
                     // the last few matches are fresh: something is left to claim and to upgrade
                     if (goal < int.MaxValue && life.trophies >= goal - 40) continue;
@@ -172,7 +173,7 @@ namespace DawnOfPlay.HitMaster
             }
 
             /// <summary>What a match brings, and what it counts for the quests.</summary>
-            static void Fight(bool won, bool inEvent)
+            static void Fight(bool won, bool inEvent, int streak)
             {
                 foreach (var span in QuestSpans)
                 {
@@ -185,7 +186,7 @@ namespace DawnOfPlay.HitMaster
                     Add(sheet, QuestGoal.Ultis, Level(FocusHero) >= UltiLevel ? Random.Range(1, 3) : 0);
                     Add(sheet, QuestGoal.Clean, Random.value < 0.6f ? 1 : 0);
                 }
-                GrantMatch(won, null, !inEvent && Random.value < 0.15f, FocusHero, inEvent);
+                GrantMatch(won, null, !inEvent && Random.value < 0.15f, FocusHero, inEvent, streak);
             }
 
             /// <summary>The event is open: a week, then away for a week.</summary>
@@ -204,6 +205,7 @@ namespace DawnOfPlay.HitMaster
                 if (day % 30 == 1) Deal(QuestSpan.Month, Random.Range(1, 1000000));
                 if (day % Season.Days == 1) _d.passXp = _d.passFree = _d.passPaid = 0;
                 TakeGift();
+                TakeFreePack();
             }
 
             /// <summary>Claims everything that waits, and opens the packs.</summary>

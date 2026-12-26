@@ -135,7 +135,7 @@ namespace DawnOfPlay.HitMaster
             Click("Top/Gems", () => ShopAt("Gems"));
             Click("Top/Settings", () => { if (lobby.settingsButton) lobby.settingsButton.onClick.Invoke(); });
             Click("Home/Season", () => ShowTab(Pass));
-            Click("Home/Shop", () => ShowTab(Shop));
+            Click("Home/Shop", OpenShop);
             Click("Home/Heroes", () => ShowTab(Heroes));
             Click("Home/Quests", () => ShowTab(Quests));
             Click("Home/Pack", OpenPack);
@@ -409,8 +409,8 @@ namespace DawnOfPlay.HitMaster
             Show("Modes/Panel/M0/On", !crew && !special && !four);
             Show("Modes/Panel/M2/On", four);
             Tint("Modes/Panel/M2/Edge", four ? Chosen : new Color(1f, 0.79f, 0.24f));
-            Show("Modes/Panel/M2/Closed", _partySize > 2);
-            Txt("Modes/Panel/M2/Note", _partySize > 2 ? "Only for two players" : together ? "You two against 3 teams of bots" : "2v2v2v2  \u00b7  last team standing");
+            Show("Modes/Panel/M2/Closed", false);
+            Txt("Modes/Panel/M2/Note", !together ? "2v2v2v2  \u00b7  last team standing" : _partySize == 2 ? "You two against 3 teams of bots" : _partySize == 3 ? "Two teams of you, one with a bot" : "Two teams of you, two of bots");
             Show("Modes/Panel/M1/On", crew);
             Txt("Modes/Panel/M0/Note", together ? "1v1 against your friend" : "1v1  \u00b7  first to 2 K.O.s");
             Txt("Modes/Panel/M1/Note", !together ? "2v2 with a bot, 2 respawns per team" : _partySize == 2 ? "You two against 2 bots" : "2v2, teams are mixed");
@@ -604,9 +604,9 @@ namespace DawnOfPlay.HitMaster
             if (!isActiveAndEnabled) return true; // a match has begun by itself in the meantime
             if (InParty)
             {
-                if (Playing == Four && !Net.FriendKnowsArena)
+                if (Playing == Four && Net.ArenaStranger != null)
                 {
-                    Toast("For the Arena you both need the same version");
+                    Toast("For the Arena " + Net.ArenaStranger + " needs the same version of the game");
                     return false;
                 }
                 Net.HostStartParty();
@@ -929,7 +929,7 @@ namespace DawnOfPlay.HitMaster
             Pic("Home/Pack", packs > 0 ? goldCell : navyCell);
             Show("Home/Pack/Stars", packs > 0);
             Alive("Home/Pack", packs > 0);
-            Show("Home/Shop/Free", PlayerProfile.GiftReady);
+            Show("Home/Shop/Free", PlayerProfile.ShopHasFree);
             // a power-up that waits for one tap is worth more than a red dot. The number says for how many heroes; without one there is no number
             int powerUps = PlayerProfile.BoostsWaiting;
             bool powerUp = powerUps > 0;

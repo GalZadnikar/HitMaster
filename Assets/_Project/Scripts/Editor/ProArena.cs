@@ -51,6 +51,8 @@ namespace DawnOfPlay.HitMaster.EditorTools
             kit.trophy = Spr("IconMisc/Icon_ImageIcon_Trophy_m");
             kit.coins = Spr("UI_Etc/ResourceBar_Icon_Coin");
             kit.xp = Spr("Icon_ItemIcons/128/Icon_Star");
+            kit.heart = Spr("Icon_ItemIcons/128/Icon_Heart");
+            kit.piggy = Spr("Icon_PictoIcons/128/Pictoicon_Piggy");
             // the match menu: the gear of the home screen, and the white flag on LEAVE (Tools/draw_white_flag.py)
             AsSprite(WhiteFlag);
             kit.navy = Spr("Button/Button_Square03_Navy");

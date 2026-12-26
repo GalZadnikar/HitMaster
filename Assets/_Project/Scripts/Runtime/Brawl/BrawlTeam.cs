@@ -13,6 +13,14 @@ namespace DawnOfPlay.HitMaster
         public bool you;
         /// <summary>He is played on another phone: this one only shows what he does.</summary>
         public bool remote;
+        /// <summary>A player of flesh and blood, on this phone or on another one. (Also a pretend friend of the debug panel.)</summary>
+        public bool human;
+        /// <summary>Host: the phone he is played on (a pretend friend: 0, nobody).</summary>
+        public ulong phone;
+        /// <summary>A friend: the round he is ready for, and the last one for which everybody stood on his place on his phone (0 = his stage is built).</summary>
+        public int readyFor, placedFor = -1;
+        /// <summary>The last round in which he paid for a card. Whoever pays for none gets a little on top (BrawlMatch.SaveTokens).</summary>
+        public int bought;
         public string name, flag;
         public Fighter body;
         /// <summary>null for the player of this phone.</summary>
@@ -59,6 +67,10 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Trophy hunter: how many percent stronger he is by now.</summary>
         public float Hunt => hunted > 0 ? Sum("hunter") * hunted : 0f;
 
+        /// <summary>MONEY TALKS: how many percent harder he hits with the tokens he has kept. It counts whole hundreds.</summary>
+        public float Money => Sum("money") * Mathf.Min(MostHundreds, tokens / 100);
+        public const int MostHundreds = 5;
+
         public void Take(PerkOffer o)
         {
             owned.Add(new Owned { perk = o.perk, tier = o.tier });
@@ -82,6 +94,9 @@ namespace DawnOfPlay.HitMaster
             m.shardDamage *= hunter;
             m.burn *= hunter;
             m.health *= hunter;
+            float money = 1f + Money * 0.01f;
+            m.damage *= money;
+            m.shardDamage *= money;
             if (BrawlMatch.Now != null) m.health *= 1f + BrawlMatch.RoundHealth * (BrawlMatch.Now.round - 1);
             m.size = Mathf.Clamp(m.size, 0.55f, 1.9f);
             m.reload = Mathf.Max(0.3f, m.reload);
@@ -109,7 +124,7 @@ namespace DawnOfPlay.HitMaster
         public int hp = Full;
         /// <summary>Wins in a row, and all of them.</summary>
         public int streak, wins;
-        /// <summary>Round by round: 1 = won, -1 = lost, 0 = rested.</summary>
+        /// <summary>Round by round: 1 = won, -1 = lost, 0 = rested, or fought a team that was out already.</summary>
         public readonly List<int> results = new List<int>();
         /// <summary>1 to 4 once it is decided, 0 while the team is still in.</summary>
         public int place;
@@ -120,6 +135,8 @@ namespace DawnOfPlay.HitMaster
         public bool Has(string id) => heroes[0].Sum(id) > 0f || heroes[1].Sum(id) > 0f;
         public bool Out => hp <= 0;
         public bool Yours => heroes[0].you || heroes[1].you;
+        /// <summary>At least one of the two is a player. The match goes on for as long as one of these teams is in.</summary>
+        public bool Human => heroes[0].human || heroes[1].human;
         public BrawlHero Mate(BrawlHero of) => heroes[1 - of.seat];
         /// <summary>Two wins in a row or more: it burns, and every win pays more.</summary>
         public bool OnFire => streak >= 2;

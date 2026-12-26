@@ -28,8 +28,8 @@ namespace DawnOfPlay.HitMaster
         bool _jumping;
         Coroutine _unfold;
 
-        /// <summary>What PLAY starts right now. A party of two may choose, more always play 2v2.</summary>
-        int Playing => InParty ? (Net.PartyCrew || _partySize > 2 ? Crew : Net.PartyEvent ? Special : Net.PartyArena ? Four : Duel)
+        /// <summary>What PLAY starts right now. A party of two may choose, more play 2v2 or the Arena.</summary>
+        int Playing => InParty ? (Net.PartyArena ? Four : Net.PartyCrew || _partySize > 2 ? Crew : Net.PartyEvent ? Special : Duel)
             : _mode == Special && !(GameEvent.Open && GameEvent.Unlocked) ? Duel : _mode;
 
         void WireModes()
@@ -62,7 +62,7 @@ namespace DawnOfPlay.HitMaster
         void SetMode(int mode)
         {
             if (_jumping) return;
-            if (InParty && mode != Crew && _partySize > 2) { Toast(mode == Four ? "The Arena is for two players" : "With 3 or more it's always 2v2"); return; }
+            if (InParty && mode == Duel && _partySize > 2) { Toast("With 3 or more it's 2v2 or the Arena"); return; }
             Keep(mode);
             CloseModes();
             Refresh();

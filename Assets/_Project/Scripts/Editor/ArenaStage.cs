@@ -58,18 +58,20 @@ namespace DawnOfPlay.HitMaster.EditorTools
             iron.SetFloat("_Dye", 0);
             kit.chainMaterial = iron;
             kit.ringMaterial = ring;
+            kit.ghostMaterial = WarpStage.Material("ArenaGhost", "HitMaster/Ghost Hero");
             ProLobby.DressArena(kit);
             EditorUtility.SetDirty(kit);
             AssetDatabase.SaveAssets();
             Debug.Log("Base of the Arena mode built.");
         }
 
-        /// <summary>Only the letters and pictures of the mode's screens, without building the base again: after a new card, or a new picture.</summary>
+        /// <summary>Only the letters and pictures of the mode's screens (and the look of the ghosts), without building the base again: after a new card, or a new picture.</summary>
         [MenuItem("HitMaster/Art/Refresh the pictures of the Arena mode")]
         public static void Pictures()
         {
             var kit = AssetDatabase.LoadAssetAtPath<BrawlKit>(KitFile);
             if (Application.isPlaying || !kit) { Debug.LogWarning("Build the base of the Arena mode first (not in Play mode)."); return; }
+            kit.ghostMaterial = WarpStage.Material("ArenaGhost", "HitMaster/Ghost Hero");
             ProLobby.DressArena(kit);
             EditorUtility.SetDirty(kit);
             AssetDatabase.SaveAssets();

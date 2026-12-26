@@ -218,7 +218,7 @@ namespace DawnOfPlay.HitMaster
         }
 
         /// <summary>A black hole closed on whoever is this near.</summary>
-        public static void CrushGuards(Fighter by, Vector3 centre, float reach, float damage)
+        public static void CrushGuards(Fighter by, Vector3 centre, float reach, float damage, bool ulti)
         {
             if (by == null || by.isRemote) return;
             for (int i = Guards.Count - 1; i >= 0; i--)
@@ -228,18 +228,18 @@ namespace DawnOfPlay.HitMaster
                 if (guard.Owner == null || guard.Owner.team == by.team) continue;
                 Vector3 o = guard.transform.position - centre;
                 o.y = 0f;
-                if (o.magnitude <= reach + guard.guardBody * 0.5f) guard.HurtGuard(damage, by, 0, guard.transform.position);
+                if (o.magnitude <= reach + guard.guardBody * 0.5f) guard.HurtGuard(damage, by, 0, guard.transform.position, ulti);
             }
         }
 
-        void HurtGuard(float damage, Projectile by, Vector3 point) => HurtGuard(damage, by.Owner, by.NetId, point);
+        void HurtGuard(float damage, Projectile by, Vector3 point) => HurtGuard(damage, by.Owner, by.NetId, point, by.Ulti);
 
         /// <summary>On the phone of the one who threw it: it counts, and the other phones hear about it.</summary>
-        void HurtGuard(float damage, Fighter by, int shot, Vector3 point)
+        void HurtGuard(float damage, Fighter by, int shot, Vector3 point, bool ulti)
         {
             damage = Mathf.Round(damage * 10f) * 0.1f;
             if (NetGame.Online) NetGame.Session.OnLocalGuardHit(Owner, NetId, by, shot, damage);
-            by.LandedHit(damage * 0.5f);    // she shouldn't fill the other one's ulti
+            by.LandedHit(damage * 0.5f, ulti);  // she shouldn't fill the other one's ulti
             GuardStruck(damage, by, point);
         }
 

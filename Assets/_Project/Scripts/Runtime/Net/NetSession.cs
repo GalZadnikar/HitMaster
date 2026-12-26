@@ -228,7 +228,7 @@ namespace DawnOfPlay.HitMaster
         }
         /// <summary>At least two players are together on the main screen.</summary>
         public bool InParty => InLobby && LobbyCount >= 2;
-        /// <summary>What the host wants to play: 2v2 (always with three or more), or a duel against each other.</summary>
+        /// <summary>What the host wants to play: 2v2 (with three or more it's that or the Arena mode), or a duel against each other.</summary>
         public bool PartyCrew { get; private set; }
         /// <summary>The host wants the event's duel (two players only; the StageSelector knows its arena).</summary>
         public bool PartyEvent { get; private set; }
@@ -263,11 +263,11 @@ namespace DawnOfPlay.HitMaster
             SendAll(w);
         }
 
-        /// <summary>Host: starts what the party chose. Two players can duel; more always play 2v2.</summary>
+        /// <summary>Host: starts what the party chose. Two players can duel; more play 2v2 or the Arena mode.</summary>
         public void HostStartParty()
         {
             if (!CanStart) return;
-            if (PartyArena && LobbyCount == 2) { HostStartArena(); return; }
+            if (PartyArena) { HostStartArena(); return; }
             Teams = PartyCrew || LobbyCount > 2;
             StartWithEveryone();
         }
@@ -679,13 +679,9 @@ namespace DawnOfPlay.HitMaster
 
         // ================================================================== shared map <-> this phone
 
+        // (Tell and Hear do it, see NetSession.Arena: there the map has several parts, and this phone sees each of them its own way)
         byte MyColor => _seats.Length > _mySeat ? _seats[_mySeat].color : (byte)(IsHost ? 0 : 1);
         bool Flipped => MyColor == 1;
-        /// <summary>Shared map to this phone or back (the same flip both ways).</summary>
-        Vector3 Swap(Vector3 v) => Flipped ? NetGame.Flip(v) : v;
-        float SwapYaw(float yaw) => Flipped ? yaw + 180f : yaw;
-        Team TeamOfColor(byte color) => color == MyColor ? Team.Player : Team.Enemy;
-        byte ColorOfTeam(Team team) => team == Team.Player ? MyColor : (byte)(1 - MyColor);
         Fighter FighterOf(int seat) => seat >= 0 && seat < _seats.Length ? _seats[seat].fighter : null;
         byte SeatOf(Fighter f) => f != null && _seatOf.TryGetValue(f, out int s) ? (byte)s : NoSeat;
         static long ShotKey(int seat, int id) => ((long)seat << 32) | (uint)id;
@@ -788,7 +784,7 @@ namespace DawnOfPlay.HitMaster
                 RequestEnd("Your friend left the game.", false);
                 return;
             }
-            if (InArena) { ArenaAlone(); return; }
+            if (InArena) { ArenaLeft(peer); return; }
             if (InMatch)
             {
                 // a bot plays their fighter from now on
@@ -910,9 +906,9 @@ namespace DawnOfPlay.HitMaster
                     w.WriteValueSafe(m.flag ?? "");
                 }
                 w.WriteValueSafe((byte)place);
-                w.WriteValueSafe(PartyCrew || _party.Count > 2);
+                w.WriteValueSafe(PartyCrew || (_party.Count > 2 && !PartyArena));
                 w.WriteValueSafe(PartyEvent && _party.Count == 2); // at the end: older builds don't read it
-                w.WriteValueSafe(PartyArena && _party.Count == 2);
+                w.WriteValueSafe(PartyArena);
                 SendTo(w, p.id);
             }
             LobbyChanged?.Invoke();
@@ -1016,7 +1012,7 @@ namespace DawnOfPlay.HitMaster
                     }
                     f.extraWindup = 0f;
                 }
-                if (Teams) f.ResetForRound(Swap(SharedSpawn(i)));
+                if (Teams) f.ResetForRound(Hear(SharedSpawn(i)));
             }
         }
 
@@ -1168,7 +1164,7 @@ namespace DawnOfPlay.HitMaster
             if (f.isRemote || seat == NoSeat) return;
             var w = Begin(Op.ThrowStart);
             w.WriteValueSafe(seat);
-            w.WriteValueSafe(Swap(dir));
+            w.WriteValueSafe(TellWay(dir, f));
             SendAll(w);
         }
 
@@ -1177,13 +1173,14 @@ namespace DawnOfPlay.HitMaster
             byte seat = SeatOf(f);
             if (f.isRemote || seat == NoSeat) return;
             _shots[ShotKey(seat, p.NetId)] = p;
+            var at = Around(spec.origin, false);
             var w = Begin(Op.Shot);
             w.WriteValueSafe(seat);
             w.WriteValueSafe(p.NetId);
             w.WriteValueSafe(spec.slot);
-            w.WriteValueSafe(Swap(spec.origin));
-            w.WriteValueSafe(Swap(spec.direction));
-            w.WriteValueSafe(Swap(spec.target));
+            w.WriteValueSafe(Tell(at, spec.origin));
+            w.WriteValueSafe(Turn(spec.direction, -at.turns));
+            w.WriteValueSafe(Tell(at, spec.target));
             w.WriteValueSafe(spec.speed);
             w.WriteValueSafe(spec.range);
             w.WriteValueSafe(spec.damage);
@@ -1201,7 +1198,7 @@ namespace DawnOfPlay.HitMaster
             var w = Begin(Op.ShotEnd);
             w.WriteValueSafe(seat);
             w.WriteValueSafe(p.NetId);
-            w.WriteValueSafe(Swap(p.transform.position));
+            w.WriteValueSafe(Tell(p.transform.position));
             SendAll(w);
             _shots.Remove(ShotKey(seat, p.NetId));
         }
@@ -1213,7 +1210,7 @@ namespace DawnOfPlay.HitMaster
             _seats[seat].champion = f.Look;
             var w = Begin(Op.Respawn);
             w.WriteValueSafe(seat);
-            w.WriteValueSafe(Swap(position));
+            w.WriteValueSafe(Tell(position));
             w.WriteValueSafe((byte)f.Look);
             w.WriteValueSafe((byte)f.loadout.Seconds);
             w.WriteValueSafe((byte)f.loadout.boxes);
@@ -1224,7 +1221,7 @@ namespace DawnOfPlay.HitMaster
         /// A fighter this phone plays took damage: a projectile hit (shotId) or a burn tick (light, shotId 0).
         /// Projectile hits are sent before they are applied, burns after; either way with the health that results.
         /// </summary>
-        public void OnLocalHit(Fighter attacker, int shotId, Fighter victim, float damage, Vector3 direction, float healthAfter, bool light)
+        public void OnLocalHit(Fighter attacker, int shotId, Fighter victim, float damage, Vector3 direction, float healthAfter, bool light, bool ulti = false)
         {
             byte seat = SeatOf(victim);
             if (victim == null || victim.isRemote || seat == NoSeat) return;
@@ -1233,9 +1230,9 @@ namespace DawnOfPlay.HitMaster
             w.WriteValueSafe(SeatOf(attacker));
             w.WriteValueSafe(shotId);
             w.WriteValueSafe(damage);
-            w.WriteValueSafe(Swap(direction));
+            w.WriteValueSafe(TellWay(direction, victim));
             w.WriteValueSafe(healthAfter);
-            w.WriteValueSafe(light);
+            w.WriteValueSafe((byte)((light ? 1 : 0) | (ulti ? 2 : 0)));
             SendAll(w);
         }
 
@@ -1320,21 +1317,23 @@ namespace DawnOfPlay.HitMaster
 
         void OnTrapSpawned(Trap trap)
         {
+            var at = Around(trap.transform.position, false);
             var w = Begin(Op.TrapSpawn);
             w.WriteValueSafe(trap.NetId);
-            w.WriteValueSafe(Swap(trap.transform.position));
-            w.WriteValueSafe(ColorOfTeam(trap.Island));
+            w.WriteValueSafe(Tell(at, trap.transform.position));
+            w.WriteValueSafe(ColorOf(trap.Island, at));
             SendAll(w);
         }
 
         void OnBoxSpawned(BonusBox box)
         {
+            var at = Around(box.transform.position, false);
             var w = Begin(Op.BoxSpawn);
             w.WriteValueSafe(box.NetId);
-            w.WriteValueSafe(Swap(box.transform.position));
+            w.WriteValueSafe(Tell(at, box.transform.position));
             w.WriteValueSafe((byte)box.Type);
-            w.WriteValueSafe(ColorOfTeam(box.Island));
-            w.WriteValueSafe(SwapYaw(box.transform.eulerAngles.y));
+            w.WriteValueSafe(ColorOf(box.Island, at));
+            w.WriteValueSafe(box.transform.eulerAngles.y - 90f * at.turns);
             SendAll(w);
         }
 
@@ -1360,14 +1359,15 @@ namespace DawnOfPlay.HitMaster
             float before = box.Health;
             bool broken = box.ApplyDamage(damage);
             float removed = before - box.Health;
+            var at = Around(box.transform.position, false);
             var w = Begin(Op.BoxState);
             w.WriteValueSafe(box.NetId);
             w.WriteValueSafe(box.Health);
             w.WriteValueSafe(broken);
             w.WriteValueSafe(breakerSeat);
             w.WriteValueSafe((byte)box.Type);
-            w.WriteValueSafe(ColorOfTeam(box.Island));
-            w.WriteValueSafe(Swap(box.transform.position));
+            w.WriteValueSafe(ColorOf(box.Island, at));
+            w.WriteValueSafe(Tell(at, box.transform.position));
             SendAll(w);
             box.HealFor(FighterOf(breakerSeat), removed);
             if (broken) box.Break(FighterOf(breakerSeat) ?? player);
@@ -1387,10 +1387,11 @@ namespace DawnOfPlay.HitMaster
                 var s = _seats[i];
                 var f = s.fighter;
                 if (f == null || !Plays(s)) continue;
+                var at = Around(f.transform.position, false);
                 w.WriteValueSafe((byte)i);
-                w.WriteValueSafe(Swap(f.transform.position));
-                w.WriteValueSafe(SwapYaw(f.transform.eulerAngles.y));
-                w.WriteValueSafe(Swap(f.Velocity));
+                w.WriteValueSafe(Tell(at, f.transform.position));
+                w.WriteValueSafe(f.transform.eulerAngles.y - 90f * at.turns);
+                w.WriteValueSafe(Turn(f.Velocity, -at.turns));
                 w.WriteValueSafe(f.Health);
                 w.WriteValueSafe(f.Ammo);
             }
@@ -1504,8 +1505,10 @@ namespace DawnOfPlay.HitMaster
                     r.ReadValueSafe(out float ammo);
                     if (netMatch != _netMatch) continue; // from the previous match
                     var f = FighterOf(seat);
+                    var at = Around(position, true);
+                    position = Hear(at, position);
                     if (f == null || !f.isRemote || !f.IsAlive || Elsewhere(f, position)) continue; // we play it, or it is down
-                    f.SetRemoteState(Swap(position), SwapYaw(yaw), Swap(velocity));
+                    f.SetRemoteState(position, yaw + 90f * at.turns, Turn(velocity, at.turns));
                     f.SetNetworkHealth(health);
                     f.SetNetworkAmmo(ammo);
                 }
@@ -1525,7 +1528,7 @@ namespace DawnOfPlay.HitMaster
                 byte[] raw = IsHost && _peers.Count > 1 ? Remaining(r) : null;
                 r.ReadValueSafe(out byte op);
                 Handle((Op)op, r, sender);
-                if (raw != null && PassedOn((Op)op)) Relay(raw, sender, EventsChannel, NetworkDelivery.ReliableSequenced);
+                if (raw != null && (PassedOn((Op)op) || ((Op)op == Op.Arena && raw.Length > 1 && PassedOn((ArenaWord)raw[1])))) Relay(raw, sender, EventsChannel, NetworkDelivery.ReliableSequenced);
             }
             catch (Exception e)
             {
@@ -1536,7 +1539,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Messages about a fighter that every phone needs, so the host passes them on.</summary>
         static bool PassedOn(Op op) =>
             op == Op.ThrowStart || op == Op.Shot || op == Op.ShotEnd || op == Op.Hit || op == Op.Respawn || op == Op.TrapHit || op == Op.Chat || op == Op.BoxCrush || op == Op.Frozen ||
-            op == Op.GuardHit;
+            op == Op.GuardHit || op == Op.Blocked || op == Op.Pricked || op == Op.Rose;
 
         void Handle(Op op, FastBufferReader r, ulong sender)
         {
@@ -1697,13 +1700,17 @@ namespace DawnOfPlay.HitMaster
                     r.ReadValueSafe(out Vector3 dir);
                     var f = FighterOf(seat);
                     if (!InMatch || f == null || !f.isRemote) return;
-                    Vector3 d = Swap(dir);
+                    Vector3 d = HearWay(dir, f);
+                    // (how long the direction is says what comes: 1 = a throw, 2 = the ulti, 3 = a throw with three at once)
+                    float says = dir.magnitude;
+                    bool ulti = says > 1.5f && says < 2.5f;
+                    f.ToldThree(says > 2.5f);
                     f.PlayRemoteThrowStart(d);
                     var telegraph = f.team == Team.Enemy ? TelegraphOf(f) : null;
-                    if (telegraph != null && !f.Lobs(false) && !f.Charges)
+                    if (telegraph != null && !f.Lobs(ulti) && !f.Charges && !(ulti && f.SecondUlti))
                     {
-                        telegraph.SetFan(f, false);
-                        telegraph.Flash(f.transform, d, f.range, Mathf.Max(0.15f, f.windup + 0.08f));
+                        telegraph.SetFan(f, ulti);
+                        telegraph.Flash(f.transform, d, f.Reach(f.range), Mathf.Max(0.15f, f.windup + 0.08f));
                     }
                     return;
                 }
@@ -1725,9 +1732,10 @@ namespace DawnOfPlay.HitMaster
                     r.ReadValueSafe(out spec.ulti);
                     var f = FighterOf(seat);
                     if (!InMatch || f == null || !f.isRemote) return;
-                    spec.origin = Swap(spec.origin);
-                    spec.direction = Swap(spec.direction);
-                    spec.target = Swap(spec.target);
+                    var at = Around(spec.origin, true);
+                    spec.origin = Hear(at, spec.origin);
+                    spec.direction = Turn(spec.direction, at.turns);
+                    spec.target = Hear(at, spec.target);
                     var shot = f.SpawnRemoteShot(spec, id, LatencyCompensation(seat));
                     if (shot != null) _shots[ShotKey(seat, id)] = shot;
                     return;
@@ -1738,7 +1746,7 @@ namespace DawnOfPlay.HitMaster
                     r.ReadValueSafe(out int id);
                     r.ReadValueSafe(out Vector3 position);
                     long key = ShotKey(seat, id);
-                    if (_shots.TryGetValue(key, out Projectile shot) && shot != null) shot.EndFromNetwork(Swap(position));
+                    if (_shots.TryGetValue(key, out Projectile shot) && shot != null) shot.EndFromNetwork(Hear(position));
                     _shots.Remove(key);
                     return;
                 }
@@ -1751,15 +1759,16 @@ namespace DawnOfPlay.HitMaster
                     r.ReadValueSafe(out float damage);
                     r.ReadValueSafe(out Vector3 dir);
                     r.ReadValueSafe(out float healthAfter);
-                    r.ReadValueSafe(out bool light);
+                    r.ReadValueSafe(out byte how);
+                    bool light = (how & 1) != 0;
                     var victim = FighterOf(victimSeat);
                     if (!InMatch || victim == null || !victim.isRemote) return;
                     var attacker = FighterOf(attackerSeat);
-                    Vector3 d = Swap(dir);
+                    Vector3 d = HearWay(dir, victim);
                     victim.HurtByGround = light && attacker == null;
                     if (!light && attacker != null) victim.lastHitBy = attacker;    // whoever gets the K.O. in the Arena mode
                     victim.ApplyNetworkHit(damage, d, healthAfter, light);
-                    if (!light && attacker != null) attacker.LandedHit(damage); // our hit landed: it fills our ulti
+                    if (!light && attacker != null) attacker.LandedHit(damage, (how & 2) != 0); // our hit landed: it fills our ulti
                     if (light)
                     {
                         if (GameFeel.Instance == null) return;
@@ -1800,7 +1809,7 @@ namespace DawnOfPlay.HitMaster
                         var peer = _peers.Find(p => p.id == sender);
                         if (peer != null) peer.champion = champion;
                     }
-                    match.ApplyRemoteRespawn(f, Swap(position), champion, picks, boxes);
+                    match.ApplyRemoteRespawn(f, Hear(position), champion, picks, boxes);
                     return;
                 }
                 case Op.TrapSpawn:
@@ -1809,8 +1818,10 @@ namespace DawnOfPlay.HitMaster
                     r.ReadValueSafe(out Vector3 position);
                     r.ReadValueSafe(out byte color);
                     if (IsHost || !InMatch || director == null) return;
-                    if (InArena) { if (BrawlMatch.Now != null) BrawlMatch.Now.DirectorAt(position).PutTrap(TeamOfColor(color), position, id); }
-                    else director.CreateTrap(TeamOfColor(color), Swap(position), id);
+                    var at = Around(position, true);
+                    position = Hear(at, position);
+                    if (InArena) { if (BrawlMatch.Now != null) BrawlMatch.Now.DirectorAt(position).PutTrap(SideOf(color, at), position, id); }
+                    else director.CreateTrap(SideOf(color, at), position, id);
                     return;
                 }
                 case Op.TrapHit:
@@ -1853,8 +1864,10 @@ namespace DawnOfPlay.HitMaster
                     r.ReadValueSafe(out byte color);
                     r.ReadValueSafe(out float yaw);
                     if (IsHost || !InMatch || director == null) return;
+                    var at = Around(position, true);
+                    position = Hear(at, position);
                     var from = InArena && BrawlMatch.Now != null ? BrawlMatch.Now.DirectorAt(position) : director;
-                    from.CreateBox(TeamOfColor(color), Swap(position), (BonusType)type, id, SwapYaw(yaw));
+                    from.CreateBox(SideOf(color, at), position, (BonusType)type, id, yaw + 90f * at.turns);
                     return;
                 }
                 case Op.Arena:
@@ -1914,7 +1927,7 @@ namespace DawnOfPlay.HitMaster
                     if (box != null) box.HealFor(FighterOf(breakerSeat), box.Health - Mathf.Max(0f, health));
                     if (!broken) { if (box != null) box.SetHealth(health); }
                     else if (box != null) box.Break(breaker);
-                    else BonusBox.Resolve(breaker, TeamOfColor(color), (BonusType)type, Swap(position));
+                    else BonusBox.Resolve(breaker, SideOf(color, Around(position, true)), (BonusType)type, Hear(position));
                     return;
                 }
                 case Op.SeatToBot:

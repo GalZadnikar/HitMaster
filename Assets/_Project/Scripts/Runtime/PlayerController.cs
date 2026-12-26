@@ -209,10 +209,14 @@ namespace DawnOfPlay.HitMaster
             HoldBeam(aimDir, canAct);
             if (indicator != null)
             {
-                indicator.SetShot(_ultiAiming, ShotWidthScale());
-                indicator.SetFan(fighter, _ultiAiming);
+                bool aims = aimDir.HasValue && canAct && !fighter.IsRooted && !(fighter.Charges && (fighter.IsCharging || fighter.IsBeamLocked) && !_ultiAiming); // a beam that charges shows its own line (ChargeSight)
+                if (aims || !indicator.Flashing)
+                {
+                    indicator.SetShot(_ultiAiming);
+                    indicator.SetFan(fighter, _ultiAiming);
+                }
                 indicator.owner = fighter.team;
-                if (aimDir.HasValue && canAct && !fighter.IsRooted && !(fighter.Charges && (fighter.IsCharging || fighter.IsBeamLocked) && !_ultiAiming)) // a beam that charges shows its own line (ChargeSight)
+                if (aims)
                 {
                     bool ready = _ultiAiming ? fighter.UltiReady : fighter.Ammo >= 1f;
                     if (fighter.Lobs(_ultiAiming))
@@ -236,7 +240,7 @@ namespace DawnOfPlay.HitMaster
                     }
                     else
                     {
-                        float reach = _ultiAiming && fighter.SecondUlti ? 3.2f : fighter.Charges && !_ultiAiming ? fighter.BeamLength : fighter.range;
+                        float reach = _ultiAiming && fighter.SecondUlti ? 3.2f : fighter.Charges && !_ultiAiming ? fighter.BeamLength : fighter.Reach(fighter.range);
                         float length = locked && aimDistance > 0f ? Mathf.Min(reach, aimDistance) : reach;
                         indicator.Show(fighter.transform.position, aimDir.Value, length, ready, locked);
                     }
@@ -259,22 +263,6 @@ namespace DawnOfPlay.HitMaster
             }
         }
 
-        /// <summary>Boosts can make shots bigger, and so does the ulti of a straight or boomerang champion: the aim strip shows that width.</summary>
-        float ShotWidthScale()
-        {
-            var shot = LobPrefab();
-            if (_ultiAiming && fighter.SecondUlti) return 1f;
-            switch (fighter.Kind)
-            {
-                case ShotKind.Beam: return _ultiAiming ? 1f : fighter.BeamRadius(false) * 2f / Mathf.Max(0.1f, indicator.width);
-                case ShotKind.Quills: return 0.5f;
-                case ShotKind.Seeker: return shot == null ? 1f : shot.radius * fighter.Mods.shotSize * 2f / Mathf.Max(0.1f, indicator.width);
-                // (a ball that grows has a line that opens the same way, see AimIndicator.SetFan)
-                case ShotKind.Roller: return shot == null ? 1f : shot.radius * fighter.Mods.shotSize * 2f / Mathf.Max(0.1f, indicator.width);
-            }
-            return fighter.Mods.shotSize * (_ultiAiming ? UltiWidthScale() : 1f);
-        }
-
         float _letGo;
 
         /// <summary>Volt: aiming charges the beam, the thumb back in the middle cancels it. (Letting go is a throw like every other, see TryThrow.)</summary>
@@ -292,13 +280,6 @@ namespace DawnOfPlay.HitMaster
                 _letGo += Time.unscaledDeltaTime;
                 if (_letGo > 0.1f) fighter.CancelCharge();
             }
-        }
-
-        float UltiWidthScale()
-        {
-            if (fighter.Kind != ShotKind.Straight && fighter.Kind != ShotKind.Boomerang) return 1f;
-            var prefab = LobPrefab();
-            return prefab != null ? prefab.powerScale : 1f;
         }
 
         /// <summary>How far a lobbed shot lands for a stick pulled this far (0..1).</summary>
@@ -724,8 +705,9 @@ namespace DawnOfPlay.HitMaster
             if (Fire(dir, someone ? dir.magnitude : -1f, ulti)
                 && indicator != null && !splitting && !fighter.Lobs(ulti) && !(fighter.Charges && !ulti))
             {
+                indicator.SetShot(ulti);
                 indicator.SetFan(fighter, ulti);
-                indicator.Flash(fighter.transform, dir, ulti && fighter.SecondUlti ? 3.2f : fighter.range, autoAimFlash);
+                indicator.Flash(fighter.transform, dir, ulti && fighter.SecondUlti ? 3.2f : fighter.Reach(fighter.range), autoAimFlash);
             }
         }
 

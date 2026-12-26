@@ -89,8 +89,8 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Half the width of a gate.</summary>
         public float GateHalf { get; set; }
         public bool Warps => Gate > 0f;
-        /// <summary>Seconds between going in and coming out. About as long as the way across would have taken, and time to see it coming.</summary>
-        public const float WarpTime = 0.5f;
+        /// <summary>Seconds between going in and coming out: just enough to see it coming. (0.5 until 26 Dec 2026, which felt a bit long to the user.)</summary>
+        public const float WarpTime = 0.3f;
         /// <summary>A shot that came out of a gate flies this far past the middle, so it ends over the gap.</summary>
         const float PastMiddle = 0.6f;
 

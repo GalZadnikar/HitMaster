@@ -156,6 +156,7 @@ namespace DawnOfPlay.HitMaster
         class Plate
         {
             public BrawlTeam team;
+            public int place;
             public RectTransform root;
             public Image edge, back, bar, chip;
             public TMP_Text hp, fire, tag;
@@ -164,6 +165,7 @@ namespace DawnOfPlay.HitMaster
             public float shown = BrawlTeam.Full, slow = BrawlTeam.Full, shake, wait;
             public int said = -1;
         }
+        /// <summary>The player's own team first (BrawlMatch.order).</summary>
         readonly Plate[] _plates = new Plate[4];
         TMP_Text _info;
         RectTransform _top;
@@ -175,8 +177,8 @@ namespace DawnOfPlay.HitMaster
             _top = Box(_safe, "Teams", 1080f, PlateH, 0f, -104f, Top);
             for (int i = 0; i < 4; i++)
             {
-                var t = _m.teams[i];
-                var p = _plates[i] = new Plate { team = t };
+                var t = _m.order[i];
+                var p = _plates[i] = new Plate { team = t, place = i };
                 p.root = Box(_top, t.name, PlateW, PlateH, (i - 1.5f) * (PlateW + 10f), 0f);
                 p.group = p.root.gameObject.AddComponent<CanvasGroup>();
                 p.edge = Art(p.root, "Edge", K.plate, PlateW, PlateH, 0f, 0f, t.color);
@@ -226,7 +228,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>A team lost health: its plate shakes and the number runs down.</summary>
         public void Hit(BrawlTeam team, int amount)
         {
-            var p = _plates[team.index];
+            var p = _plates[_m.PlaceOf(team)];
             p.shake = 1f;
             p.wait = 0.5f;
             StartCoroutine(Fly(p, amount));
@@ -254,15 +256,14 @@ namespace DawnOfPlay.HitMaster
             {
                 var p = _plates[i];
                 var t = p.team;
-                p.group.alpha = t.Out ? 0.55f : 1f;
+                p.group.alpha = !t.Out ? 1f : t == next || i == 0 ? 0.85f : 0.55f;
                 p.edge.color = t.Out ? new Color(0.25f, 0.28f, 0.4f) : t.color;
                 p.fireBox.SetActive(!t.Out && t.OnFire);
                 p.fire.text = t.streak.ToString();
                 p.skullBox.SetActive(_m.InDanger(t));
-                p.tagBox.SetActive(!t.Out && (i == 0 || t == next));
+                p.tagBox.SetActive(i == 0 || t == next);
             }
-            if (_m.pairs.Count > 0 && next == null && !_m.me.team.Out) _info.text = "ROUND " + _m.round + "  \u00b7  YOU REST";
-            else _info.text = "ROUND " + _m.round + "  \u00b7  LOSERS LOSE " + BrawlMatch.LossIn(_m.round);
+            _info.text = "ROUND " + _m.round + (_m.Over ? "" : "  \u00b7  " + (_m.Haunted(_m.me.team) ? "GHOST FIGHT, NO HEALTH LOST" : _m.me.team.Out ? "YOU ARE A GHOST" : "LOSERS LOSE " + BrawlMatch.LossIn(_m.round)));
             RefreshCards();
         }
 
@@ -274,7 +275,7 @@ namespace DawnOfPlay.HitMaster
             foreach (var p in _plates)
             {
                 p.shake = Mathf.MoveTowards(p.shake, 0f, dt * 2.2f);
-                p.root.anchoredPosition = new Vector2((p.team.index - 1.5f) * (PlateW + 10f) + Mathf.Sin(Time.unscaledTime * 61f) * 13f * p.shake * p.shake, Mathf.Sin(Time.unscaledTime * 47f) * 8f * p.shake * p.shake);
+                p.root.anchoredPosition = new Vector2((p.place - 1.5f) * (PlateW + 10f) + Mathf.Sin(Time.unscaledTime * 61f) * 13f * p.shake * p.shake, Mathf.Sin(Time.unscaledTime * 47f) * 8f * p.shake * p.shake);
                 if (p.wait > 0f) p.wait -= dt;
                 else p.shown = Mathf.MoveTowards(p.shown, p.team.hp, dt * 42f);
                 p.slow = Mathf.MoveTowards(p.slow, p.shown, dt * (p.slow - p.shown > 1f ? 30f : 200f));
@@ -289,7 +290,7 @@ namespace DawnOfPlay.HitMaster
                 SetFill(p.chip, p.shown / BrawlTeam.Full);
                 float beat = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6f);
                 if (p.skullBox.activeSelf) p.skullBox.transform.localScale = Vector3.one * (0.94f + 0.14f * beat);
-                if (p.team.index > 0 && p.tagBox.activeSelf) p.tag.text = _m.AtBase ? "NEXT" : "VS";
+                if (p.place > 0 && p.tagBox.activeSelf) p.tag.text = _m.AtBase ? "NEXT" : "VS";
                 if (!p.team.Out) p.edge.color = p.team == next ? Color.Lerp(p.team.color, Color.white, 0.25f + 0.55f * beat) : p.team.color;
             }
         }
@@ -300,7 +301,7 @@ namespace DawnOfPlay.HitMaster
         bool _warned;
 
         /// <summary>Green light along the edge of the screen, for as long as the player stands in the gas.</summary>
-        void MakePoison() => _poison = PoisonEdge.On(_root);     // (the same one as in every other match, see MatchGas)
+        void MakePoison() => _poison = PoisonEdge.On(_root, PoisonEdge.Green);     // (the same one as in every other match, see MatchGas)
 
         /// <summary>The line under the teams counts down to the gas.</summary>
         void TickGas(float dt)
@@ -427,7 +428,7 @@ namespace DawnOfPlay.HitMaster
         /// <summary>Plain gates, on the way back to the base.</summary>
         public IEnumerator Curtain(bool close)
         {
-            if (close) { _gateTopArt.color = Navy; _gateLowArt.color = Color.Lerp(Navy, _m.teams[0].color, 0.25f); }
+            if (close) { _gateTopArt.color = Navy; _gateLowArt.color = Color.Lerp(Navy, _m.me.team.color, 0.25f); }
             yield return MoveGates(close, BrawlMatch.Auto ? 0.05f : 0.26f);
         }
 
@@ -447,23 +448,24 @@ namespace DawnOfPlay.HitMaster
             var foe = _m.Next(mine);
             BrawlTeam low = mine, top = foe;
             if (foe == null && _m.pairs.Count > 0) { low = _m.pairs[0][0]; top = _m.pairs[0][1]; }
-            _gateTopArt.color = Color.Lerp(top.color, Deep, 0.38f);
-            _gateLowArt.color = Color.Lerp(low.color, Deep, 0.38f);
+            _gateTopArt.color = Gate(top);
+            _gateLowArt.color = Gate(low);
             yield return MoveGates(true, fast ? 0.05f : 0.24f);
             foreach (Transform old in _matchUp) Destroy(old.gameObject);
             _matchUp.gameObject.SetActive(true);
             float half = _root.rect.height * 0.5f;
             foreach (int s in new[] { 1, -1 })
             {
-                var c = (s > 0 ? top : low).color;
+                var c = (s > 0 ? top : low).Out ? Pale : (s > 0 ? top : low).color;
                 Art(_matchUp, "Rays", K.ray, 1500f, 1500f, 0f, s * half * 0.47f, new Color(1f, 1f, 1f, 0.10f)).gameObject.AddComponent<UiSpin>();
                 Art(_matchUp, "Glow", K.glow, 1200f, 760f, 0f, s * half * 0.47f, new Color(c.r, c.g, c.b, 0.55f));
             }
             Side(top, half * 0.47f, top == foe && _m.InDanger(top));
             Side(low, -half * 0.47f, _m.InDanger(low));
             var vs = Letters(_matchUp, "VS", 190f, 0f, 0f, 500f, Gold);
-            Letters(_matchUp, foe == null ? "YOU REST THIS ROUND" : "ROUND " + _m.round, 60f, 0f, half - 250f, 1000f, Color.white);
-            Letters(_matchUp, "LOSERS LOSE " + BrawlMatch.LossIn(_m.round), 40f, 0f, half - 316f, 1000f, Soft);
+            bool haunted = low.Out || top.Out;
+            Letters(_matchUp, foe != null ? "ROUND " + _m.round : _m.Alive == 2 ? "THE FINAL" : "YOU REST THIS ROUND", 60f, 0f, half - 250f, 1000f, Color.white);
+            Letters(_matchUp, haunted ? "GHOST FIGHT: NOBODY LOSES HEALTH" : "LOSERS LOSE " + BrawlMatch.LossIn(_m.round), 40f, 0f, half - 316f, 1000f, haunted ? Gold : Soft);
             foreach (var pair in _m.pairs)
                 if (foe != null && System.Array.IndexOf(pair, mine) < 0)
                     Letters(_matchUp, "ALSO FIGHTING:  " + pair[0].name + "  VS  " + pair[1].name, 34f, 0f, -half + 200f, 1000f, Soft);
@@ -477,14 +479,27 @@ namespace DawnOfPlay.HitMaster
             vs.rectTransform.localScale = Vector3.one;
         }
 
+        /// <summary>The colour of a team that is out and fights as ghosts.</summary>
+        static readonly Color Pale = new Color(0.62f, 0.76f, 1f);
+        static Color Gate(BrawlTeam t) => t.Out ? new Color(0.16f, 0.21f, 0.38f) : Color.Lerp(t.color, Deep, 0.38f);
+
         void Side(BrawlTeam t, float y, bool danger)
         {
             for (int s = 0; s < 2; s++)
             {
                 var h = t.heroes[s];
                 float x = s == 0 ? -215f : 215f;
-                Face(_matchUp, 300f, x, y + 20f, Color.Lerp(t.color, Color.white, 0.45f)).Show(Skins.Dress(h.look));
-                Letters(_matchUp, h.you ? "YOU" : h.name, 46f, x, y - 162f, 400f, h.you ? Gold : Color.white, null, 0f, 26f);
+                var face = Face(_matchUp, 300f, x, y + 20f, Color.Lerp(t.Out ? Pale : t.color, Color.white, 0.45f));
+                face.Show(Skins.Dress(h.look));
+                if (t.Out) face.picture.color = new Color(Pale.r, Pale.g, Pale.b, 0.62f);
+                Letters(_matchUp, h.you ? "YOU" : h.name, 46f, x, y - 162f, 400f, h.you ? Gold : t.Out ? Pale : Color.white, null, 0f, 26f);
+            }
+            if (t.Out)
+            {
+                Art(_matchUp, "Skull", K.skull, 96f, 96f, 0f, y + 62f, Pale);
+                Letters(_matchUp, "OUT", 58f, 0f, y - 14f, 200f, Color.white);
+                Letters(_matchUp, "ALREADY", 28f, 0f, y - 58f, 200f, Pale);
+                return;
             }
             Letters(_matchUp, t.hp.ToString(), 74f, 0f, y + 40f, 200f, Color.white);
             Letters(_matchUp, "HEALTH", 28f, 0f, y - 14f, 200f, Soft);

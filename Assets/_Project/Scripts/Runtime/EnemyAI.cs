@@ -630,7 +630,7 @@ namespace DawnOfPlay.HitMaster
                 if (moment && fighter.TryUlti(dir, distance))
                 {
                     if (!_reloading) _nextThrow = Time.time + fighter.windup + fighter.extraWindup + Random.Range(0.25f, 0.6f);
-                    if (!fighter.Lobs(true) && !fighter.SecondUlti) Warn(dir);
+                    if (!fighter.Lobs(true) && !fighter.SecondUlti) Warn(dir, true);
                     return;
                 }
             }
@@ -668,11 +668,11 @@ namespace DawnOfPlay.HitMaster
             _handFull = fighter.Ammo >= 2f; // the throw itself is taken off when it leaves the hand
         }
 
-        void Warn(Vector3 dir)
+        void Warn(Vector3 dir, bool ulti = false)
         {
             if (telegraph == null || fighter.Kind == ShotKind.Lob || fighter.Charges) return;   // a beam shows its own line
-            telegraph.SetFan(fighter, false);
-            telegraph.Flash(fighter.transform, dir, fighter.range, fighter.windup + fighter.extraWindup + 0.08f);
+            telegraph.SetFan(fighter, ulti);
+            telegraph.Flash(fighter.transform, dir, fighter.Reach(fighter.range), fighter.windup + fighter.extraWindup + 0.08f);
         }
 
         Projectile _splitting;

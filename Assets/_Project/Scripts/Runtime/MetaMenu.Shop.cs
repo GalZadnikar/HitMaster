@@ -22,7 +22,7 @@ namespace DawnOfPlay.HitMaster
             Click(Shelf + "Daily/Deal", BuyDeal);
             Click(Shelf + "Daily/Bundle", BuyBundle);
             Click(Shelf + "SkinDay", BuyDaySkin);
-            Click(Shelf + "PackRow/Pack0", () => BuyPacks(0, 1, PlayerProfile.PackGems));
+            Click(Shelf + "PackRow/Pack0", BuyPack);
             Click(Shelf + "PackRow/Pack1", () => BuyPacks(1, PlayerProfile.PackTrio, PlayerProfile.PackTrioGems));
             for (int i = 0; i < 3; i++)
             {
@@ -30,6 +30,13 @@ namespace DawnOfPlay.HitMaster
                 Click(Shelf + "CoinRow/Coins" + i, () => BuyCoins(size));
                 Click(Shelf + "GemRow/Gems" + i, () => BuyGems(size));
             }
+        }
+
+        /// <summary>From the home screen: to what is free. The daily gift lies on top of the page, the free pack further down.</summary>
+        void OpenShop()
+        {
+            if (PlayerProfile.FreePackReady && !PlayerProfile.GiftReady) ShopAt("Packs");
+            else ShowTab(Shop);
         }
 
         // ---- the + beside coins and gems
@@ -130,7 +137,16 @@ namespace DawnOfPlay.HitMaster
             Offer("Daily/Bundle", left > 0, left > 0 ? PlayerProfile.BundleCoins.ToString() : "SOLD OUT", PlayerProfile.Coins >= PlayerProfile.BundleCoins);
             SoldOut("Daily/Bundle", left <= 0);
 
-            Price("PackRow/Pack0", PlayerProfile.Gems >= PlayerProfile.PackGems);
+            // one hero pack a day is free, the next ones cost gems
+            const string single = Shelf + "PackRow/Pack0";
+            bool free = PlayerProfile.FreePackReady;
+            Txt(single + "/Tag/Label", free ? "ONE FREE EVERY DAY" : "FREE AGAIN IN " + (until.Hours > 0 ? until.Hours + "H " : "") + until.Minutes + "M");
+            Txt(single + "/Price/Amount", free ? "FREE" : PlayerProfile.PackGems.ToString());
+            Show(single + "/Price/Icon", !free);    // the text moves to the middle by itself
+            Price("PackRow/Pack0", free || PlayerProfile.Gems >= PlayerProfile.PackGems);
+            if (free) Pic(single + "/Price", goldCell);
+            Eager(single + "/Price", free);
+
             Price("PackRow/Pack1", PlayerProfile.Gems >= PlayerProfile.PackTrioGems);
             for (int i = 0; i < 3; i++) Price("CoinRow/Coins" + i, PlayerProfile.Gems >= PlayerProfile.CoinPilePrices[i]);
         }
@@ -239,6 +255,27 @@ namespace DawnOfPlay.HitMaster
             int cards = PlayerProfile.BundleAmount(hero);
             Claim(card, PassRewardKind.Cards, cards, () => PlayerProfile.BuyBundle(hero));
             Toast("+" + cards + " " + Champions.Get(hero).displayName + " cards");
+        }
+
+        /// <summary>The button of something free breathes and shakes a little, like the one of the daily gift.</summary>
+        void Eager(string path, bool on)
+        {
+            if (!(T(path) is Transform key)) return;
+            if (!key.TryGetComponent<UiAlive>(out var alive))
+            {
+                alive = key.gameObject.AddComponent<UiAlive>();
+                alive.breathe = 0.035f;
+                alive.shakeDegrees = 1.6f;
+            }
+            alive.on = on;
+        }
+
+        /// <summary>One hero pack: the first one of a day is a present.</summary>
+        void BuyPack()
+        {
+            if (!PlayerProfile.FreePackReady) { BuyPacks(0, 1, PlayerProfile.PackGems); return; }
+            Claim(Shelf + "PackRow/Pack0", PassRewardKind.Pack, 1, PlayerProfile.TakeFreePack);
+            Toast("Free pack added. Open it on the home screen!");
         }
 
         void BuyPacks(int index, int count, int gems)

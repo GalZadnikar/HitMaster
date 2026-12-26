@@ -8,16 +8,25 @@ namespace DawnOfPlay.HitMaster
     /// Poison gas in every match (the user's wish, 25 Dec 2026: no match should last too long). A duel, a crew battle or an event duel
     /// that is not decided 'After' seconds after FIGHT! gets the gas of the Arena mode (BrawlGas): it closes in from all sides and
     /// pushes everybody to the shore. Here it comes much later and closes more slowly than there, because people come back after a
-    /// K.O.: most matches are over before anybody sees it. In the end nothing is free, so the longest match is decided about two
-    /// minutes after FIGHT!. Whoever comes back lands in the part that is still free.
-    /// It depends on nothing but the time since FIGHT!, so both phones of a match with friends see the same; each phone only hurts
-    /// the fighters it plays itself and tells the other one, like fire on the ground.
+    /// K.O.. In the end nothing is free, so the longest match is decided about two minutes after FIGHT!. Whoever comes back lands in
+    /// the part that is still free.
+    /// It depends on nothing but the time since FIGHT! and the kind of match, so both phones of a match with friends see the same; each
+    /// phone only hurts the fighters it plays itself and tells the other one, like fire on the ground.
+    /// In the event arena, up in space, it is a storm of light instead of green clouds. The rule is the same one.
     /// The MatchManager owns one and calls it. The look and the edge of the gas are BrawlGas, its pictures are on GameFeel.
     /// </summary>
     public class MatchGas
     {
-        /// <summary>Seconds after FIGHT! until it comes, from then on until only a small place at the shore is left, and how long before the line on top counts down.</summary>
-        public const float After = 90f, Closing = 20f, Warn = 8f;
+        /// <summary>
+        /// Seconds after FIGHT! until it comes, and from then on until only a small place at the shore is left. A duel is decided sooner than a
+        /// crew battle, so there it comes earlier (the user's wish, 26 Dec 2026), and closes more slowly: with 20 seconds the gas
+        /// decided up to 18% of the duels, with 30 it is 3 to 9% (24000 duels of bots for each setting).
+        /// </summary>
+        const float DuelAfter = 60f, DuelClosing = 30f, CrewAfter = 90f, CrewClosing = 20f;
+        public float After => _match.Teams ? CrewAfter : DuelAfter;
+        public float Closing => _match.Teams ? CrewClosing : DuelClosing;
+        /// <summary>How long before it comes the line on top counts down.</summary>
+        public const float Warn = 8f;
         /// <summary>How much of his health a hero in it loses every second, in percent: at first, and how much more with every second that goes by.</summary>
         public const float Hurts = 6f, HurtsMore = 0.8f;
         const float Step = 0.5f, LineY = -238f;
@@ -28,9 +37,16 @@ namespace DawnOfPlay.HitMaster
         bool _on;
         TMP_Text _line;
         CanvasGroup _edge;
+        Color _edgeInk;
+        static readonly Color StormLight = new Color(0.72f, 0.2f, 1f);
         readonly List<Fighter> _inIt = new List<Fighter>();
 
         public MatchGas(MatchManager match) { _match = match; }
+
+        /// <summary>The event arena floats in space: no green clouds there, but a storm.</summary>
+        public static bool Storm => Arena.Instance != null && Arena.Instance.Warps;
+        /// <summary>The colour of its words and numbers.</summary>
+        public static Color Ink => Storm ? GameFeel.StormColor : GameFeel.PoisonColor;
 
         /// <summary>Seconds since FIGHT! of the match that runs.</summary>
         public float Seconds => _time;
@@ -76,7 +92,7 @@ namespace DawnOfPlay.HitMaster
             if (left > Warn) return;
             if (left > 0f)
             {
-                Show("POISON GAS IN " + Mathf.CeilToInt(left));
+                Show((Storm ? "SPACE STORM IN " : "POISON GAS IN ") + Mathf.CeilToInt(left));
                 float beat = Mathf.Repeat(left, 1f);
                 _line.rectTransform.localScale = Vector3.one * (1f + 0.22f * beat * beat);
                 return;
@@ -86,18 +102,25 @@ namespace DawnOfPlay.HitMaster
             if (arena == null) return;
             if (_gas == null)
             {
-                _gas = BrawlGas.Over(arena, feel != null ? feel.gasGround : null, feel != null ? feel.gasAbove : null, feel != null ? feel.gasClouds : null, After, Closing);
+                _gas = feel == null ? BrawlGas.Over(arena, null, null, null, After, Closing)
+                    : Storm && feel.stormGround != null ? BrawlGas.Over(arena, feel.stormGround, feel.stormAbove, feel.stormClouds, After, Closing)
+                    : BrawlGas.Over(arena, feel.gasGround, feel.gasAbove, feel.gasClouds, After, Closing);
                 _hurtAt = _time + 1f;
-                _match.Say("POISON GAS!", GameFeel.PoisonColor, 1.6f, "GET TO THE SHORE!");
+                _match.Say(Storm ? "SPACE STORM!" : "POISON GAS!", Ink, 1.6f, Storm ? "GET TO THE MIDDLE!" : "GET TO THE SHORE!");
                 Haptics.Play(HapticKind.Medium);
             }
             _gas.Close(_time);
-            Show("STAY OUT OF THE GAS!");
+            Show(Storm ? "STAY OUT OF THE STORM!" : "STAY OUT OF THE GAS!");
             _line.rectTransform.localScale = Vector3.one * (1f + 0.05f * Mathf.Sin(Time.unscaledTime * 5f));
 
             var me = _match.player;
             bool inside = me != null && me.IsAlive && _gas.Hits(me.transform.position);
-            if (_edge == null && inside) _edge = PoisonEdge.On(_match.hudRoot.transform);
+            if (inside && (_edge == null || _edgeInk != Ink))
+            {
+                if (_edge != null) Object.Destroy(_edge.gameObject);
+                _edgeInk = Ink;
+                _edge = PoisonEdge.On(_match.hudRoot.transform, Storm ? StormLight : PoisonEdge.Green);
+            }
             if (_edge != null) _edge.alpha = Mathf.MoveTowards(_edge.alpha, inside ? 0.72f + 0.28f * Mathf.Sin(Time.unscaledTime * 7f) : 0f, dt * 4f);
 
             if (_time < _hurtAt) return;
@@ -139,20 +162,22 @@ namespace DawnOfPlay.HitMaster
                 r.sizeDelta = new Vector2(900f, 60f);
                 _line.enableAutoSizing = false;
                 _line.fontSize = 40f;
-                _line.alpha = 1f;
-                _line.color = GameFeel.PoisonColor;
                 _line.raycastTarget = false;
             }
             if (!_line.gameObject.activeSelf) _line.gameObject.SetActive(true);
-            if (_line.text != text) _line.text = text;
+            if (_line.text == text) return;
+            _line.text = text;
+            _line.color = Ink;
         }
     }
 
-    /// <summary>Green light along the edge of the screen, for as long as the player stands in poison gas.</summary>
+    /// <summary>Green light along the edge of the screen, for as long as the player stands in poison gas. (Violet in the storm of the event arena.)</summary>
     public static class PoisonEdge
     {
+        public static readonly Color Green = new Color(0.4f, 0.95f, 0.12f);
+
         /// <summary>Builds it behind everything else in 'parent' (which fills the screen). It shows as far as its alpha says.</summary>
-        public static CanvasGroup On(Transform parent)
+        public static CanvasGroup On(Transform parent, Color light)
         {
             var box = Part(parent, "Poison", new Vector2(0.5f, 0.5f));
             box.anchorMin = Vector2.zero;
@@ -173,8 +198,8 @@ namespace DawnOfPlay.HitMaster
                 r.anchoredPosition = Vector2.zero;
                 r.localRotation = Quaternion.Euler(0f, 0f, i == 0 ? 0f : i == 1 ? 180f : i == 2 ? 90f : -90f);
                 var edge = r.gameObject.AddComponent<UiShape>();
-                edge.color = new Color(0.4f, 0.95f, 0.12f, 0.9f);
-                edge.bottom = new Color(0.4f, 0.95f, 0.12f, 0f);
+                edge.color = new Color(light.r, light.g, light.b, 0.9f);
+                edge.bottom = new Color(light.r, light.g, light.b, 0f);
                 edge.outline = 0f;
                 edge.raycastTarget = false;
             }

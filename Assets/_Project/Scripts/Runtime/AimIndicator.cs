@@ -11,6 +11,7 @@ namespace DawnOfPlay.HitMaster
         public MeshRenderer strip;
         [Tooltip("Optional ring shown where a lobbed shot will land (a separate object, not a child of the strip).")]
         public MeshRenderer targetRing;
+        [Tooltip("Metres across, as long as nobody said what is thrown (SetFan).")]
         public float width = 0.8f;
         public float groundY = 0.06f;
         public float scrollSpeed = 2.2f;
@@ -44,23 +45,26 @@ namespace DawnOfPlay.HitMaster
             _mpb = new MaterialPropertyBlock();
             if (strip != null) strip.enabled = false;
             if (targetRing != null) targetRing.enabled = false;
+            HideRings(0);
             HideHops(0);
         }
 
         bool _ulti;
-        float _widthScale = 1f;
+        /// <summary>Metres across, now.</summary>
+        float _wide = 0.8f;
+        /// <summary>Thinner than this nobody sees it any more. (A quill is.)</summary>
+        const float Thinnest = 0.4f;
 
-        /// <summary>How the next shot is drawn: the ulti has its own colour, and the strip is as wide as the shot.</summary>
-        public void SetShot(bool ulti, float widthScale = 1f)
-        {
-            _ulti = ulti;
-            _widthScale = Mathf.Max(0.1f, widthScale);
-        }
+        /// <summary>The ulti has its own colour.</summary>
+        public void SetShot(bool ulti) => _ulti = ulti;
 
-        // a fan of quills or bees: one strip for each of them, at exactly the angle it is thrown
+        /// <summary>Another width than that of the next throw (SetFan), in metres.</summary>
+        public void SetWidth(float metres) => _wide = Mathf.Max(0.1f, metres);
+
+        // several at once (quills, bees, a triple shot): one strip for each of them, at exactly the angle it is thrown, and one ring for each that is lobbed
         int _fan = 1;
-        float[] _angles = new float[1];
-        MeshRenderer[] _fanStrips = new MeshRenderer[0];
+        readonly System.Collections.Generic.List<float> _angles = new System.Collections.Generic.List<float> { 0f };
+        MeshRenderer[] _fanStrips = new MeshRenderer[0], _fanRings = new MeshRenderer[0];
 
         // bees: the line bends the way they will fly, towards where the opponent is now
         bool _bends;
@@ -77,12 +81,17 @@ namespace DawnOfPlay.HitMaster
         // a beam: the line comes out of what he holds and ends where the light will end
         Fighter _beamOf;
 
-        /// <summary>What this fighter throws next: how many at once, at which angles, and whether they turn on the way.</summary>
+        /// <summary>
+        /// What this fighter throws next: how wide it is, how many at once, at which angles, and whether they turn on the way. The line is
+        /// exactly as wide as what flies, with everything he has picked up (the user's wish, 26 Dec 2026: with a box that makes the
+        /// cleaver twice as big it still showed the small one).
+        /// </summary>
         public void SetFan(Fighter by, bool ulti)
         {
-            _fan = by == null ? 1 : Mathf.Max(1, by.Pellets(ulti));
-            if (_angles.Length < _fan) _angles = new float[_fan];
-            for (int i = 0; i < _fan; i++) _angles[i] = by == null ? 0f : by.PelletAngle(i, _fan, ulti);
+            _wide = by == null ? width : Mathf.Max(Thinnest, by.ShotRadius(ulti) * 2f);
+            if (by != null) by.FanOf(ulti, !ulti && by.NextIsThree, _angles);
+            else { _angles.Clear(); _angles.Add(0f); }
+            _fan = _angles.Count;
             var shot = by == null ? null : by.ShotPrefab(ulti);
             _beamOf = shot != null && shot.kind == ShotKind.Beam ? by : null;
             _swells = shot != null && shot.kind == ShotKind.Roller;
@@ -106,6 +115,7 @@ namespace DawnOfPlay.HitMaster
         {
             _flashTimer = 0f;
             if (targetRing != null) targetRing.enabled = false;
+            HideRings(0);
             HideHops(0);
             _lobbed = false;
             Place(origin, direction, length, ColorFor(ready, locked));
@@ -123,12 +133,17 @@ namespace DawnOfPlay.HitMaster
             if (targetRing == null) return;
             direction.y = 0f;
             direction = direction.sqrMagnitude > 0.0001f ? direction.normalized : Vector3.forward;
-            Vector3 centre = origin + direction * distance;
-            if (_through) centre += Arena.Instance.Skip(owner);
-            centre.y = groundY + 0.01f;
-            PlaceRing(targetRing, centre, blastRadius, color);
+            Vector3 centre = origin;
+            for (int i = 0; i < _fan; i++)
+            {
+                centre = origin + (_angles[i] == 0f ? direction : Quaternion.Euler(0f, _angles[i], 0f) * direction) * distance;
+                if (_through) centre += Arena.Instance.Skip(owner);
+                centre.y = groundY + 0.01f;
+                PlaceRing(RingOf(i), centre, blastRadius, color);
+            }
+            HideRings(_fan - 1);
 
-            if (hopDistances == null) hops = 0;
+            if (hopDistances == null || _fan > 1) hops = 0;      // (with several bombs the rings of their hops would only be noise)
             hops = Mathf.Clamp(hops, 0, hopDistances != null ? hopDistances.Length : 0);
             if (hops > _hopRings.Length)
             {
@@ -149,6 +164,25 @@ namespace DawnOfPlay.HitMaster
                 if (_hopRings[i] != null) PlaceRing(_hopRings[i], centre, hopRadius, faint);
             }
             HideHops(hops);
+        }
+
+        /// <summary>The landing ring of the first, the second... bomb of a throw.</summary>
+        MeshRenderer RingOf(int i)
+        {
+            if (i == 0) return targetRing;
+            if (i > _fanRings.Length) System.Array.Resize(ref _fanRings, i);
+            if (_fanRings[i - 1] == null)
+            {
+                _fanRings[i - 1] = Instantiate(targetRing, targetRing.transform.parent);
+                _fanRings[i - 1].name = targetRing.name + "_Fan" + i;
+            }
+            return _fanRings[i - 1];
+        }
+
+        void HideRings(int from)
+        {
+            for (int i = Mathf.Max(0, from); i < _fanRings.Length; i++)
+                if (_fanRings[i] != null) _fanRings[i].enabled = false;
         }
 
         void PlaceRing(MeshRenderer ring, Vector3 centre, float radius, Color color)
@@ -172,6 +206,7 @@ namespace DawnOfPlay.HitMaster
         public void Hide()
         {
             if (targetRing != null) targetRing.enabled = false;
+            HideRings(0);
             HideHops(0);
             if (_flashTimer > 0f) return; // a flash finishes on its own
             HideStrip();
@@ -201,7 +236,6 @@ namespace DawnOfPlay.HitMaster
         {
             if (_ribbons.Length < _fan) System.Array.Resize(ref _ribbons, _fan);
             const float step = 0.4f;
-            float w = width * (_flashTimer > 0f ? 1f : _widthScale);
             for (int i = 0; i < _fan; i++)
             {
                 Vector3 at = origin, way = Quaternion.Euler(0f, _angles[i], 0f) * direction;
@@ -219,7 +253,7 @@ namespace DawnOfPlay.HitMaster
                     if (gone >= _straight) way = Vector3.RotateTowards(way, to.normalized, _bend * step * Mathf.Deg2Rad, 0f);
                 }
                 if (_ribbons[i] == null) _ribbons[i] = new AimRibbon(strip, strip.name + "_Bend" + i);
-                _ribbons[i].Show(_way, w, color, _scroll);
+                _ribbons[i].Show(_way, _wide, color, _scroll);
             }
             HideRibbons(_fan);
         }
@@ -261,7 +295,7 @@ namespace DawnOfPlay.HitMaster
             origin += direction * Fighter.ShotAhead;
             origin.y = _beamOf.transform.position.y + _beamOf.throwHeight;
             Vector3 end = origin + direction * length, hand = _beamOf.ReleasePoint(origin);
-            float w = width * _widthScale;
+            float w = _wide;
             var arena = Arena.Instance;
             if (arena != null && arena.Warps)
             {
@@ -310,19 +344,26 @@ namespace DawnOfPlay.HitMaster
                 }
                 _fanStrips = strips;
             }
-            var arena = Arena.Instance;
             for (int i = 0; i < need; i++)
             {
                 Vector3 way = Quaternion.Euler(0f, _angles[i + 1], 0f) * direction;
-                float far = length;
-                if (arena != null && arena.Warps)
-                    far = arena.IntoOwnGate(owner, origin, origin + way * length, out Vector3 gate) ? Vector3.Distance(origin, gate) : Mathf.Min(length, arena.ToFarGate(owner, origin, way));
-                Lay(_fanStrips[i], origin, way, far, color, 0f);
+                Lay(_fanStrips[i], origin, way, UpToGate(origin, way, length), color, 0f);
             }
             HideFan(need);
         }
 
-        /// <summary>Show briefly (auto-aim shot, enemy telegraph), following a transform.</summary>
+        /// <summary>So far one of the lines beside the middle one goes: in the event arena only to the gate.</summary>
+        float UpToGate(Vector3 origin, Vector3 way, float length)
+        {
+            var arena = Arena.Instance;
+            if (arena == null || !arena.Warps) return length;
+            return arena.IntoOwnGate(owner, origin, origin + way * length, out Vector3 gate) ? Vector3.Distance(origin, gate) : Mathf.Min(length, arena.ToFarGate(owner, origin, way));
+        }
+
+        /// <summary>It shows the throw of a tap right now. What was set for that one stays until it is gone.</summary>
+        public bool Flashing => _flashTimer > 0f;
+
+        /// <summary>Show briefly (auto-aim shot, enemy telegraph), following a transform. SetFan first.</summary>
         public void Flash(Transform follow, Vector3 direction, float length, float duration)
         {
             _follow = follow;
@@ -404,9 +445,15 @@ namespace DawnOfPlay.HitMaster
             {
                 HideFan(0);
                 strip.enabled = false;
-                LaySwell(0, origin, direction, length, 0f, color);
-                if (_through && after > 0.05f) LaySwell(1, beyond, direction, after, length, color);
-                else HideRibbons(1);
+                int laid = 0;
+                LaySwell(laid++, origin, direction, length, 0f, color);
+                if (_through && after > 0.05f) LaySwell(laid++, beyond, direction, after, length, color);
+                for (int i = 1; i < _fan; i++)
+                {
+                    Vector3 way = Quaternion.Euler(0f, _angles[i], 0f) * aim;
+                    LaySwell(laid++, origin, way, UpToGate(origin, way, whole), 0f, color);
+                }
+                HideRibbons(laid);
                 return;
             }
             LayFan(origin, aim, whole, color);
@@ -418,7 +465,7 @@ namespace DawnOfPlay.HitMaster
         {
             var t = line.transform;
             t.SetPositionAndRotation(origin, Quaternion.LookRotation(direction, Vector3.up));
-            float w = width * (_flashTimer > 0f ? 1f : _widthScale);
+            float w = _wide;
             t.localScale = new Vector3(w, 1f, length);
 
             line.GetPropertyBlock(_mpb);

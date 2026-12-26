@@ -47,17 +47,18 @@ namespace DawnOfPlay.HitMaster
 
         float _age, _damage, _size = 1f;
         int _volley, _swallowed;
-        bool _closed;
+        bool _closed, _ulti;
         Vector3 _orbScale = Vector3.one;
         MaterialPropertyBlock _block;
 
         void OnEnable() => All.Add(this);
         void OnDisable() => All.Remove(this);
 
-        public void Open(Fighter owner, bool power, float damage, int volley)
+        public void Open(Fighter owner, bool power, float damage, int volley, bool ulti)
         {
             Owner = owner;
             Power = power;
+            _ulti = ulti;
             _damage = damage;
             _volley = volley;
             _size = owner.Mods.holeSize * (power ? powerSize : 1f);
@@ -128,20 +129,20 @@ namespace DawnOfPlay.HitMaster
                 Vector3 o = Flat(f.transform.position);
                 if (o.magnitude > biteRadius * _size) continue;
                 Vector3 away = o.sqrMagnitude > 0.01f ? o.normalized : Arena.Forward(Owner.team);
-                float damage = f.Hurt(_damage * (f.IsStunned ? Owner.Mods.stunDamage : 1f));
+                float damage = f.Hurt(_damage * Owner.Against(f, Owner.Mods));
                 if (NetGame.Online)
                 {
                     if (f.WouldBlock) NetGame.Session.OnLocalBlock(Owner, 0, f);
-                    else NetGame.Session.OnLocalHit(Owner, 0, f, damage, away, f.HealthAfter(damage), false);
+                    else NetGame.Session.OnLocalHit(Owner, 0, f, damage, away, f.HealthAfter(damage), false, _ulti);
                 }
-                f.TakeHit(damage, away, Owner);
+                f.TakeHit(damage, away, Owner, _ulti);
                 if (GameFeel.Instance != null) GameFeel.Instance.PlayHit(f, Owner, f.transform.position + Vector3.up, away, damage, _volley);
             }
-            Projectile.CrushGuards(Owner, centre, biteRadius * _size, _damage);
+            Projectile.CrushGuards(Owner, centre, biteRadius * _size, _damage, _ulti);
             if (inflow != null) inflow.Stop(true, ParticleSystemStopBehavior.StopEmitting);
             if (GameFeel.Instance != null) GameFeel.Instance.PlayHoleClose(centre, closeVfx, Reach / FlashRadius, Owner);
             // the phone that plays the thrower gives the shots back; the others are told like about any shot
-            if (_swallowed > 0 && !Owner.isRemote) Owner.SpitShots(centre, Mathf.Min(_swallowed, maxSpit));
+            if (_swallowed > 0 && !Owner.isRemote) Owner.SpitShots(centre, Mathf.Min(_swallowed, maxSpit), _ulti);
             Destroy(gameObject, CloseTime + 0.5f);
         }
 

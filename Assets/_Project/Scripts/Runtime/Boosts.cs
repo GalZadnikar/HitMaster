@@ -13,11 +13,20 @@ namespace DawnOfPlay.HitMaster
         public float healOnHit;
         /// <summary>Arena mode only (see Perks): how fast hits fill the ulti, the share of a hit that whoever landed it gets back, and the share of the own damage that heals.</summary>
         public float ultiCharge, thorns, lifeSteal;
+        /// <summary>
+        /// Arena mode only, all of them shares of the own damage: more below half health, more for every hit that landed in this fight
+        /// (Fighter.MostHeat at most), and more the farther away the victim is.
+        /// </summary>
+        public float rage, heat, far;
 
         // ---- every shot
         public float damage, shotSize, shotSpeed;
         /// <summary>Every so many throws a second one follows for free (0 = never).</summary>
         public int freeThrowEvery;
+        /// <summary>Arena mode only: always two at once, side by side. Every so many throws three at once (0 = never). And every throw comes a second time with this share of its damage (0 = no).</summary>
+        public bool twin;
+        public int threeEvery;
+        public float again;
         /// <summary>Damage to bonus boxes and stones, and to heroes who are stunned.</summary>
         public float boxDamage, stunDamage;
 
@@ -68,7 +77,10 @@ namespace DawnOfPlay.HitMaster
             reload *= o.reload; health *= o.health; speed *= o.speed; size *= o.size;
             healOnHit += o.healOnHit; thorns += o.thorns; lifeSteal += o.lifeSteal; ultiCharge *= o.ultiCharge;
             damage *= o.damage; shotSize *= o.shotSize; shotSpeed *= o.shotSpeed; boxDamage *= o.boxDamage; stunDamage *= o.stunDamage;
-            if (o.freeThrowEvery > 0) freeThrowEvery = freeThrowEvery > 0 ? UnityEngine.Mathf.Min(freeThrowEvery, o.freeThrowEvery) : o.freeThrowEvery;
+            freeThrowEvery = Sooner(freeThrowEvery, o.freeThrowEvery);
+            threeEvery = Sooner(threeEvery, o.threeEvery);
+            rage += o.rage; heat += o.heat; far += o.far; twin |= o.twin;
+            again = UnityEngine.Mathf.Max(again, o.again);
             moreBoxes += o.moreBoxes; boostTime *= o.boostTime;
             patchSize *= o.patchSize; patchTime *= o.patchTime; burn *= o.burn; iceSpeed *= o.iceSpeed;
             alwaysIce |= o.alwaysIce; pierce |= o.pierce; starburst |= o.starburst; bouncy |= o.bouncy;
@@ -82,6 +94,9 @@ namespace DawnOfPlay.HitMaster
             chargeWalk = UnityEngine.Mathf.Max(chargeWalk, o.chargeWalk);
             echo = UnityEngine.Mathf.Max(echo, o.echo);
         }
+
+        /// <summary>Two cards that do something every so many throws: the one that does it more often counts.</summary>
+        public static int Sooner(int a, int b) => a <= 0 ? b : b <= 0 ? a : UnityEngine.Mathf.Min(a, b);
 
         public static BoostMods None => new BoostMods
         {

@@ -78,13 +78,13 @@ namespace DawnOfPlay.HitMaster
         static readonly int TeamsId = Shader.PropertyToID("_Teams"), TintId = Shader.PropertyToID("_Tint");
         readonly Vector4[] _colors = new Vector4[4];
 
-        /// <summary>The parts in their teams' colours. Whoever is out leaves it in the dark; the next opponent's part glows.</summary>
+        /// <summary>The parts in their teams' colours, the front one first. Whoever is out leaves it in the dark (players who stay as ghosts keep a glimmer); the next opponent's part glows.</summary>
         public void Paint(BrawlTeam[] teams, BrawlTeam next)
         {
             if (_paint == null) _paint = new MaterialPropertyBlock();
             for (int i = 0; i < 4; i++)
             {
-                var c = teams[i].Out ? new Color(0.16f, 0.17f, 0.26f) : teams[i].color;
+                var c = teams[i].Out ? Color.Lerp(new Color(0.16f, 0.17f, 0.26f), teams[i].color, teams[i].Human ? 0.3f : 0f) : teams[i].color;
                 _colors[i] = new Vector4(c.r, c.g, c.b, teams[i].Out ? 0f : teams[i] == next ? 1.6f : 1f);
                 if (i < flags.Length && flags[i] != null)
                 {
@@ -93,7 +93,7 @@ namespace DawnOfPlay.HitMaster
                     flags[i].SetPropertyBlock(_paint);
                     _paint.Clear();
                 }
-                if (i < dummies.Length && dummies[i] != null) dummies[i].gameObject.SetActive(!teams[i].Out);
+                if (i < dummies.Length && dummies[i] != null) dummies[i].gameObject.SetActive(!teams[i].Out || teams[i].Human);
             }
             if (floor == null) return;
             _paint.Clear();

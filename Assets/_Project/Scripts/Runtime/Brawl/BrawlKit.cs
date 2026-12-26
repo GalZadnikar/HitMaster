@@ -14,6 +14,8 @@ namespace DawnOfPlay.HitMaster
         public BrawlBase stage;
         public Mesh chainLink, chainPeg, ringMesh;
         public Material chainMaterial, ringMaterial;
+        [Tooltip("The bodies of a team that is out and fights once more as ghosts.")]
+        public Material ghostMaterial;
         [Header("Poison gas (HitMaster > Art > Build the poison gas)")]
         public Material gasGround;
         public Material gasAbove;
@@ -23,6 +25,8 @@ namespace DawnOfPlay.HitMaster
         public RewardOpening.Skin skin = new RewardOpening.Skin();
         public Sprite plate, round, faceField, faceRing, window, glow, ray, check, close, back, next;
         public Sprite token, fire, skull, swap, eye, shop, dummy, crown, lockIcon, star, trophy, coins, xp;
+        [Tooltip("At the health bar of somebody who still has his REVIVE, and next to the tokens for a round without buying.")]
+        public Sprite heart, piggy;
         public Sprite red, gray, purple, sky;
         [Tooltip("The match menu: the gear on its key, the white flag on LEAVE, the vibration row.")]
         public Sprite navy, gear, flag, haptic;

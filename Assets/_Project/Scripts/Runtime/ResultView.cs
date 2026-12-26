@@ -85,7 +85,7 @@ namespace DawnOfPlay.HitMaster
                 plate.anchoredPosition = new Vector2((i - (lines - 1) * 0.5f) * step, 0f);
                 ((RectTransform)plate.Find("Icon")).anchoredPosition = new Vector2(width * -0.5f + 50f, 0f);
                 Txt(Page + "Bonus/B" + i + "/Name", line.name);
-                Txt(Page + "Bonus/B" + i + "/Amount", (line.kind == PassRewardKind.Pack ? "x" : "+") + line.amount);
+                Txt(Page + "Bonus/B" + i + "/Amount", (line.kind == PassRewardKind.Pack ? "x" : "+") + line.amount + (line.kind == PassRewardKind.Xp ? " XP" : ""));
                 Pic(Page + "Bonus/B" + i + "/Icon", Icon(line.kind));
             }
             _coins = _landed = 0;
@@ -118,7 +118,9 @@ namespace DawnOfPlay.HitMaster
 
         static int IndexOf(ChampionDef def) => def.look;
 
-        Sprite Icon(PassRewardKind kind) => kind == PassRewardKind.Coins ? coinIcon : kind == PassRewardKind.Gems ? gemIcon : kind == PassRewardKind.Pack ? packIcon : kind == PassRewardKind.Stars ? starIcon : cardIcon;
+        Sprite Icon(PassRewardKind kind) => kind == PassRewardKind.Coins ? coinIcon : kind == PassRewardKind.Gems ? gemIcon : kind == PassRewardKind.Pack ? packIcon : kind == PassRewardKind.Stars ? starIcon : kind == PassRewardKind.Xp ? XpIcon : cardIcon;
+        /// <summary>The picture of the XP cell above.</summary>
+        Sprite XpIcon => T(Page + "Earned/Xp/Icon") is Transform t && t.TryGetComponent<Image>(out var image) ? image.sprite : starIcon;
 
         // ------------------------------------------------------------------ the show
 
@@ -282,6 +284,16 @@ namespace DawnOfPlay.HitMaster
                 Hit(HapticKind.Medium);
                 // a finished quest waits on its page to be claimed, a daily win is paid at once
                 if (line.kind == PassRewardKind.Coins && !line.later) Pour(line.amount, T(plate + "/Icon"));
+                if (line.kind == PassRewardKind.Xp)
+                {
+                    // the win streak: the fire on top flares up, and its XP goes into the cell
+                    StartCoroutine(Over(0.4f, t => Scale(Page + "Streak", 1f + 0.3f * Mathf.Sin(t * Mathf.PI))));
+                    StartCoroutine(Over(0.4f, t =>
+                    {
+                        PaintXp(_reward.xp + Mathf.RoundToInt(line.amount * Ease(t)));
+                        Scale(cells + "Xp", 1f + 0.18f * Mathf.Sin(t * Mathf.PI));
+                    }));
+                }
                 yield return Wait(0.3f);
             }
             yield return Wait(0.2f);
